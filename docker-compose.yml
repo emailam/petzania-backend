@@ -1,0 +1,48 @@
+version: '3'
+
+services:
+  postgres:
+    env_file:
+      - .env
+    image: postgres:14-alpine
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+      - ./init-db-dev.sql:/docker-entrypoint-initdb.d/init-db-dev.sql
+    networks:
+      - app-network
+
+  redis:
+    env_file:
+      - .env
+    image: redis:8-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+
+  registration-module:
+    env_file:
+      - .env
+    build:
+      context: ./registration-module
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
