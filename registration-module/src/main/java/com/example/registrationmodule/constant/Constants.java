@@ -4,7 +4,7 @@ public final class Constants {
     private Constants() {
     } ; // singleton pattern
     // Rate Limit
-    public static final int RATE_LIMIT_DEFAULT_REQUESTS = 10;
+    public static final int RATE_LIMIT_DEFAULT_REQUESTS = 50;
     public static final int RATE_LIMIT_DEFAULT_DURATION = 60;
     // JWT
     public static final String AUTHORIZATION_HEADER = "Authorization";
