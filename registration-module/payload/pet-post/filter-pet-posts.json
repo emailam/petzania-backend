@@ -1,0 +1,11 @@
+{
+  "petPostType": "ADOPTION",
+  "species": "DOG",
+  "petPostStatus": "PENDING",
+  "breed": "Test Breed",
+  "gender": "MALE",
+  "minAge": 5,
+  "maxAge": 30,
+  "sortBy": "REACTS",
+  "sortDesc": true
+}

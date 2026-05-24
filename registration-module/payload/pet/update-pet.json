@@ -1,0 +1,10 @@
+{
+  "name": "Fluffy Updated",
+  "species": "DOG",
+  "gender": "FEMALE",
+  "breed": "Golden Retriever",
+  "dateOfBirth": "2024-05-25",
+  "description": "Still very friendly, now loves walks too",
+  "myVaccinesURLs": ["https://example.com/vaccine.jpg", "https://example.com/vaccine2.jpg"],
+  "myPicturesURLs": ["https://example.com/picture.jpg"]
+}
