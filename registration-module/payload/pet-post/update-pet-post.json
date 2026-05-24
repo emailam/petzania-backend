@@ -1,0 +1,16 @@
+{
+  "updatePetDTO": {
+    "name": "Max Updated",
+    "species": "DOG",
+    "gender": "MALE",
+    "breed": "Test Breed",
+    "dateOfBirth": "2024-05-25",
+    "description": "Updated description for Max",
+    "myVaccinesURLs": ["https://example.com/vaccine.jpg"],
+    "myPicturesURLs": ["https://example.com/picture.jpg"]
+  },
+  "description": "Updated post description",
+  "latitude": 35.8617,
+  "longitude": 104.1954,
+  "postStatus": "PENDING"
+}

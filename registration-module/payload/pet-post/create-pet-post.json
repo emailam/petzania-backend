@@ -1,0 +1,16 @@
+{
+  "petDTO": {
+    "name": "Max",
+    "species": "DOG",
+    "gender": "MALE",
+    "breed": "Test Breed",
+    "dateOfBirth": "2024-05-25",
+    "description": "Friendly dog needs home",
+    "myVaccinesURLs": ["https://example.com/vaccine.jpg"],
+    "myPicturesURLs": ["https://example.com/picture.jpg"]
+  },
+  "description": "Looking for a loving family for Max",
+  "postType": "ADOPTION",
+  "latitude": -14.2350,
+  "longitude": -51.9253
+}
