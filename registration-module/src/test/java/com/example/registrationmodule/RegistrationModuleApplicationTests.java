@@ -1,10 +1,9 @@
 package com.example.registrationmodule;
 
+import com.example.registrationmodule.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class RegistrationModuleApplicationTests {
+class RegistrationModuleApplicationTests extends IntegrationTestBase {
 
     @Test
     void contextLoads() {

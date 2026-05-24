@@ -8,51 +8,27 @@ import com.example.registrationmodule.model.dto.other.RefreshTokenDTO;
 import com.example.registrationmodule.model.entity.user_management.Admin;
 import com.example.registrationmodule.model.enumeration.AdminRole;
 import com.example.registrationmodule.service.user_management.IAdminService;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 
-@SpringBootTest
-@ExtendWith(SpringExtension.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-@AutoConfigureMockMvc
-public class AdminControllerIntegrationTests {
-    private MockMvc mockMvc;
-    private IAdminService adminService;
-    private ObjectMapper objectMapper;
+public class AdminControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired
-    private RedisTemplate<String, String> redisTemplate;
-    private final String DEFAULT_PASSWORD = "Password123#";
+    private IAdminService adminService;
+
     private String superAdminToken;
     private String adminToken;
-
-    @Autowired
-    public AdminControllerIntegrationTests(MockMvc mockMvc, IAdminService adminService, ObjectMapper objectMapper) {
-        this.mockMvc = mockMvc;
-        this.adminService = adminService;
-        this.objectMapper = objectMapper;
-    }
 
     @BeforeEach
     public void setup() throws Exception {
@@ -63,13 +39,6 @@ public class AdminControllerIntegrationTests {
         Admin admin = TestDataUtil.createAdmin("adminA");
         adminService.saveAdmin(admin);
         adminToken = obtainAdminToken(admin.getUsername(), DEFAULT_PASSWORD);
-    }
-    @AfterEach
-    public void cleanup(){
-        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
-        if (!rateLimitKeys.isEmpty()) {
-            redisTemplate.delete(rateLimitKeys);
-        }
     }
 
     @Test
@@ -345,25 +314,5 @@ public class AdminControllerIntegrationTests {
                         .content(objectMapper.writeValueAsString(
                                 new AdminLogoutDTO(admin.getUsername(), refreshToken))))
                 .andExpect(MockMvcResultMatchers.status().isConflict());
-    }
-
-
-    private String obtainAdminToken(String username, String password) throws Exception {
-        String loginPayload = objectMapper.writeValueAsString(Map.of(
-                "username", username,
-                "password", password
-        ));
-
-        MvcResult result = mockMvc.perform(MockMvcRequestBuilders
-                        .post("/api/admin/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginPayload))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andReturn();
-
-        String response = result.getResponse().getContentAsString();
-        JsonNode jsonNode = objectMapper.readTree(response);
-
-        return "Bearer " + jsonNode.get("tokenDTO").get("accessToken").asText();
     }
 }

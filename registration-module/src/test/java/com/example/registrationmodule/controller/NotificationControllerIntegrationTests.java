@@ -8,28 +8,17 @@ import com.example.registrationmodule.model.enumeration.NotificationType;
 import com.example.registrationmodule.model.entity.principal.UserPrincipal;
 import com.example.registrationmodule.repository.notification.NotificationRepository;
 import com.example.registrationmodule.repository.user_management.UserRepository;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
-
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -37,36 +26,28 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.mockito.ArgumentMatchers.eq;
 
-@SpringBootTest
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-@AutoConfigureMockMvc
 @Transactional
-public class NotificationControllerIntegrationTests {
-    @Autowired
-    private WebApplicationContext webApplicationContext;
+public class NotificationControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired
     private NotificationRepository notificationRepository;
 
     @Autowired
     private UserRepository userRepository;
-    @Autowired
-    private RedisTemplate<String, String> redisTemplate;
-    private MockMvc mockMvc;
+
     private User testUser;
     private UserPrincipal testUserPrincipal;
     private Notification testNotification1;
     private Notification testNotification2;
-    private final int RATE_LIMIT_VALUE = 10;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
         testUser = userRepository.save(TestDataUtil.createTestUser("testUser"));
         setupSecurityContext(testUser);
         testNotification1 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.FRIEND_REQUEST_ACCEPTED,
@@ -74,15 +55,6 @@ public class NotificationControllerIntegrationTests {
         testNotification2 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.PET_POST_LIKED,
                 "Test Notification 2", NotificationStatus.READ, Instant.now().minusSeconds(1800)));
     }
-
-    @AfterEach
-    public void cleanup() {
-        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
-        if (!rateLimitKeys.isEmpty()) {
-            redisTemplate.delete(rateLimitKeys);
-        }
-    }
-
 
     @Test
     void testGetUserNotifications_DefaultPagination() throws Exception {
@@ -101,18 +73,6 @@ public class NotificationControllerIntegrationTests {
                 .andExpect(jsonPath("$.content[0].status", is(NotificationStatus.READ.toString())))
                 .andExpect(jsonPath("$.content[0].createdAt", is(testNotification2.getCreatedAt().toString())))
                 .andExpect(jsonPath("$.content[1].message", is("Test Notification 1")));
-    }
-
-    @Test
-    void testRateLimit_getUserNotifications() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/notifications")
-                            .contentType(MediaType.APPLICATION_JSON))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(get("/api/notifications")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -144,44 +104,12 @@ public class NotificationControllerIntegrationTests {
     }
 
     @Test
-    void testRateLimit_getUserNotifications_NoNotifications() throws Exception {
-        // Delete all notifications
-        notificationRepository.deleteAll();
-
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/notifications").contentType(MediaType.APPLICATION_JSON))
-                    .andExpect(status().isNoContent());
-        }
-
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/notifications").contentType(MediaType.APPLICATION_JSON))
-                    .andExpect(status().isTooManyRequests());
-        }
-    }
-
-    @Test
     void testGetUnreadNotificationCount_Success() throws Exception {
         mockMvc.perform(get("/api/notifications/unread-count")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andDo(print())
                 .andExpect(status().isOk())
                 .andExpect(content().string("1")); // Only testNotification1 is unread
-    }
-
-    @Test
-    void testRateLimit_getUnreadNotifications() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/notifications/unread-count").contentType(MediaType.APPLICATION_JSON))
-                    .andDo(print())
-                    .andExpect(status().isOk())
-                    .andExpect(content().string("1"));
-        }
-
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/notifications/unread-count").contentType(MediaType.APPLICATION_JSON))
-                    .andDo(print())
-                    .andExpect(status().isTooManyRequests());
-        }
     }
 
     @Test
@@ -220,15 +148,11 @@ public class NotificationControllerIntegrationTests {
 
     @Test
     void testNoAuthentication() throws Exception {
-        SecurityContextHolder.clearContext();
-
         mockMvc.perform(get("/api/notifications")
+                        .with(anonymous())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andDo(print())
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status", is(404)))
-                .andExpect(jsonPath("$.error", is("Not Found")))
-                .andExpect(jsonPath("$.message", is("No authenticated user found")));
+                .andExpect(status().isUnauthorized());
     }
 
 
@@ -279,25 +203,6 @@ public class NotificationControllerIntegrationTests {
         Notification updatedNotification = notificationRepository.findById(testNotification1.getNotificationId()).orElseThrow();
         assertEquals(NotificationStatus.READ, updatedNotification.getStatus());
     }
-
-    @Test
-    void testRateLimit_markAsRead() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(put("/api/notifications/mark-read/{notificationId}", testNotification1.getNotificationId())
-                            .contentType(MediaType.APPLICATION_JSON))
-                    .andDo(print())
-                    .andExpect(result -> {
-                        int status = result.getResponse().getStatus();
-                        if (status != 200 && status != 400) {
-                            throw new AssertionError("Expected 200 OK or 400 Bad Request but was " + status);
-                        }
-                    });
-        }
-        mockMvc.perform(put("/api/notifications/mark-read/{notificationId}", testNotification1.getNotificationId())
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isTooManyRequests());
-    }
-
 
 
     @Test

@@ -6,23 +6,18 @@ import com.example.registrationmodule.model.entity.user_management.User;
 import com.example.registrationmodule.model.enumeration.MessageReact;
 import com.example.registrationmodule.repository.friends_and_chats.*;
 import com.example.registrationmodule.repository.user_management.UserRepository;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-@AutoConfigureMockMvc
 @Transactional
-public class UserDeletionEffectsTests {
+public class UserDeletionEffectsTests extends IntegrationTestBase {
     @Autowired
     private UserRepository userRepository;
 

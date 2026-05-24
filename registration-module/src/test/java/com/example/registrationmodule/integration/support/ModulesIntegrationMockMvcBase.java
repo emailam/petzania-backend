@@ -4,6 +4,7 @@ import com.example.registrationmodule.model.entity.user_management.User;
 import com.example.registrationmodule.repository.friends_and_chats.FollowRepository;
 import com.example.registrationmodule.repository.friends_and_chats.FriendshipRepository;
 import com.example.registrationmodule.repository.user_management.UserRepository;
+import com.example.registrationmodule.support.TestContainersConfiguration;
 import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import io.restassured.module.mockmvc.response.MockMvcResponse;
 import io.restassured.module.mockmvc.specification.MockMvcRequestSpecification;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -29,6 +31,7 @@ import static io.restassured.module.mockmvc.RestAssuredMockMvc.given;
 @SpringBootTest
 @ExtendWith(SpringExtension.class)
 @AutoConfigureMockMvc
+@Import(TestContainersConfiguration.class)
 public abstract class ModulesIntegrationMockMvcBase {
 
     protected static final String PASSWORD = "Password123!";

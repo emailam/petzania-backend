@@ -2,12 +2,12 @@ spring:
   application:
     name: RegistrationModule
 
-  datasource:
-    # Fresh empty H2 DB per ApplicationContext (avoids shared mem:testdb collisions across tests).
-    url: jdbc:h2:mem:${random.uuid}
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+  # Datasource and Redis are provided by TestContainersConfiguration via @ServiceConnection.
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
 
   servlet:
     multipart:
@@ -21,25 +21,16 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.H2Dialect
+        dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
   #    show-sql: true
-
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
-
 
   cache:
     type:
       redis
-    redis:
-      host: localhost
-      port: 6379
 
   security:
     user:
