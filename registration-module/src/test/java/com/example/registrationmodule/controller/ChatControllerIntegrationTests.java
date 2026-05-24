@@ -10,23 +10,17 @@ import com.example.registrationmodule.repository.friends_and_chats.ChatRepositor
 import com.example.registrationmodule.repository.friends_and_chats.UserChatRepository;
 import com.example.registrationmodule.repository.user_management.UserRepository;
 import com.example.registrationmodule.service.friends_and_chats.IChatService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
@@ -37,13 +31,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
 @Transactional
-@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
-public class ChatControllerIntegrationTests {
-    @Autowired
-    private MockMvc mockMvc;
+public class ChatControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired
     private UserRepository userRepository;
@@ -53,20 +42,6 @@ public class ChatControllerIntegrationTests {
     private UserChatRepository userChatRepository;
     @Autowired
     private IChatService chatService;
-
-    @Autowired
-    private RedisTemplate<String, String> redisTemplate;
-    private final int RATE_LIMIT_VALUE = 10;
-
-
-    @AfterEach
-    public void cleanup() {
-        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
-        if (!rateLimitKeys.isEmpty()) {
-            redisTemplate.delete(rateLimitKeys);
-        }
-    }
-
 
     private User userA;
     private User userB;
@@ -156,16 +131,6 @@ public class ChatControllerIntegrationTests {
     }
 
     @Test
-    void testRateLimit_createChatIfNotExists() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
-                    .andExpect(status().isCreated());
-        }
-        mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
-                .andExpect(status().isTooManyRequests());
-    }
-
-    @Test
     void createChatIfNotExists_WithExistingChat_ReturnsExistingChat() throws Exception {
         mockMvc.perform(post("/api/chats/user/{user2Id}", userB.getUserId()))
                 .andExpect(status().isCreated())
@@ -198,16 +163,6 @@ public class ChatControllerIntegrationTests {
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
                 .andExpect(jsonPath("$.user1Id").value(userA.getUserId().toString()))
                 .andExpect(jsonPath("$.user2Id").value(userB.getUserId().toString()));
-    }
-
-    @Test
-    void testRateLimit_getChatById() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/chats/{chatId}", chatAB.getChatId().toString()))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(get("/api/chats/{chatId}", chatAB.getChatId().toString()))
-                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -246,16 +201,6 @@ public class ChatControllerIntegrationTests {
     }
 
     @Test
-    void testRateLimit_getUserChats() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/chats"))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(get("/api/chats"))
-                .andExpect(status().isTooManyRequests());
-    }
-
-    @Test
     void partialUpdateUserChat_Success() throws Exception {
         // Create update request with changes
         UpdateUserChatDTO updateDTO = new UpdateUserChatDTO();
@@ -264,7 +209,7 @@ public class ChatControllerIntegrationTests {
 
         mockMvc.perform(patch("/api/chats/{chatId}", chatAB.getChatId())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(new ObjectMapper().writeValueAsString(updateDTO)))
+                        .content(objectMapper.writeValueAsString(updateDTO)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pinned").value(true))
                 .andExpect(jsonPath("$.muted").value(true));

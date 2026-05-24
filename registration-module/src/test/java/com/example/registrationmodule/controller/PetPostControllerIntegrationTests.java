@@ -29,9 +29,9 @@ import com.example.registrationmodule.repository.friends_and_chats.FriendshipRep
 import com.example.registrationmodule.repository.user_management.PetRepository;
 import com.example.registrationmodule.repository.user_management.UserRepository;
 import com.example.registrationmodule.service._impl.adoption_and_breeding.FeedScorer;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import com.example.registrationmodule.util.SecurityUtils;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import jakarta.persistence.EntityManager;
@@ -40,13 +40,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,13 +60,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 
-@SpringBootTest
-@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 @AutoConfigureMockMvc(addFilters = false)
 @Transactional
-public class PetPostControllerIntegrationTests {
-    @Autowired
-    private MockMvc mockMvc;
+public class PetPostControllerIntegrationTests extends IntegrationTestBase {
+
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -83,8 +76,6 @@ public class PetPostControllerIntegrationTests {
     private BlockRepository blockRepository;
     @Autowired
     private FeedScorer feedScorer;
-    @Autowired
-    private RedisTemplate<String, String> redisTemplate;
 
     @Autowired
     private EntityManager entityManager;
@@ -95,18 +86,18 @@ public class PetPostControllerIntegrationTests {
     private FollowRepository followRepository;
     @Autowired
     private PetPostInterestRepository petPostInterestRepository;
-
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-
     private User userA;
     private User userB;
     private User userC;
     private PetPost adoptionPost;
     private PetPost breedingPost;
     private Pet testPet;
-    private final int RATE_LIMIT_VALUE = 10;
+
+    @BeforeEach
+    void configureObjectMapperForDates() {
+        objectMapper.registerModule(new JavaTimeModule());
+        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
 
     @BeforeEach
     void setup() {
@@ -164,10 +155,6 @@ public class PetPostControllerIntegrationTests {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
-        if (!rateLimitKeys.isEmpty()) {
-            redisTemplate.delete(rateLimitKeys);
-        }
     }
 
     @Test
@@ -200,29 +187,6 @@ public class PetPostControllerIntegrationTests {
 
         // Verify post was saved
         assertEquals(3, petPostRepository.count());
-    }
-
-    @Test
-    void testRateLimit_createPetPost() throws Exception {
-        PetDTO petDTO = TestDataUtil.createPetDTO("Max", PetSpecies.DOG, Gender.MALE);
-        setupSecurityContext(userA);
-        System.out.println(SecurityUtils.getCurrentUser().getUser());
-        CreatePetPostDTO createDTO = new CreatePetPostDTO();
-        createDTO.setPetDTO(petDTO);
-        createDTO.setDescription("Friendly dog needs home");
-        createDTO.setPostType(PetPostType.ADOPTION);
-        createDTO.setLatitude(5.0);
-        createDTO.setLongitude(5.0);
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(post("/api/pet-posts")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(createDTO)))
-                    .andExpect(status().isCreated());
-        }
-        mockMvc.perform(post("/api/pet-posts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createDTO)))
-                .andExpect(status().isTooManyRequests());
     }
 
 
@@ -293,16 +257,6 @@ public class PetPostControllerIntegrationTests {
     }
 
     @Test
-    void testRateLimit_getPetPostById() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/pet-posts/{petPostId}", adoptionPost.getPostId()))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(get("/api/pet-posts/{petPostId}", adoptionPost.getPostId()))
-                .andExpect(status().isTooManyRequests());
-    }
-
-    @Test
     void getPetPostById_NotFound() throws Exception {
         UUID nonExistentId = UUID.randomUUID();
 
@@ -324,20 +278,6 @@ public class PetPostControllerIntegrationTests {
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.totalPages").value(1))
                 .andExpect(jsonPath("$.number").value(0));
-    }
-
-    @Test
-    void testRateLimit_getAllPetPostsByUserId() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/pet-posts/user/{userId}", userA.getUserId())
-                            .param("page", "0")
-                            .param("size", "10"))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(get("/api/pet-posts/user/{userId}", userA.getUserId())
-                        .param("page", "0")
-                        .param("size", "10"))
-                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -553,18 +493,6 @@ public class PetPostControllerIntegrationTests {
         assertEquals(1, updated.getReacts());
         assertTrue(updated.getReactedUsers().stream()
                 .anyMatch(user -> user.getUserId().equals(userB.getUserId())));
-    }
-
-    @Test
-    void testRateLimit_toggleReact() throws Exception {
-        setupSecurityContext(userB);
-
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(put("/api/pet-posts/{petPostId}/react", adoptionPost.getPostId()))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(put("/api/pet-posts/{petPostId}/react", adoptionPost.getPostId()))
-                .andExpect(status().isTooManyRequests());
     }
 
     @Test

@@ -16,21 +16,12 @@ import com.example.registrationmodule.model.entity.user_management.User;
 import com.example.registrationmodule.repository.friends_and_chats.BlockRepository;
 import com.example.registrationmodule.service.user_management.IAdminService;
 import com.example.registrationmodule.service.user_management.IUserService;
-import com.example.registrationmodule.service._impl.user_management.AdminService;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
@@ -38,27 +29,19 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
-@SpringBootTest
-@ExtendWith(SpringExtension.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-@AutoConfigureMockMvc
-public class UserControllerIntegrationTests {
+public class UserControllerIntegrationTests extends IntegrationTestBase {
 
-    private MockMvc mockMvc;
+    @Autowired
     private IUserService userService;
-    private ObjectMapper objectMapper;
+    @Autowired
     private IAdminService adminService;
     @Autowired
-    private RedisTemplate<String, String> redisTemplate;
-    private final String DEFAULT_PASSWORD = "Password123#";
+    private BlockRepository blockRepository;
+
     private String adminToken;
     private String superAdminToken;
-
-    @Autowired
-    private BlockRepository blockRepository;
 
     @BeforeEach
     public void setupAdminTokens() throws Exception {
@@ -69,13 +52,6 @@ public class UserControllerIntegrationTests {
         Admin admin = TestDataUtil.createAdmin("adminA");
         adminService.saveAdmin(admin);
         adminToken = obtainAdminToken(admin.getUsername(), DEFAULT_PASSWORD);
-    }
-    @AfterEach
-    public void cleanup(){
-        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
-        if (!rateLimitKeys.isEmpty()) {
-            redisTemplate.delete(rateLimitKeys);
-        }
     }
 
     @Test
@@ -524,14 +500,6 @@ public class UserControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(emailDTO)))
                 .andExpect(MockMvcResultMatchers.status().isNotFound());
-    }
-
-    @Autowired
-    public UserControllerIntegrationTests(MockMvc mockMvc, IUserService userService, ObjectMapper objectMapper, AdminService adminService) {
-        this.mockMvc = mockMvc;
-        this.userService = userService;
-        this.objectMapper = objectMapper;
-        this.adminService = adminService;
     }
 
     @Test
@@ -1425,26 +1393,6 @@ public class UserControllerIntegrationTests {
                 .andExpect(MockMvcResultMatchers.status().isOk());
     }
 
-    private String obtainAccessToken(String email, String password) throws Exception {
-        String loginPayload = objectMapper.writeValueAsString(Map.of(
-                "email", email,
-                "password", password
-        ));
-
-        MvcResult result = mockMvc.perform(MockMvcRequestBuilders
-                        .post("/api/user/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginPayload))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andReturn();
-
-        String response = result.getResponse().getContentAsString();
-        JsonNode jsonNode = objectMapper.readTree(response);
-
-        // Navigate to tokenDTO -> accessToken
-        return "Bearer " + jsonNode.get("tokenDTO").get("accessToken").asText();
-    }
-
     private String obtainRefreshToken(String email, String password) throws Exception {
         String loginPayload = objectMapper.writeValueAsString(Map.of(
                 "email", email,
@@ -1463,25 +1411,6 @@ public class UserControllerIntegrationTests {
 
         // Navigate to tokenDTO -> accessToken
         return jsonNode.get("tokenDTO").get("refreshToken").asText();
-    }
-
-    private String obtainAdminToken(String username, String password) throws Exception {
-        String loginPayload = objectMapper.writeValueAsString(Map.of(
-                "username", username,
-                "password", password
-        ));
-
-        MvcResult result = mockMvc.perform(MockMvcRequestBuilders
-                        .post("/api/admin/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginPayload))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andReturn();
-
-        String response = result.getResponse().getContentAsString();
-        JsonNode jsonNode = objectMapper.readTree(response);
-
-        return "Bearer " + jsonNode.get("tokenDTO").get("accessToken").asText();
     }
 
 }

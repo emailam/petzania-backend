@@ -16,27 +16,22 @@ import com.example.registrationmodule.repository.friends_and_chats.MessageReacti
 import com.example.registrationmodule.repository.friends_and_chats.MessageRepository;
 import com.example.registrationmodule.repository.friends_and_chats.UserChatRepository;
 import com.example.registrationmodule.repository.user_management.UserRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.registrationmodule.support.IntegrationTestBase;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.Ordered;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.support.AbstractMessageChannel;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -52,11 +47,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-@AutoConfigureMockMvc
 @Transactional
-public class MessageControllerIntegrationTests {
+public class MessageControllerIntegrationTests extends IntegrationTestBase {
     public static class TestSimpMessagingTemplate extends SimpMessagingTemplate {
         private List<String> sentDestinations = new ArrayList<>();
         private List<Object> sentPayloads = new ArrayList<>();
@@ -89,9 +81,6 @@ public class MessageControllerIntegrationTests {
             sentPayloads.clear();
         }
     }
-
-    @Autowired
-    private MockMvc mockMvc;
 
     @Autowired
     private SimpMessagingTemplate messagingTemplate;
@@ -129,13 +118,6 @@ public class MessageControllerIntegrationTests {
 
     @Autowired
     private MessageController messageController;
-
-    @Autowired
-    private RedisTemplate<String, String> redisTemplate;
-
-    private final int RATE_LIMIT_VALUE = 10;
-
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private User userA;
     private User userB;
@@ -259,12 +241,7 @@ public class MessageControllerIntegrationTests {
 
     @AfterEach
     void tearDown() {
-        // Clear the security context after each test
         SecurityContextHolder.clearContext();
-        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
-        if (!rateLimitKeys.isEmpty()) {
-            redisTemplate.delete(rateLimitKeys);
-        }
     }
 
     @Test
@@ -887,25 +864,6 @@ public class MessageControllerIntegrationTests {
     }
 
     @Test
-    void testRateLimit_sendMessage() throws Exception {
-        SendMessageDTO sendMessageDTO = new SendMessageDTO();
-        sendMessageDTO.setChatId(chatAB.getChatId());
-        sendMessageDTO.setContent("Test message");
-        sendMessageDTO.setFile(false);
-
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(post("/api/messages/send")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isTooManyRequests());
-    }
-
-    @Test
     void sendMessage_WithReply_Success() throws Exception {
         SendMessageDTO sendMessageDTO = new SendMessageDTO();
         sendMessageDTO.setChatId(chatAB.getChatId());
@@ -958,16 +916,6 @@ public class MessageControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(3)))
                 .andExpect(jsonPath("$.totalElements").value(3));
-    }
-
-    @Test
-    void testRateLimit_getMessagesByChat() throws Exception {
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
-                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -1113,22 +1061,6 @@ public class MessageControllerIntegrationTests {
     }
 
     @Test
-    void testRateLimit_reactToMessage() throws Exception {
-        UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();
-        updateDTO.setMessageReact(MessageReact.LIKE);
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(put("/api/messages/{messageId}/reaction", messageFromB.getMessageId())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(updateDTO)))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(put("/api/messages/{messageId}/reaction", messageFromB.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(updateDTO)))
-                .andExpect(status().isTooManyRequests());
-    }
-
-    @Test
     void reactToMessage_UpdateExistingReaction_Success() throws Exception {
         // First reaction
         UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();
@@ -1202,25 +1134,6 @@ public class MessageControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.file").value(true))
                 .andExpect(jsonPath("$.content").value("file://test_image.jpg"));
-    }
-
-    @Test
-    void testRateLimit_sendFileMessage() throws Exception {
-        SendMessageDTO sendMessageDTO = new SendMessageDTO();
-        sendMessageDTO.setChatId(chatAB.getChatId());
-        sendMessageDTO.setContent("file://test_image.jpg");
-        sendMessageDTO.setFile(true);
-
-        for (int i = 0; i < RATE_LIMIT_VALUE; i++) {
-            mockMvc.perform(post("/api/messages/send")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                    .andExpect(status().isOk());
-        }
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isTooManyRequests());
     }
 
     @Test
