@@ -1,7 +1,7 @@
 @echo off
 echo Scanning code for security issues...
 
-set modules=registration-module
+set modules=fauna
 
 for %%m in (%modules%) do (
     echo Scanning code in %%m...

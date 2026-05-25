@@ -5,7 +5,7 @@ echo Building containers...
 docker-compose build
 
 echo Scanning containers...
-trivy image --severity HIGH,CRITICAL registration-module:latest
+trivy image --severity HIGH,CRITICAL fauna:latest
 
 echo 🎉 Container scanning complete!
 pause

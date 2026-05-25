@@ -26,11 +26,12 @@ services:
     networks:
       - app-network
 
-  registration-module:
+  fauna:
+    image: fauna:latest
     env_file:
       - .env
     build:
-      context: ./registration-module
+      context: ./fauna
       dockerfile: Dockerfile
     ports:
       - "8080:8080"

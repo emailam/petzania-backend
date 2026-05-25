@@ -1,2 +1,2 @@
 CREATE USER development WITH PASSWORD 'development';
-CREATE DATABASE registration_dev OWNER development;
+CREATE DATABASE fauna_dev OWNER development;

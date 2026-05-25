@@ -1,0 +1,20 @@
+package com.example.fauna.model.dto.friend;
+
+import com.example.fauna.model.dto.user.UserDTO;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.sql.Timestamp;
+import java.util.UUID;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class FriendDTO {
+    private UUID friendshipId;
+    private UserDTO friend;
+    private Timestamp createdAt;
+}
