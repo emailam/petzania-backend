@@ -1,2 +1,2 @@
 -- init-db.sql
-CREATE DATABASE registration;
+CREATE DATABASE fauna;

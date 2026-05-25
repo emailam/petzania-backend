@@ -1,7 +1,7 @@
 @echo off
 echo Scanning all modules for vulnerabilities...
 
-set modules=registration-module
+set modules=fauna
 
 for %%m in (%modules%) do (
     echo Scanning %%m...
