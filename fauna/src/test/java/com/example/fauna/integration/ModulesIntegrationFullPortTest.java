@@ -1951,6 +1951,7 @@ public class ModulesIntegrationFullPortTest extends ModulesIntegrationMockMvcBas
         System.out.println("✅ Friend request accepted notification received correctly");
 
         // TEST 3: NEW FOLLOWER NOTIFICATION
+        // amin and abdelwahab are bi
         System.out.println("📧 Testing new follower notification...");
 
         // User3 follows user1
