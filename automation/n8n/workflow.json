@@ -1,0 +1,368 @@
+{
+  "name": "AI Issue Implementer",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "hours", "hoursInterval": 1 } ] }
+      },
+      "id": "node-schedule",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [ -100, 300 ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "c1", "name": "owner", "value": "YOUR_GITHUB_USERNAME", "type": "string" },
+            { "id": "c2", "name": "repo", "value": "petzania-backend", "type": "string" },
+            { "id": "c3", "name": "telegramChatId", "value": "YOUR_TELEGRAM_CHAT_ID", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [ 120, 300 ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues?labels=ai-in-progress&state=open&per_page=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "options": {}
+      },
+      "id": "node-list-inprogress",
+      "name": "List in-progress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 340, 300 ],
+      "alwaysOutputData": true,
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "function collect(nodeName){\n  const items = $(nodeName).all();\n  let out = [];\n  for (const it of items){\n    const j = it.json;\n    if (Array.isArray(j)) out = out.concat(j);\n    else if (j && typeof j === 'object') out.push(j);\n  }\n  return out.filter(x => x && x.number && !x.pull_request);\n}\n\nconst running = collect('List in-progress');\nif (running.length > 0) {\n  // Something is already being worked on -> stop this run (one at a time).\n  return [];\n}\nreturn [{ json: { ok: true } }];"
+      },
+      "id": "node-guard",
+      "name": "Guard: nothing running",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 560, 300 ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues?labels=ai-ready&state=open&sort=created&direction=asc&per_page=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "options": {}
+      },
+      "id": "node-list-ready",
+      "name": "List ai-ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 780, 300 ],
+      "alwaysOutputData": true,
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "function collect(nodeName){\n  const items = $(nodeName).all();\n  let out = [];\n  for (const it of items){\n    const j = it.json;\n    if (Array.isArray(j)) out = out.concat(j);\n    else if (j && typeof j === 'object') out.push(j);\n  }\n  return out.filter(x => x && x.number && !x.pull_request);\n}\n\nconst ready = collect('List ai-ready');\nif (ready.length === 0) {\n  // Nothing to do.\n  return [];\n}\nready.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));\nconst issue = ready[0];\nconst bodyB64 = Buffer.from(issue.body || '').toString('base64');\nreturn [{ json: { number: issue.number, title: issue.title, body: issue.body || '', html_url: issue.html_url, bodyB64 } }];"
+      },
+      "id": "node-pick",
+      "name": "Pick oldest issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 1000, 300 ]
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/labels/ai-ready",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "options": {}
+      },
+      "id": "node-claim-remove",
+      "name": "Claim: remove ai-ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 1220, 300 ],
+      "onError": "continueRegularOutput",
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: ['ai-in-progress'] }) }}",
+        "options": {}
+      },
+      "id": "node-claim-add",
+      "name": "Claim: add ai-in-progress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 1440, 300 ],
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "command": "=ISSUE_NUM={{ $('Pick oldest issue').item.json.number }} ISSUE_TITLE={{ JSON.stringify($('Pick oldest issue').item.json.title) }} ISSUE_BODY_B64={{ $('Pick oldest issue').item.json.bodyB64 }} bash /srv/scripts/implement.sh"
+      },
+      "id": "node-run-agent",
+      "name": "Run AI agent",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [ 1660, 300 ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-pushed",
+              "leftValue": "={{ $json.stdout }}",
+              "rightValue": "PUSHED",
+              "operator": { "type": "string", "operation": "contains" }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-succeeded",
+      "name": "Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [ 1880, 300 ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/pulls",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'AI: ' + $('Pick oldest issue').item.json.title + ' (#' + $('Pick oldest issue').item.json.number + ')', head: 'ai/issue-' + $('Pick oldest issue').item.json.number, base: 'main', body: 'Closes #' + $('Pick oldest issue').item.json.number + '\\n\\nAutomated implementation by the AI agent. Needs human review.' }) }}",
+        "options": {}
+      },
+      "id": "node-create-pr",
+      "name": "Create PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2100, 180 ],
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: ['pr-created'] }) }}",
+        "options": {}
+      },
+      "id": "node-done-add",
+      "name": "Done: add pr-created",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2320, 180 ],
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/labels/ai-in-progress",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "options": {}
+      },
+      "id": "node-done-remove",
+      "name": "Done: remove ai-in-progress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2540, 180 ],
+      "onError": "continueRegularOutput",
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: 'AI agent opened a pull request: ' + $('Create PR').item.json.html_url }) }}",
+        "options": {}
+      },
+      "id": "node-comment-pr",
+      "name": "Comment PR link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2760, 180 ],
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $('Config').item.json.telegramChatId }}",
+        "text": "=PR ready for review (issue #{{ $('Pick oldest issue').item.json.number }}): {{ $('Create PR').item.json.html_url }}",
+        "additionalFields": {}
+      },
+      "id": "node-notify-success",
+      "name": "Notify success (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [ 2980, 180 ],
+      "credentials": { "telegramApi": { "id": "REPLACE_ME", "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/labels/ai-in-progress",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "options": {}
+      },
+      "id": "node-fail-remove",
+      "name": "Fail: remove ai-in-progress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2100, 420 ],
+      "onError": "continueRegularOutput",
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: ['ai-failed'] }) }}",
+        "options": {}
+      },
+      "id": "node-fail-add",
+      "name": "Fail: add ai-failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2320, 420 ],
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').item.json.owner }}/{{ $('Config').item.json.repo }}/issues/{{ $('Pick oldest issue').item.json.number }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [ { "name": "Accept", "value": "application/vnd.github+json" } ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: 'AI run did not produce a pushable change. Check the n8n execution log. Agent output (truncated):\\n\\n' + String($('Run AI agent').item.json.stdout || $('Run AI agent').item.json.stderr || '').slice(0, 1500) }) }}",
+        "options": {}
+      },
+      "id": "node-comment-fail",
+      "name": "Comment failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 2540, 420 ],
+      "credentials": { "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub PAT" } }
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $('Config').item.json.telegramChatId }}",
+        "text": "=AI run FAILED for issue #{{ $('Pick oldest issue').item.json.number }} — needs attention. Issue: {{ $('Pick oldest issue').item.json.html_url }}",
+        "additionalFields": {}
+      },
+      "id": "node-notify-fail",
+      "name": "Notify failure (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [ 2760, 420 ],
+      "credentials": { "telegramApi": { "id": "REPLACE_ME", "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Every hour": { "main": [ [ { "node": "Config", "type": "main", "index": 0 } ] ] },
+    "Config": { "main": [ [ { "node": "List in-progress", "type": "main", "index": 0 } ] ] },
+    "List in-progress": { "main": [ [ { "node": "Guard: nothing running", "type": "main", "index": 0 } ] ] },
+    "Guard: nothing running": { "main": [ [ { "node": "List ai-ready", "type": "main", "index": 0 } ] ] },
+    "List ai-ready": { "main": [ [ { "node": "Pick oldest issue", "type": "main", "index": 0 } ] ] },
+    "Pick oldest issue": { "main": [ [ { "node": "Claim: remove ai-ready", "type": "main", "index": 0 } ] ] },
+    "Claim: remove ai-ready": { "main": [ [ { "node": "Claim: add ai-in-progress", "type": "main", "index": 0 } ] ] },
+    "Claim: add ai-in-progress": { "main": [ [ { "node": "Run AI agent", "type": "main", "index": 0 } ] ] },
+    "Run AI agent": { "main": [ [ { "node": "Succeeded?", "type": "main", "index": 0 } ] ] },
+    "Succeeded?": {
+      "main": [
+        [ { "node": "Create PR", "type": "main", "index": 0 } ],
+        [ { "node": "Fail: remove ai-in-progress", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Create PR": { "main": [ [ { "node": "Done: add pr-created", "type": "main", "index": 0 } ] ] },
+    "Done: add pr-created": { "main": [ [ { "node": "Done: remove ai-in-progress", "type": "main", "index": 0 } ] ] },
+    "Done: remove ai-in-progress": { "main": [ [ { "node": "Comment PR link", "type": "main", "index": 0 } ] ] },
+    "Comment PR link": { "main": [ [ { "node": "Notify success (Telegram)", "type": "main", "index": 0 } ] ] },
+    "Fail: remove ai-in-progress": { "main": [ [ { "node": "Fail: add ai-failed", "type": "main", "index": 0 } ] ] },
+    "Fail: add ai-failed": { "main": [ [ { "node": "Comment failure", "type": "main", "index": 0 } ] ] },
+    "Comment failure": { "main": [ [ { "node": "Notify failure (Telegram)", "type": "main", "index": 0 } ] ] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
