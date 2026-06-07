@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
+/**
+ * REST controller for friend requests, friendships, follows, and blocks.
+ */
 @AllArgsConstructor
 @RestController
 @RequestMapping("/api/friends")
