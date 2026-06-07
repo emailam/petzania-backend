@@ -318,6 +318,16 @@ public class FriendControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void unblockUser_Success() throws Exception {
+        friendService.blockUser(userA.getUserId(), userB.getUserId());
+
+        mockMvc.perform(put("/api/friends/unblock/{userId}", userB.getUserId()))
+                .andExpect(status().isNoContent());
+
+        assertFalse("", blockRepository.existsByBlockerAndBlocked(userA, userB));
+    }
+
+    @Test
     void blockUser_WhenAlreadyFriends_ShouldCleanup() throws Exception {
         // Create friendship and following
         friendService.createFriendship(userA, userB);
