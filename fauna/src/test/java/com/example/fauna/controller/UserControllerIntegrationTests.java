@@ -4,6 +4,7 @@ import com.example.fauna.TestDataUtil;
 import com.example.fauna.model.dto.email.EmailDTO;
 import com.example.fauna.model.dto.other.LogoutDTO;
 import com.example.fauna.model.dto.other.OTPValidationDTO;
+import com.example.fauna.model.dto.other.RefreshTokenDTO;
 import com.example.fauna.model.dto.password.ChangePasswordDTO;
 import com.example.fauna.model.dto.password.ResetPasswordDTO;
 import com.example.fauna.model.dto.user.BlockUserDTO;
@@ -500,6 +501,89 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(emailDTO)))
                 .andExpect(MockMvcResultMatchers.status().isNotFound());
+    }
+
+    @Test
+    public void testResendOTP_Success() throws Exception {
+        User testUser = userService.saveUser(TestDataUtil.createTestUser("userA"));
+        testUser.setVerified(false);
+        userService.saveUser(testUser);
+
+        EmailDTO emailDTO = new EmailDTO();
+        emailDTO.setEmail(testUser.getEmail());
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/user/auth/resend-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(emailDTO)))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string("A new OTP was sent"));
+    }
+
+    @Test
+    public void testResendOTP_UserAlreadyVerified_Failure() throws Exception {
+        User testUser = userService.saveUser(TestDataUtil.createTestUser("userA"));
+
+        EmailDTO emailDTO = new EmailDTO();
+        emailDTO.setEmail(testUser.getEmail());
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/user/auth/resend-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(emailDTO)))
+                .andExpect(MockMvcResultMatchers.status().isConflict());
+    }
+
+    @Test
+    public void testResendOTP_UserNotFound_Failure() throws Exception {
+        EmailDTO emailDTO = new EmailDTO();
+        emailDTO.setEmail("nonexistent@example.com");
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/user/auth/resend-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(emailDTO)))
+                .andExpect(MockMvcResultMatchers.status().isNotFound());
+    }
+
+    @Test
+    public void testResendOTP_BlockedUser_Failure() throws Exception {
+        User testUser = userService.saveUser(TestDataUtil.createTestUser("userA"));
+        testUser.setVerified(false);
+        testUser.setBlocked(true);
+        userService.saveUser(testUser);
+
+        EmailDTO emailDTO = new EmailDTO();
+        emailDTO.setEmail(testUser.getEmail());
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/user/auth/resend-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(emailDTO)))
+                .andExpect(MockMvcResultMatchers.status().isForbidden());
+    }
+
+    @Test
+    public void testRefreshToken_ValidToken_ShouldReturnNewToken() throws Exception {
+        User testUser = userService.saveUser(TestDataUtil.createTestUser("userA"));
+        String refreshToken = obtainRefreshToken(testUser.getEmail(), DEFAULT_PASSWORD);
+
+        RefreshTokenDTO refreshTokenDTO = new RefreshTokenDTO();
+        refreshTokenDTO.setRefreshToken(refreshToken);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/user/auth/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(refreshTokenDTO)))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.accessToken").exists())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.refreshToken").value(refreshToken));
+    }
+
+    @Test
+    public void testRefreshToken_InvalidToken_ShouldReturnBadRequest() throws Exception {
+        RefreshTokenDTO refreshTokenDTO = new RefreshTokenDTO();
+        refreshTokenDTO.setRefreshToken("invalid.token.here");
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/user/auth/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(refreshTokenDTO)))
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
     }
 
     @Test
