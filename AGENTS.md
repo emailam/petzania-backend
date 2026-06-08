@@ -19,7 +19,6 @@
 - Keep each change confined to the files the task actually needs.
 
 ## Hard limits (do NOT do these unless the issue explicitly asks)
-- Do **not** run the build or tests (no `mvn`). Do not start any services.
 - Do **not** edit files in `fauna/src/main/resources/db/migration/` (DB migrations).
 - Do **not** edit `.env`, `init-db.sql`, or anything under `config/SecurityConfig`.
 - Do **not** add or change dependencies in `pom.xml` unless the issue requires it.
