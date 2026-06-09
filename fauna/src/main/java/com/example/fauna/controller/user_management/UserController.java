@@ -28,6 +28,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 @Tag(name = "User Authentication", description = "Operations related to user authentication and account management")
+// REST endpoints for user authentication and account management.
 public class UserController {
     private final IUserService userService;
 
