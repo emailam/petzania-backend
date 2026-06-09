@@ -23,6 +23,7 @@ import jakarta.validation.Valid;
 
 import java.util.UUID;
 
+// REST controller for user authentication and account management.
 @RestController
 @RequestMapping("/api/user/auth")
 @RequiredArgsConstructor
