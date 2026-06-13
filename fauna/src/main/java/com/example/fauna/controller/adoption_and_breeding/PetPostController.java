@@ -23,7 +23,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/pet-posts")
 @RequiredArgsConstructor
-@Tag(name = "PetPost", description = "Endpoints for managing pet posts (adoption & breeding)")
+@Tag(name = "PetPost", description = "Endpoints for managing breeding pet posts")
 public class PetPostController {
     private final IPetPostService petPostService;
 

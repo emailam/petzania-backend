@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 public class PetPostFilterDTO {
     @Builder.Default
     @ValidEnum(enumClass = PetPostType.class, message = "Invalid post type.")
-    private PetPostType petPostType = PetPostType.ALL; // ADOPTION, BREEDING, ALL
+    private PetPostType petPostType = PetPostType.ALL;
 
     @Builder.Default
     @ValidEnum(enumClass = PetSpecies.class, message = "Invalid species.")
@@ -44,7 +44,7 @@ public class PetPostFilterDTO {
 
     @Builder.Default
     @ValidEnum(enumClass = PetPostSortBy.class, message = "Invalid post sort by.")
-    private PetPostSortBy sortBy = PetPostSortBy.SCORE; // "created_date", "reacts", or "score"
+    private PetPostSortBy sortBy = PetPostSortBy.CREATED_DATE;
 
     @Builder.Default
     private boolean sortDesc = true;
