@@ -1,13 +1,14 @@
 # AI Issue Automation — Setup Guide (from absolute zero)
 
-This guide sets up a system that, **once every hour**, automatically:
+This guide sets up a system that, **once every 3 hours**, automatically:
 
 1. Looks at your GitHub issues.
 2. Picks the **oldest** issue labelled `ai-ready`.
 3. Has an AI coding agent implement it.
-4. Pushes a branch and opens a **Pull Request** (you review & merge — never auto-merge).
-5. Labels the issue and links the PR.
-6. Sends **you a Telegram message** that a PR is ready.
+4. Runs **Maven tests** on the VM (results are logged; push proceeds even if tests fail).
+5. Pushes a branch and opens a **Pull Request** with a test summary (you review & merge — never auto-merge).
+6. Labels the issue and links the PR.
+7. Sends **you a Telegram message** that a PR is ready (including test results).
 
 > You don't need to be a DevOps expert. Follow the phases in order. Copy-paste the
 > commands. Each phase ends with a "✅ Check" so you know it worked before moving on.
@@ -19,10 +20,11 @@ This guide sets up a system that, **once every hour**, automatically:
 ```
             ┌─────────────────────── Your VM (a small Linux server) ───────────────────────┐
             │                                                                               │
-[GitHub] ◄──┤  n8n (the "manager": runs every hour, talks to GitHub & Telegram)            │
+[GitHub] ◄──┤  n8n (the "manager": runs every 3 hours, talks to GitHub & Telegram)        │
    ▲        │     │                                                                         │
-   │        │     └─► implement.sh ─► cursor-agent (the "coder": clones repo, writes code)  │
+   │        │     └─► implement.sh ─► cursor-agent (clones repo, writes code)               │
    │        │                              │                                                │
+   │        │                              └─► mvn test (Testcontainers)                   │
    └────────┼──────────────────────────────┘  git push branch                              │
             └───────────────────────────────────────────────────────────────────────────┘
    │
@@ -32,36 +34,13 @@ This guide sets up a system that, **once every hour**, automatically:
 - **n8n** = the orchestrator / manager. It decides *what* to do and *when*.
 - **cursor-agent** (Cursor CLI) = the actual coder. It runs on your VM, clones the
   repo locally, edits files, and pushes a branch. **Your private code never leaves your VM.**
+- **implement.sh** = after the agent edits code, runs `mvn test` (via Docker/Testcontainers).
+  Test results are printed to stdout; the branch is pushed regardless of pass/fail.
+- **PR and Telegram** = n8n parses `TEST_RESULTS` from the script output and includes
+  pass/fail counts in the PR body and success notification.
 - **Telegram** = free, reliable notifications to your phone via a small bot you create.
 
 Both n8n and cursor-agent run on **one** small Linux server (the "VM").
-
----
-
-## Files in this folder
-
-| File | What it is | Where it ends up |
-|---|---|---|
-| `README.md` | This guide | — |
-| `scripts/implement.sh` | The script that runs the AI coder for one issue | On the VM at `/srv/scripts/implement.sh` |
-| `templates/AGENTS.md` | Rules the AI follows | Copied to the **repo root** as `AGENTS.md` |
-| `templates/ai-ready-task.md` | Issue template for AI tasks | Copied to `.github/ISSUE_TEMPLATE/` in the repo |
-| `n8n/workflow.json` | The ready-made n8n workflow | Imported into n8n |
-
----
-
-## Phase 0 — What you need before starting
-
-You will create these as you go (all have free tiers except the VM, which is ~$6/month):
-
-- A GitHub account that owns the `petzania-backend` repo. ✅ (you have this)
-- A **Cursor account** with API access (for the coding agent).
-- A **Bluehost** account for the VPS (NVMe 4 plan).
-- The **Telegram** app on your phone (or desktop).
-
-You do **not** need a VM yet — Phase 2 creates it.
-
----
 
 ## Phase 1 — Collect your credentials
 
@@ -246,7 +225,30 @@ cursor-agent --version
 npm install -g n8n
 ```
 
-✅ **Check:** `cursor-agent --version` and `n8n --version` both print a version number.
+### 4e. Java, Maven, and Docker (for tests)
+
+`implement.sh` runs `mvn test` after the agent edits code. Tests use Testcontainers,
+which requires Docker. Install these as the `automation` user (use `sudo` where noted):
+
+```bash
+sudo apt install -y openjdk-21-jdk maven
+sudo apt install -y docker.io
+sudo usermod -aG docker automation
+```
+
+Log out and back in (or run `su - automation` again) so the `docker` group takes effect.
+Then verify:
+
+```bash
+java -version    # should print openjdk 21
+mvn -v           # should print Apache Maven
+docker ps        # should list containers (empty table is fine)
+```
+
+> Tests set `TESTCONTAINERS_RYUK_DISABLED=true` in the script to avoid Ryuk cleanup
+> issues on a small VPS. Docker must be running (`sudo systemctl enable --now docker`).
+
+✅ **Check:** `cursor-agent --version`, `n8n --version`, `mvn -v`, and `docker ps` all succeed.
 
 ---
 
@@ -321,20 +323,44 @@ this repo. The easiest way to get it onto the VM is:
 
 ```bash
 # It's already in your repo, so just pull it from a clone:
-git clone git@github.com:YOUR_GITHUB_USERNAME/petzania-backend.git ~/repo-tmp
+git clone git@github.com:emailam/petzania-backend.git ~/repo-tmp
 cp ~/repo-tmp/automation/scripts/implement.sh /srv/scripts/implement.sh
 rm -rf ~/repo-tmp
 chmod +x /srv/scripts/implement.sh
 ```
 
-Then **edit one line** in the script — set your GitHub username:
-```bash
-nano /srv/scripts/implement.sh
-# change: REPO_SSH="git@github.com:YOUR_GITHUB_USERNAME/petzania-backend.git"
-# (Ctrl+O to save, Ctrl+X to exit)
-```
+### What the script does
+
+For each issue, `implement.sh`:
+
+1. Clones `main` into `/srv/ai-runs/issue-<number>/`.
+2. Creates branch `ai/issue-<number>`.
+3. Runs **cursor-agent** (model `composer-2.5`, timeout 30 min).
+4. Runs **`mvn -f fauna/pom.xml test`** (timeout 30 min, via Docker/Testcontainers).
+5. Commits and pushes the branch — **even if tests fail** (`TESTS_FAILED` is logged only).
+
+Configurable variables at the top of the script:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `REPO_SSH` | `git@github.com:emailam/petzania-backend.git` | Repo to clone |
+| `MODEL` | `composer-2.5` | Cursor model for the agent |
+| `AGENT_TIMEOUT_SECS` | `1800` | Max seconds for cursor-agent |
+| `TEST_TIMEOUT_SECS` | `1800` | Max seconds for Maven tests |
+
+Edit with `nano /srv/scripts/implement.sh` if you need to change the repo URL or model.
+
+**Stdout signals** (n8n reads these):
+
+- `TEST_RESULTS passed=X failed=Y skipped=Z total=N` — test summary
+- `TESTS_FAILED` — present when any test failed (push still happens)
+- `PUSHED ai/issue-<number>` — success
+- `NO_CHANGES` — agent made no edits (exit code 3)
+
+Test logs live at `/srv/ai-runs/issue-<number>/mvn-test.log` and `fauna/target/surefire-reports/`.
 
 ### Test the script by hand (very important!)
+
 First make an `ai-ready` test issue on GitHub (e.g. "Add a one-line comment to FaunaApplication.java"). Note its number, then:
 
 ```bash
@@ -342,9 +368,11 @@ export CURSOR_API_KEY="paste-your-cursor-key"
 ISSUE_NUM=THE_ISSUE_NUMBER ISSUE_TITLE="test" ISSUE_BODY_B64="" bash /srv/scripts/implement.sh
 ```
 
-✅ **Check:** It ends with `PUSHED ai/issue-THE_ISSUE_NUMBER`, and you can see the new
-branch on github.com. (If it says `NO_CHANGES`, the agent didn't edit anything — try a
-clearer test issue.)
+A full run can take up to ~30 min for the agent plus ~30 min for tests.
+
+✅ **Check:** stdout includes `TEST_RESULTS ...` then `PUSHED ai/issue-THE_ISSUE_NUMBER`,
+and you can see the new branch on github.com. (If it says `NO_CHANGES`, the agent didn't
+edit anything — try a clearer test issue.)
 
 ---
 
@@ -425,26 +453,47 @@ Open the workflow:
 - Each **GitHub HTTP** node → pick **GitHub PAT** (~10 nodes).
 - Each **Telegram** node → pick **Telegram Bot** (2 nodes: success + failure).
 
+> After importing, credential display names in the JSON may differ (e.g. "Header Auth account").
+> Re-link each node to your **GitHub PAT** and **Telegram Bot** credentials as above.
+
 ### 10e. Fill in the Config node
 Open the **Config** node and set:
 - `owner` = your GitHub username
 - `repo` = `petzania-backend`
 - `telegramChatId` = your chat id from Phase 1c (e.g. `123456789`)
 
-### 10f. Test it manually
+### 10f. Understand the claim flow
+
+When an issue is picked, the workflow:
+
+1. **Removes** the `ai-ready` label (so the same issue is not picked again mid-run).
+2. **Adds** `ai-in-progress`.
+3. Runs `implement.sh`, then opens a PR or marks failure.
+
+If a run fails without opening a PR, the issue will **not** have `ai-ready` anymore.
+Re-add `ai-ready` (and remove `ai-failed` if present) to retry.
+
+### 10g. Test it manually
 1. Make sure you have an open issue labelled `ai-ready`.
 2. Click **"Test workflow"** (or "Execute Workflow") in n8n.
 3. Watch the nodes light up green one by one.
 
-✅ **Check:** A PR appears on GitHub, the issue gets `pr-created`, and you receive a
-Telegram message from your bot. 🎉
+✅ **Check:** A PR appears on GitHub with a **Tests:** line in the body, the issue gets
+`pr-created`, and you receive a Telegram message from your bot (including test results). 🎉
 
-### 10g. Turn it on
-Flip the **Active** toggle (top-right) to ON. It now runs every hour automatically.
+### 10h. Turn it on
+Flip the **Active** toggle (top-right) to ON. It now runs **every 3 hours** automatically
+(the **Every 3 hours** trigger node).
 
-> **Important n8n setting:** Open the workflow's **Settings (⋮ → Settings)** and set
-> **Concurrency / "this workflow"** so only one execution runs at a time, so two hourly
-> runs can never collide. (The Guard node also protects against this.)
+> **Important n8n settings:** Open the workflow's **Settings (⋮ → Settings)** and:
+> - Set **Concurrency / "this workflow"** so only one execution runs at a time (the Guard
+>   node also protects against overlap).
+> - Set **Execution timeout** to **3600** seconds (1 hour). Agent + test runs can take up
+>   to ~60 min combined; increase this if you raise `AGENT_TIMEOUT_SECS` or
+>   `TEST_TIMEOUT_SECS` in `implement.sh`.
+
+> **Test results in PR/Telegram:** The **Create PR** and **Notify success (Telegram)** nodes
+> parse `TEST_RESULTS` from the **Run AI agent** node stdout. No separate test node is needed.
 
 ---
 
@@ -452,9 +501,10 @@ Flip the **Active** toggle (top-right) to ON. It now runs every hour automatical
 
 1. Write a clear, small issue using the **AI-ready task** template.
 2. Add the `ai-ready` label.
-3. Within the hour, the agent implements it and you get a Telegram ping.
-4. Open the PR, **review the code**, and merge if good. Because the PR body says
-   `Closes #<n>`, merging closes the issue automatically.
+3. Within **3 hours** (or on the next scheduled run), the agent implements it and you get a Telegram ping.
+4. Open the PR, **review the code and the Tests: line**, and merge if good. Failing tests
+   do not block the PR — use your judgment. Because the PR body says `Closes #<n>`,
+   merging closes the issue automatically.
 
 **Golden rule:** the quality of the PR depends entirely on the quality of the issue.
 Be specific. Vague issue → bad PR.
@@ -467,12 +517,17 @@ Be specific. Vague issue → bad PR.
 |---|---|
 | Nothing happens at all | Workflow not **Active**; or no open issue has `ai-ready`. |
 | `cursor-agent: command not found` in n8n | The `PATH` in `n8n.service` is missing `~/.local/bin`. Fix it, `sudo systemctl daemon-reload && sudo systemctl restart n8n`. |
+| `mvn: command not found` | Maven not installed. Complete Phase 4e. |
+| Docker permission denied during tests | Install Docker; add `automation` to the `docker` group; log out and back in. |
 | Agent runs but `NO_CHANGES` | Issue too vague, or the agent decided nothing was needed. Make the issue clearer. |
-| Push fails / permission denied | Deploy key missing **write access** (Phase 5b), or wrong username in `implement.sh`. |
+| Tests fail but PR still opens | Expected — tests are informational only. Check `/srv/ai-runs/issue-N/mvn-test.log`. |
+| Workflow times out at 1h | Increase workflow execution timeout (Phase 10h) or reduce timeouts in `implement.sh`. |
+| Issue lost `ai-ready` but no PR | Claim step removed the label; re-add `ai-ready` or fix failure and remove `ai-failed`. |
+| Push fails / permission denied | Deploy key missing **write access** (Phase 5b), or wrong repo URL in `implement.sh`. |
 | `CURSOR_API_KEY is required` | Not set in the `n8n.service` file (Phase 9b). |
 | GitHub calls return 401 | The `GitHub PAT` credential value must be `Bearer <token>`, and the PAT needs Issues+PRs+Contents write. |
 | Telegram message never arrives | Send a message to your bot first (Phase 1c step 4); double-check `telegramChatId` in the Config node; verify the **Telegram Bot** credential token. |
-| An issue is stuck on `ai-in-progress` forever | A run crashed. Manually remove `ai-in-progress` from that issue so the pipeline unblocks. (This is the one manual chore in v1.) |
+| An issue is stuck on `ai-in-progress` forever | A run crashed. Manually remove `ai-in-progress` from that issue so the pipeline unblocks. |
 
 ### Watching logs
 ```bash
@@ -482,14 +537,49 @@ ls -la /srv/ai-runs/               # leftover clones from runs (safe to delete)
 
 ---
 
-## What we intentionally kept simple (v1) and can add later
+## Maintaining the automation files (repo ↔ server)
 
-- **No build/test gate.** The AI does *not* compile or test the code — you do that in
-  review. When ready, add a GitHub Actions workflow that runs `mvn verify` on every PR,
-  and a branch-protection rule that blocks merging until it passes.
-- **No auto-reset of stuck issues.** If a run dies mid-way, you remove the
-  `ai-in-progress` label by hand. Later, add a step that auto-resets issues stuck > 2h.
-- **One issue at a time.** Deliberate — keeps it predictable and cheap.
+The canonical copies in git are:
+
+| File | Local path | On the VM |
+|---|---|---|
+| Implement script | `automation/scripts/implement.sh` | `/srv/scripts/implement.sh` |
+| n8n workflow | `automation/n8n/workflow.json` | n8n database (export to get a JSON file) |
+
+**Pull from server to your PC** (run in local PowerShell):
+
+```powershell
+scp root@YOUR_VPS_IP:/srv/scripts/implement.sh "C:\path\to\petzania-backend\automation\scripts\implement.sh"
+```
+
+For the workflow: in n8n UI → open workflow → **⋮ → Download**, then save over
+`automation/n8n/workflow.json`. Or on the VM (as `automation`):
+
+```bash
+n8n export:workflow --all --published --separate --output=/tmp/n8n-export/
+```
+
+**Push from repo to server** after editing locally:
+
+```powershell
+scp "C:\path\to\petzania-backend\automation\scripts\implement.sh" root@YOUR_VPS_IP:/srv/scripts/implement.sh
+```
+
+Re-import `automation/n8n/workflow.json` in n8n (**⋮ → Import from File**), re-link
+credentials, and confirm the workflow is **Active**.
+
+---
+
+## What we intentionally kept simple (v2) and can add later
+
+- **Tests run on the VM** after each agent run; results appear in the PR body and Telegram
+  but **do not block push or PR creation**. You still decide whether to merge.
+- **No GitHub Actions merge gate.** Optional future improvement: add `mvn verify` on every
+  PR and branch protection that blocks merging until CI passes.
+- **No auto-reset of stuck issues.** If a run dies mid-way, remove `ai-in-progress` by hand.
+  Later, add a step that auto-resets issues stuck > 2h.
+- **One issue at a time.** Deliberate — keeps it predictable and cheap (Guard node).
+- **3-hour schedule.** Change the **Every 3 hours** trigger node if you want a different interval.
 - **Chat ID in the Config node.** Fine for personal use. The bot token lives in the
   n8n credential; only your numeric `telegramChatId` is in the workflow Config node.
 

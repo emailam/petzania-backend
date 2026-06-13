@@ -30,14 +30,14 @@
 set -euo pipefail
 
 # ====== EDIT THESE TWO LINES FOR YOUR REPO =================================
-REPO_SSH="git@github.com:YOUR_GITHUB_USERNAME/petzania-backend.git"
+REPO_SSH="git@github.com:emailam/petzania-backend.git"
 BASE_BRANCH="main"
 # ==========================================================================
 
 MODEL="composer-2.5"        # change if you prefer another Cursor model
 RUNS_DIR="/srv/ai-runs"     # where temporary clones live
-AGENT_TIMEOUT_SECS=1200     # hard stop for the agent (20 min)
-
+AGENT_TIMEOUT_SECS=1800     # hard stop for the agent (30 min)
+TEST_TIMEOUT_SECS=1800      # new: 30 min for tests
 # ---- validate inputs ----
 : "${ISSUE_NUM:?ERROR: ISSUE_NUM is required}"
 : "${CURSOR_API_KEY:?ERROR: CURSOR_API_KEY is required}"
@@ -72,7 +72,6 @@ trap 'rm -f "$PROMPT_FILE"' EXIT
   echo "- Follow AGENTS.md in this repository."
   echo "- App code lives in fauna/ (package com.example.fauna)."
   echo "- Make the MINIMAL change that satisfies the issue. Do not refactor unrelated code."
-  echo "- Do NOT run the build or tests. Do NOT start any services."
   echo "- Do NOT edit db migrations, .env, or security config unless the issue explicitly requires it."
 } > "$PROMPT_FILE"
 
@@ -103,7 +102,35 @@ if git diff --cached --quiet; then
   echo "NO_CHANGES"
   exit 3
 fi
+# ---- run tests before pushing (does not block push) ----
+export DOCKER_HOST=unix:///var/run/docker.sock
+export JAVA_TOOL_OPTIONS="-Dapi.version=1.44"
+export TESTCONTAINERS_RYUK_DISABLED=true
+echo "=== Running Maven tests (timeout ${TEST_TIMEOUT_SECS}s) ==="
+set +e
+timeout "${TEST_TIMEOUT_SECS}" mvn -f fauna/pom.xml test -B -q \
+  > "${WORKDIR}/mvn-test.log" 2>&1
+TEST_EXIT=$?
+set -e
 
+SUM_TESTS=0; SUM_FAIL=0; SUM_ERR=0; SUM_SKIP=0
+for f in fauna/target/surefire-reports/TEST-*.xml; do
+  [ -e "$f" ] || continue
+  line=$(grep -o '<testsuite [^>]*>' "$f" | head -1)
+  t=$(echo "$line"  | grep -o 'tests="[0-9]*"'    | grep -o '[0-9]*')
+  fl=$(echo "$line" | grep -o 'failures="[0-9]*"' | grep -o '[0-9]*')
+  er=$(echo "$line" | grep -o 'errors="[0-9]*"'   | grep -o '[0-9]*')
+  sk=$(echo "$line" | grep -o 'skipped="[0-9]*"'  | grep -o '[0-9]*')
+  SUM_TESTS=$((SUM_TESTS + ${t:-0}))
+  SUM_FAIL=$((SUM_FAIL + ${fl:-0}))
+  SUM_ERR=$((SUM_ERR + ${er:-0}))
+  SUM_SKIP=$((SUM_SKIP + ${sk:-0}))
+done
+FAILED=$((SUM_FAIL + SUM_ERR))
+PASSED=$((SUM_TESTS - FAILED - SUM_SKIP))
+echo "TEST_RESULTS passed=${PASSED} failed=${FAILED} skipped=${SUM_SKIP} total=${SUM_TESTS}"
+[ "$FAILED" -gt 0 ] && echo "TESTS_FAILED"
+# ---- end tests ----
 # ---- commit and push ----
 git -c user.name="AI Agent" -c user.email="ai-agent@users.noreply.github.com" \
   commit -m "AI: implement issue #${ISSUE_NUM} - ${ISSUE_TITLE}"
