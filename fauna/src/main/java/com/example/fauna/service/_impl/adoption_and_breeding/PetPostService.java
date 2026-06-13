@@ -30,7 +30,6 @@ import com.example.fauna.repository.adoption_and_breeding.projection.PostTypeSco
 import com.example.fauna.repository.adoption_and_breeding.projection.SpeciesScore;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.friends_and_chats.FollowRepository;
-import com.example.fauna.repository.friends_and_chats.FriendshipRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.adoption_and_breeding.IPetPostService;
@@ -46,7 +45,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.example.fauna.model.enumeration.PetPostSortBy.REACTS;
 import static org.springframework.data.domain.Sort.Direction.ASC;
@@ -61,7 +59,6 @@ public class PetPostService implements IPetPostService {
     private final PetPostRepository petPostRepository;
     private final BlockRepository blockRepository;
     private final FollowRepository followRepository;
-    private final FriendshipRepository friendshipRepository;
     private final IDTOConversionService dtoConversionService;
     private final NotificationPublisher notificationPublisher;
     private final FeedScorer feedScorer;
@@ -202,13 +199,6 @@ public class PetPostService implements IPetPostService {
         // 2. Load social graph
         List<UUID> followeeIds = followRepository
                 .findFollowed_UserIdByFollower_UserId(userId);
-        List<UUID> friends = Stream
-                .concat(
-                        friendshipRepository.findUser2_UserIdByUser1_UserId(userId).stream(),
-                        friendshipRepository.findUser1_UserIdByUser2_UserId(userId).stream()
-                )
-                .distinct()
-                .toList();
 
         // 3. Prefetch affinity counts
         long userTotalReacts = petPostRepository.countByReactedUsersUserId(userId);
@@ -249,17 +239,12 @@ public class PetPostService implements IPetPostService {
             Pageable recPage   = PageRequest.of(0, window, Sort.by(DESC, "createdAt"));
             Pageable popPage   = PageRequest.of(0, window, Sort.by(DESC, "reacts"));
 
-            // Bucket 1: friends’ recency
-            Specification<PetPost> friendsSpec = baseSpec.and((r, q, cb) ->
-                    r.get("owner").get("userId").in(friends));
-            List<PetPost> friendPosts = petPostRepository.findAll(friendsSpec, recPage).getContent();
-
-            // Bucket 2: followees’ recency
+            // Bucket 1: followees’ recency
             Specification<PetPost> followeeSpec = baseSpec.and((r, q, cb) ->
                     r.get("owner").get("userId").in(followeeIds));
             List<PetPost> followeePosts = petPostRepository.findAll(followeeSpec, recPage).getContent();
 
-            // Bucket 3: interest recency (top‐N species/types)
+            // Bucket 2: interest recency (top‐N species/types)
             List<PetSpecies> topSpecies = topKeys(reactsBySpecies, 3);
             List<PetPostType> topTypes  = topKeys(reactsByType, 2);
             Specification<PetPost> interestSpec = baseSpec.and((r, q, cb) -> cb.or(
@@ -268,12 +253,11 @@ public class PetPostService implements IPetPostService {
             ));
             List<PetPost> interestPosts = petPostRepository.findAll(interestSpec, recPage).getContent();
 
-            // Bucket 4: global popular
+            // Bucket 3: global popular
             List<PetPost> popularPosts = petPostRepository.findAll(baseSpec, popPage).getContent();
 
             // Union & dedupe
             Set<PetPost> union = new LinkedHashSet<>();
-            union.addAll(friendPosts);
             union.addAll(followeePosts);
             union.addAll(interestPosts);
             union.addAll(popularPosts);
@@ -287,7 +271,6 @@ public class PetPostService implements IPetPostService {
                     userTotalReacts,
                     reactsBySpecies,
                     reactsByType,
-                    friends,
                     followeeIds,
                     interestSpecies,
                     interestBreed,

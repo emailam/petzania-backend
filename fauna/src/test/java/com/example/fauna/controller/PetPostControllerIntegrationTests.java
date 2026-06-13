@@ -12,7 +12,6 @@ import com.example.fauna.model.entity.adoption_and_breeding.PetPostInterest;
 import com.example.fauna.model.entity.adoption_and_breeding.PetPostInterestId;
 import com.example.fauna.model.entity.friends_and_chats.Block;
 import com.example.fauna.model.entity.friends_and_chats.Follow;
-import com.example.fauna.model.entity.friends_and_chats.Friendship;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.enumeration.*;
@@ -25,7 +24,6 @@ import com.example.fauna.repository.adoption_and_breeding.projection.PostTypeSco
 import com.example.fauna.repository.adoption_and_breeding.projection.SpeciesScore;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.friends_and_chats.FollowRepository;
-import com.example.fauna.repository.friends_and_chats.FriendshipRepository;
 import com.example.fauna.repository.user_management.PetRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service._impl.adoption_and_breeding.FeedScorer;
@@ -79,8 +77,6 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
     @Autowired
     private EntityManager entityManager;
 
-    @Autowired
-    private FriendshipRepository friendshipRepository;
     @Autowired
     private FollowRepository followRepository;
     @Autowired
@@ -320,7 +316,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                         .score(0).build(),
                 PetPost.builder()
                         .owner(userC)
-                        .pet(TestDataUtil.createTestPet(userC, "Luna", PetSpecies.RABBIT, Gender.FEMALE, 18)) // 1.5 years
+                        .pet(TestDataUtil.createTestPet(userC, "Luna", PetSpecies.CAT, Gender.FEMALE, 18)) // 1.5 years
                         .postType(PetPostType.BREEDING)
                         .postStatus(PetPostStatus.COMPLETED)
                         .latitude(35.8617)
@@ -722,25 +718,24 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
         User userD = userRepository.save(TestDataUtil.createTestUser("userD"));
         User userE = userRepository.save(TestDataUtil.createTestUser("userE"));
 
-        // 2. Set up friendships and followings for userA
-        // userA friends: userB, userC
-        friendshipRepository.save(Friendship.builder()
-                .user1(userA).user2(userB).createdAt(new Timestamp(System.currentTimeMillis())).build());
-        friendshipRepository.save(com.example.fauna.model.entity.friends_and_chats.Friendship.builder()
-                .user1(userA).user2(userC).createdAt(new Timestamp(System.currentTimeMillis())).build());
-        // userA follows: userD
+        // 2. Set up follow relationships for userA
+        // userA follows: userB, userC, userD
+        followRepository.save(Follow.builder()
+                .follower(userA).followed(userB).createdAt(new Timestamp(System.currentTimeMillis())).build());
+        followRepository.save(Follow.builder()
+                .follower(userA).followed(userC).createdAt(new Timestamp(System.currentTimeMillis())).build());
         followRepository.save(Follow.builder()
                 .follower(userA).followed(userD).createdAt(new Timestamp(System.currentTimeMillis())).build());
 
         // 3. Build new test posts with variety in location, type, owner, and reacts
         List<PetPost> newPosts = new ArrayList<>();
-        // Close to userA, by friend userB
+        // Close to userA, by followee userB
         newPosts.add(PetPost.builder()
                 .owner(userB)
                 .pet(TestDataUtil.createTestPet(userB, "DogFriend", PetSpecies.DOG, Gender.MALE, 10))
                 .postType(PetPostType.ADOPTION)
                 .postStatus(PetPostStatus.PENDING)
-                .description("By friend, close location, 3 reacts")
+                .description("By followee, close location, 3 reacts")
                 .latitude(userA.getLatitude() + 0.01)
                 .longitude(userA.getLongitude() + 0.01)
                 .reacts(3)
@@ -762,7 +757,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .createdAt(Instant.now().minus(Duration.ofHours(10)))
                 .score(0)
                 .build());
-        // By neither friend nor followee, but high affinity (species userA liked most)
+        // By neither followee nor high affinity, but high affinity (species userA liked most)
         newPosts.add(PetPost.builder()
                 .owner(userE)
                 .pet(TestDataUtil.createTestPet(userE, "DogAffinity", PetSpecies.DOG, Gender.FEMALE, 8))
@@ -776,13 +771,13 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .createdAt(Instant.now().minus(Duration.ofHours(20)))
                 .score(0)
                 .build());
-        // By neither friend nor followee, old post, many reacts
+        // By non-followee, old post, many reacts
         newPosts.add(PetPost.builder()
                 .owner(userC)
-                .pet(TestDataUtil.createTestPet(userC, "RabbitPopular", PetSpecies.RABBIT, Gender.MALE, 30))
+                .pet(TestDataUtil.createTestPet(userC, "CatPopular", PetSpecies.CAT, Gender.MALE, 30))
                 .postType(PetPostType.BREEDING)
                 .postStatus(PetPostStatus.PENDING)
-                .description("Old, popular, not friend/followee")
+                .description("Old, popular, not followee")
                 .latitude(userA.getLatitude() + 5.0)
                 .longitude(userA.getLongitude() + 5.0)
                 .reacts(10)
@@ -790,13 +785,13 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .createdAt(Instant.now().minus(Duration.ofDays(5)))
                 .score(0)
                 .build());
-        // By friend userC, close, recent, 0 reacts
+        // By followee userC, close, recent, 0 reacts
         newPosts.add(PetPost.builder()
                 .owner(userC)
-                .pet(TestDataUtil.createTestPet(userC, "DogFriendRecent", PetSpecies.DOG, Gender.FEMALE, 6))
+                .pet(TestDataUtil.createTestPet(userC, "DogFolloweeRecent", PetSpecies.DOG, Gender.FEMALE, 6))
                 .postType(PetPostType.ADOPTION)
                 .postStatus(PetPostStatus.PENDING)
-                .description("By friend, close, recent, 0 reacts")
+                .description("By followee, close, recent, 0 reacts")
                 .latitude(userA.getLatitude() + 0.02)
                 .longitude(userA.getLongitude() + 0.02)
                 .reacts(0)
@@ -852,7 +847,6 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 petPostRepository.countByReactedUsersUserId(userA.getUserId()),
                 petPostRepository.countReactsBySpecies(userA.getUserId()).stream().collect(Collectors.toMap(e -> e.getSpecies(), e -> e.getCnt())),
                 petPostRepository.countReactsByPostType(userA.getUserId()).stream().collect(Collectors.toMap(e -> e.getPostType(), e -> e.getCnt())),
-                friendshipRepository.findUser2_UserIdByUser1_UserId(userA.getUserId()),
                 followRepository.findFollowed_UserIdByFollower_UserId(userA.getUserId()),
                 interestSpecies,
                 interestBreed,

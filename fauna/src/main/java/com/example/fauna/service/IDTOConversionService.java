@@ -5,8 +5,6 @@ import com.example.fauna.model.dto.chat.ChatDTO;
 import com.example.fauna.model.dto.chat.UserChatDTO;
 import com.example.fauna.model.dto.friend.BlockDTO;
 import com.example.fauna.model.dto.friend.FollowDTO;
-import com.example.fauna.model.dto.friend.FriendDTO;
-import com.example.fauna.model.dto.friend.FriendRequestDTO;
 import com.example.fauna.model.dto.media.MediaDTO;
 import com.example.fauna.model.dto.media.MediaResponseDTO;
 import com.example.fauna.model.dto.message.MessageDTO;
@@ -55,12 +53,6 @@ public interface IDTOConversionService {
     BlockDTO mapToBlockDTO(Block block);
 
     Block mapToBlock(BlockDTO blockDTO);
-
-    FriendRequestDTO mapToFriendRequestDTO(FriendRequest friendRequest);
-
-    FriendRequest mapToFriendRequest(FriendRequestDTO friendRequestDTO);
-
-    FriendDTO mapToFriendDTO(Friendship friendship, User user);
 
     UserDTO mapToUserDTO(User user);
 

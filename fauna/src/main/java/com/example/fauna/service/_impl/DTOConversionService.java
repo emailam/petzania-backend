@@ -13,8 +13,6 @@ import com.example.fauna.model.dto.user.UserProfileDTO;
 import com.example.fauna.model.dto.chat.ChatDTO;
 import com.example.fauna.model.dto.friend.BlockDTO;
 import com.example.fauna.model.dto.friend.FollowDTO;
-import com.example.fauna.model.dto.friend.FriendDTO;
-import com.example.fauna.model.dto.friend.FriendRequestDTO;
 import com.example.fauna.model.dto.message.MessageDTO;
 import com.example.fauna.model.dto.chat.UserChatDTO;
 import com.example.fauna.model.dto.message.MessageReactionDTO;
@@ -236,17 +234,6 @@ public class DTOConversionService implements IDTOConversionService {
                 .build();
     }
 
-    // Friend Request conversions
-    @Override
-    public FriendRequestDTO mapToFriendRequestDTO(FriendRequest friendRequest) {
-        if (friendRequest == null) return null;
-
-        return FriendRequestDTO.builder()
-                .requestId(friendRequest.getId())
-                .sender(mapToUserDTO(friendRequest.getSender()))
-                .receiver(mapToUserDTO(friendRequest.getReceiver()))
-                .createdAt(friendRequest.getCreatedAt()).build();
-    }
     @Override
     public UserChatDTO mapToUserChatDTO(UserChat userChat) {
         if (userChat == null)
@@ -261,16 +248,6 @@ public class DTOConversionService implements IDTOConversionService {
                 .muted(userChat.getMuted())
 
                 .build();
-    }
-
-    @Override
-    public FriendRequest mapToFriendRequest(FriendRequestDTO friendRequestDTO) {
-        if (friendRequestDTO == null) return null;
-
-        return FriendRequest.builder()
-                .sender(getUser(friendRequestDTO.getSender().getUserId()))
-                .receiver(getUser(friendRequestDTO.getReceiver().getUserId()))
-                .createdAt(friendRequestDTO.getCreatedAt()).build();
     }
 
     public MessageDTO mapToMessageDTO(Message message) {
@@ -302,17 +279,6 @@ public class DTOConversionService implements IDTOConversionService {
                 .build();
     }
 
-
-    @Override
-    public FriendDTO mapToFriendDTO(Friendship friendship, User user) {
-        if (friendship == null) return null;
-
-        return FriendDTO.builder()
-                .friendshipId(friendship.getId())
-                .friend(mapToUserDTO(user))
-                .createdAt(friendship.getCreatedAt())
-                .build();
-    }
 
     @Override
     public FollowDTO mapToFollowDTO(Follow follow) {

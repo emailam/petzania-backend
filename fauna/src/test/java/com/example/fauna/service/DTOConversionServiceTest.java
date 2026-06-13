@@ -263,7 +263,7 @@ class DTOConversionServiceTest {
                 .recipientId(recipientId)
                 .initiatorId(recipientId)
                 .entityId(entityId)
-                .type(NotificationType.FRIEND_REQUEST_ACCEPTED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .message("John Doe accepted your friend request")
                 .status(NotificationStatus.UNREAD)
                 .createdAt(createdAt)
@@ -276,7 +276,7 @@ class DTOConversionServiceTest {
         assertNotNull(dto);
         assertEquals(notificationId, dto.getNotificationId());
         assertEquals(recipientId, dto.getRecipientId());
-        assertEquals(NotificationType.FRIEND_REQUEST_ACCEPTED, dto.getType());
+        assertEquals(NotificationType.NEW_FOLLOWER, dto.getType());
         assertEquals("John Doe accepted your friend request", dto.getMessage());
         assertEquals(NotificationStatus.UNREAD, dto.getStatus());
         assertEquals(entityId,dto.getEntityId());

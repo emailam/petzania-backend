@@ -49,7 +49,7 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     void setUp() {
         testUser = userRepository.save(TestDataUtil.createTestUser("testUser"));
         setupSecurityContext(testUser);
-        testNotification1 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.FRIEND_REQUEST_ACCEPTED,
+        testNotification1 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.NEW_FOLLOWER,
                 "Test Notification 1", NotificationStatus.UNREAD, Instant.now().minusSeconds(3600)));
         testNotification2 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.PET_POST_LIKED,
                 "Test Notification 2", NotificationStatus.READ, Instant.now().minusSeconds(1800)));
@@ -230,7 +230,7 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
         Notification anotherNotification = Notification.builder()
                 .recipientId(anotherUser.getUserId())
                 .initiatorId(anotherUser.getUserId())
-                .type(NotificationType.FRIEND_REQUEST_RECEIVED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .message("Another user's notification")
                 .status(NotificationStatus.UNREAD)
                 .build();

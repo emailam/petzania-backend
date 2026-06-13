@@ -22,12 +22,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
     private UserRepository userRepository;
 
     @Autowired
-    private FriendshipRepository friendshipRepository;
-
-    @Autowired
-    private FriendRequestRepository friendRequestRepository;
-
-    @Autowired
     private FollowRepository followRepository;
 
     @Autowired
@@ -54,57 +48,9 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         messageRepository.deleteAll();
         userChatRepository.deleteAll();
         chatRepository.deleteAll();
-        friendRequestRepository.deleteAll();
-        friendshipRepository.deleteAll();
         blockRepository.deleteAll();
         followRepository.deleteAll();
         userRepository.deleteAll();
-    }
-
-    @Test
-    void testUserDeletion_ShouldCascadeDeleteAllFriendships() {
-        // Given: Users with multiple friendships
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        User userToDelete = createUser("deleteUser_" + timestamp);
-        User friend1 = createUser("friend1_" + timestamp);
-        User friend2 = createUser("friend2_" + timestamp);
-        User unrelatedUser1 = createUser("unrelated1_" + timestamp);
-        User unrelatedUser2 = createUser("unrelated2_" + timestamp);
-
-        // Create friendships involving userToDelete
-        Friendship friendship1 = createFriendship(userToDelete, friend1);
-        Friendship friendship2 = createFriendship(userToDelete, friend2);
-
-        // Create unrelated friendship
-        Friendship unrelatedFriendship = createFriendship(unrelatedUser1, unrelatedUser2);
-        Friendship unrelatedFriendship2 = createFriendship(unrelatedUser1, friend1);
-        Friendship unrelatedFriendship3 = createFriendship(unrelatedUser1, friend2);
-        Friendship unrelatedFriendship4 = createFriendship(unrelatedUser2, friend1);
-        Friendship unrelatedFriendship5 = createFriendship(unrelatedUser2, friend2);
-
-
-        // Delete the user
-        entityManager.flush();
-        entityManager.clear();
-        userRepository.deleteById(userToDelete.getUserId());
-        entityManager.flush();
-
-
-        // Then: Only friendships involving deleted user should be removed
-        assertFalse(userRepository.existsById(userToDelete.getUserId()));
-        assertFalse(friendshipRepository.existsById(friendship1.getId()));
-        assertFalse(friendshipRepository.existsById(friendship2.getId()));
-
-        // Unrelated entities should remain
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship.getId()));
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship2.getId()));
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship3.getId()));
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship4.getId()));
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship5.getId()));
-        assertTrue(userRepository.existsById(friend1.getUserId()));
-        assertTrue(userRepository.existsById(friend2.getUserId()));
-        assertTrue(userRepository.existsById(unrelatedUser1.getUserId()));
-        assertTrue(userRepository.existsById(unrelatedUser2.getUserId()));
     }
 
     @Test
@@ -197,51 +143,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         assertTrue(userRepository.existsById(unrelatedUser2.getUserId()));
         assertTrue(userRepository.existsById(blockedByUser.getUserId()));
         assertTrue(userRepository.existsById(blockerOfUser.getUserId()));
-    }
-
-    @Test
-    @Transactional
-    void testUserDeletion_ShouldCascadeDeleteAllFriendRequests() {
-        // Given: User with sent and received friend requests
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        User userToDelete = createUser("deleteUser_" + timestamp);
-        User receiver = createUser("receiver_" + timestamp);
-        User sender = createUser("sender_" + timestamp);
-        User unrelatedUser1 = createUser("unrelated1_" + timestamp);
-        User unrelatedUser2 = createUser("unrelated2_" + timestamp);
-
-        // User sends and receives requests
-        FriendRequest sentRequest = createFriendRequest(userToDelete, receiver);
-        FriendRequest receivedRequest = createFriendRequest(sender, userToDelete);
-
-        // Unrelated request
-        FriendRequest unrelatedRequest = createFriendRequest(unrelatedUser1, unrelatedUser2);
-        FriendRequest unrelatedRequest2 = createFriendRequest(unrelatedUser1, receiver);
-        FriendRequest unrelatedRequest3 = createFriendRequest(unrelatedUser1, sender);
-        FriendRequest unrelatedRequest4 = createFriendRequest(unrelatedUser2, receiver);
-        FriendRequest unrelatedRequest5 = createFriendRequest(unrelatedUser2, sender);
-
-        // Delete the user
-        entityManager.flush();
-        entityManager.clear();
-        userRepository.deleteById(userToDelete.getUserId());
-        entityManager.flush();
-
-        // Then: All friend requests involving deleted user should be removed
-        assertFalse(userRepository.existsById(userToDelete.getUserId()));
-        assertFalse(friendRequestRepository.existsById(sentRequest.getId()));
-        assertFalse(friendRequestRepository.existsById(receivedRequest.getId()));
-
-        // Unrelated entities should remain
-        assertTrue(friendRequestRepository.existsById(unrelatedRequest.getId()));
-        assertTrue(friendRequestRepository.existsById(unrelatedRequest2.getId()));
-        assertTrue(friendRequestRepository.existsById(unrelatedRequest3.getId()));
-        assertTrue(friendRequestRepository.existsById(unrelatedRequest4.getId()));
-        assertTrue(friendRequestRepository.existsById(unrelatedRequest5.getId()));
-        assertTrue(userRepository.existsById(receiver.getUserId()));
-        assertTrue(userRepository.existsById(sender.getUserId()));
-        assertTrue(userRepository.existsById(unrelatedUser1.getUserId()));
-        assertTrue(userRepository.existsById(unrelatedUser2.getUserId()));
     }
 
     @Test
@@ -386,21 +287,16 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         // Given: User with all possible relationships
         String timestamp = String.valueOf(System.currentTimeMillis());
         User userToDelete = createUser("deleteUser_" + timestamp);
-        User friend = createUser("friend_" + timestamp);
         User followed = createUser("followed_" + timestamp);
         User follower = createUser("follower_" + timestamp);
         User blocked = createUser("blocked_" + timestamp);
         User blocker = createUser("blocker_" + timestamp);
         User chatPartner = createUser("chatPartner_" + timestamp);
 
-        // Create all relationships
-        Friendship friendship = createFriendship(userToDelete, friend);
         Follow followRelation = createFollow(userToDelete, followed);
         Follow followedByRelation = createFollow(follower, userToDelete);
         Block blockRelation = createBlock(userToDelete, blocked);
         Block blockedByRelation = createBlock(blocker, userToDelete);
-        FriendRequest sentRequest = createFriendRequest(userToDelete, followed);
-        FriendRequest receivedRequest = createFriendRequest(friend, userToDelete);
 
         // Create chat with messages and reactions
         Chat chat = createChat(userToDelete, chatPartner);
@@ -416,13 +312,10 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         // Verify all entities exist
         assertTrue(userRepository.existsById(userToDelete.getUserId()));
-        assertTrue(friendshipRepository.existsById(friendship.getId()));
         assertTrue(followRepository.existsById(followRelation.getId()));
         assertTrue(followRepository.existsById(followedByRelation.getId()));
         assertTrue(blockRepository.existsById(blockRelation.getBlockId()));
         assertTrue(blockRepository.existsById(blockedByRelation.getBlockId()));
-        assertTrue(friendRequestRepository.existsById(sentRequest.getId()));
-        assertTrue(friendRequestRepository.existsById(receivedRequest.getId()));
         assertTrue(chatRepository.existsById(chat.getChatId()));
         assertTrue(userChatRepository.existsById(userChat.getUserChatId()));
         assertTrue(messageRepository.existsById(userMessage.getMessageId()));
@@ -436,13 +329,10 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         // Then: Verify complete cascade deletion
         assertFalse(userRepository.existsById(userToDelete.getUserId()));
-        assertFalse(friendshipRepository.existsById(friendship.getId()));
         assertFalse(followRepository.existsById(followRelation.getId()));
         assertFalse(followRepository.existsById(followedByRelation.getId()));
         assertFalse(blockRepository.existsById(blockRelation.getBlockId()));
         assertFalse(blockRepository.existsById(blockedByRelation.getBlockId()));
-        assertFalse(friendRequestRepository.existsById(sentRequest.getId()));
-        assertFalse(friendRequestRepository.existsById(receivedRequest.getId()));
         assertFalse(userChatRepository.existsById(userChat.getUserChatId()));
         assertFalse(messageRepository.existsById(userMessage.getMessageId()));
         assertFalse(messageReactionRepository.existsById(userReaction.getMessageReactionId()));
@@ -452,7 +342,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         assertFalse(messageReactionRepository.existsById(partnerReaction.getMessageReactionId()));
 
         // All other users should remain
-        assertTrue(userRepository.existsById(friend.getUserId()));
         assertTrue(userRepository.existsById(followed.getUserId()));
         assertTrue(userRepository.existsById(follower.getUserId()));
         assertTrue(userRepository.existsById(blocked.getUserId()));
@@ -465,20 +354,12 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         return userRepository.save(TestDataUtil.createTestUser(username, true));
     }
 
-    private Friendship createFriendship(User user1, User user2) {
-        return friendshipRepository.save(TestDataUtil.friendship(user1, user2));
-    }
-
     private Follow createFollow(User follower, User followed) {
         return followRepository.save(TestDataUtil.follow(follower, followed));
     }
 
     private Block createBlock(User blocker, User blocked) {
         return blockRepository.save(TestDataUtil.block(blocker, blocked));
-    }
-
-    private FriendRequest createFriendRequest(User sender, User receiver) {
-        return friendRequestRepository.save(TestDataUtil.friendRequest(sender, receiver));
     }
 
     private Chat createChat(User user1, User user2) {
@@ -499,53 +380,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
 
     // ========== STRONG COMPREHENSIVE TEST CASES ==========
-
-    @Test
-    @Transactional
-    void testUserDeletion_WithMultipleFriendshipsAndOrdering() {
-        // Given: User with friendships that test ordering logic
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        User userToDelete = createUser("aaaDeleteUser_" + timestamp); // Low alphabetically
-        User userB = createUser("bbbUser_" + timestamp);
-        User userC = createUser("cccUser_" + timestamp);
-        User userZ = createUser("zzzUser_" + timestamp); // High alphabetically
-
-        // Create friendships with different ordering
-        Friendship friendship1 = createFriendship(userToDelete, userB); // userToDelete should be user1
-        Friendship friendship2 = createFriendship(userZ, userToDelete); // userToDelete should be user2
-        Friendship friendship3 = createFriendship(userToDelete, userC); // userToDelete should be user1
-
-        // Unrelated friendship to ensure it's not affected
-        Friendship unrelatedFriendship = createFriendship(userB, userC);
-
-        // Store counts before deletion
-        long friendshipCountBefore = friendshipRepository.count();
-        long userCountBefore = userRepository.count();
-
-        // Delete the user
-        entityManager.flush();
-        entityManager.clear();
-        userRepository.deleteById(userToDelete.getUserId());
-        entityManager.flush();
-
-        // Then: Verify correct deletions and data integrity
-        assertFalse(userRepository.existsById(userToDelete.getUserId()));
-        assertFalse(friendshipRepository.existsById(friendship1.getId()));
-        assertFalse(friendshipRepository.existsById(friendship2.getId()));
-        assertFalse(friendshipRepository.existsById(friendship3.getId()));
-
-        // Unrelated friendship should remain
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship.getId()));
-
-        // Verify counts
-        assertEquals(friendshipCountBefore - 3, friendshipRepository.count());
-        assertEquals(userCountBefore - 1, userRepository.count());
-
-        // All other users should remain
-        assertTrue(userRepository.existsById(userB.getUserId()));
-        assertTrue(userRepository.existsById(userC.getUserId()));
-        assertTrue(userRepository.existsById(userZ.getUserId()));
-    }
 
     @Test
     @Transactional
@@ -676,62 +510,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void testUserDeletion_WithPendingFriendRequestsAndExistingFriendships() {
-        // Given: Complex scenario with friend requests and existing friendships
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        User userToDelete = createUser("deleteUser_" + timestamp);
-        User existingFriend = createUser("existingFriend_" + timestamp);
-        User pendingRequester = createUser("pendingRequester_" + timestamp);
-        User pendingReceiver = createUser("pendingReceiver_" + timestamp);
-        User unrelatedUser1 = createUser("unrelated1_" + timestamp);
-        User unrelatedUser2 = createUser("unrelated2_" + timestamp);
-
-        // Create existing friendship
-        Friendship existingFriendship = createFriendship(userToDelete, existingFriend);
-
-        // Create pending friend requests
-        FriendRequest incomingRequest = createFriendRequest(pendingRequester, userToDelete);
-        FriendRequest outgoingRequest = createFriendRequest(userToDelete, pendingReceiver);
-
-        // Create unrelated entities
-        Friendship unrelatedFriendship = createFriendship(unrelatedUser1, unrelatedUser2);
-        FriendRequest unrelatedRequest = createFriendRequest(pendingRequester, unrelatedUser1);
-
-        long friendshipCountBefore = friendshipRepository.count();
-        long friendRequestCountBefore = friendRequestRepository.count();
-
-        // Delete the user
-        entityManager.flush();
-        entityManager.clear();
-        userRepository.deleteById(userToDelete.getUserId());
-        entityManager.flush();
-
-        // Then: All relationships involving user should be cleaned up
-        assertFalse(userRepository.existsById(userToDelete.getUserId()));
-
-        // Existing friendship should be deleted
-        assertFalse(friendshipRepository.existsById(existingFriendship.getId()));
-
-        // Pending requests should be deleted
-        assertFalse(friendRequestRepository.existsById(incomingRequest.getId()));
-        assertFalse(friendRequestRepository.existsById(outgoingRequest.getId()));
-
-        // Unrelated entities should remain
-        assertTrue(friendshipRepository.existsById(unrelatedFriendship.getId()));
-        assertTrue(friendRequestRepository.existsById(unrelatedRequest.getId()));
-
-        // Verify counts
-        assertEquals(friendshipCountBefore - 1, friendshipRepository.count());
-        assertEquals(friendRequestCountBefore - 2, friendRequestRepository.count());
-
-        // All other users should remain
-        assertTrue(userRepository.existsById(existingFriend.getUserId()));
-        assertTrue(userRepository.existsById(pendingRequester.getUserId()));
-        assertTrue(userRepository.existsById(pendingReceiver.getUserId()));
-    }
-
-    @Test
-    @Transactional
     void testUserDeletion_WithMessageThreadsAndReplyChains() {
         // Given: User with complex message threads and reply chains
         String timestamp = String.valueOf(System.currentTimeMillis());
@@ -785,13 +563,13 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         User userToDelete = createUser("deleteUser_" + timestamp);
 
         // Create multiple users for various relationships
-        User[] friends = new User[5];
+        User[] followTargets = new User[5];
         User[] followers = new User[3];
         User[] blocked = new User[2];
         User[] chatPartners = new User[4];
 
-        for (int i = 0; i < friends.length; i++) {
-            friends[i] = createUser("friend" + i + "_" + timestamp);
+        for (int i = 0; i < followTargets.length; i++) {
+            followTargets[i] = createUser("followTarget" + i + "_" + timestamp);
         }
         for (int i = 0; i < followers.length; i++) {
             followers[i] = createUser("follower" + i + "_" + timestamp);
@@ -804,9 +582,8 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         }
 
         // Create multiple relationships
-        for (User friend : friends) {
-            createFriendship(userToDelete, friend);
-            createFriendRequest(userToDelete, friend); // Also create some pending requests
+        for (User followTarget : followTargets) {
+            createFollow(userToDelete, followTarget);
         }
 
         for (User follower : followers) {
@@ -833,10 +610,8 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         // Store counts before deletion
         long userCountBefore = userRepository.count();
-        long friendshipCountBefore = friendshipRepository.count();
         long followCountBefore = followRepository.count();
         long blockCountBefore = blockRepository.count();
-        long friendRequestCountBefore = friendRequestRepository.count();
 
         // Delete the user
         entityManager.flush();
@@ -849,10 +624,8 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         // Verify exact counts
         assertEquals(userCountBefore - 1, userRepository.count());
-        assertEquals(friendshipCountBefore - friends.length, friendshipRepository.count());
-        assertEquals(followCountBefore - (followers.length * 2), followRepository.count());
+        assertEquals(followCountBefore - (followTargets.length + followers.length * 2), followRepository.count());
         assertEquals(blockCountBefore - blocked.length, blockRepository.count());
-        assertEquals(friendRequestCountBefore - friends.length, friendRequestRepository.count());
     }
 }
 
