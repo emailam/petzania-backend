@@ -25,7 +25,7 @@ public class NotificationSendingService {
     @Transactional
     public void sendNotification(NotificationEvent event) {
         try {
-            if (event.getType() == NotificationType.PET_POST_DELETED || event.getType() == NotificationType.FRIEND_REQUEST_WITHDRAWN) {
+            if (event.getType() == NotificationType.PET_POST_DELETED) {
                 notificationRepository.deleteByEntityId(event.getEntityId());
                 log.info("Deleted notifications for event {}", event);
                 return;

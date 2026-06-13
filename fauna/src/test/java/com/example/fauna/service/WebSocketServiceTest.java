@@ -38,7 +38,7 @@ class WebSocketServiceTest {
         notificationDTO = NotificationDTO.builder()
                 .notificationId(UUID.randomUUID())
                 .recipientId(userId)
-                .type(NotificationType.FRIEND_REQUEST_ACCEPTED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .message("Test notification")
                 .status(NotificationStatus.UNREAD)
                 .createdAt(Instant.now())
@@ -131,20 +131,20 @@ class WebSocketServiceTest {
     @DisplayName("Should send different notification types")
     void shouldSendDifferentNotificationTypes() {
         // Arrange
-        NotificationDTO friendRequestNotification = NotificationDTO.builder()
+        NotificationDTO petPostLikedNotification = NotificationDTO.builder()
                 .notificationId(UUID.randomUUID())
                 .recipientId(userId)
-                .type(NotificationType.FRIEND_REQUEST_RECEIVED)
+                .type(NotificationType.PET_POST_LIKED)
                 .message("You have a new friend request")
                 .status(NotificationStatus.UNREAD)
                 .createdAt(Instant.now())
                 .build();
 
         // Act
-        webSocketService.sendNotificationToUser(userId, friendRequestNotification);
+        webSocketService.sendNotificationToUser(userId, petPostLikedNotification);
 
         // Assert
         String expectedDestination = "/user/" + userId + "/queue/notifications";
-        verify(messagingTemplate).convertAndSend(eq(expectedDestination), eq(friendRequestNotification));
+        verify(messagingTemplate).convertAndSend(eq(expectedDestination), eq(petPostLikedNotification));
     }
 }

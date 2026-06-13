@@ -23,7 +23,6 @@ import com.example.fauna.repository.adoption_and_breeding.PetPostRepository.Spec
 import com.example.fauna.repository.adoption_and_breeding.PetPostRepository.TypeCount;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.friends_and_chats.FollowRepository;
-import com.example.fauna.repository.friends_and_chats.FriendshipRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service._impl.adoption_and_breeding.FeedScorer;
 import com.example.fauna.service._impl.adoption_and_breeding.PetPostService;
@@ -57,8 +56,6 @@ class PetPostServiceTest {
     private BlockRepository blockRepository;
     @Mock
     private FollowRepository followRepository;
-    @Mock
-    private FriendshipRepository friendshipRepository;
     @Mock
     private IDTOConversionService dtoConversionService;
     @Mock
@@ -571,7 +568,6 @@ class PetPostServiceTest {
         when(blockRepository.findByBlockerUserId(userId)).thenReturn(Collections.emptyList());
         when(blockRepository.findByBlockedUserId(userId)).thenReturn(Collections.emptyList());
         when(followRepository.findFollowed_UserIdByFollower_UserId(userId)).thenReturn(Collections.emptyList());
-        friendship_repository_returns_empty();
 
         PetPost p = PetPost.builder()
                 .postId(UUID.randomUUID())
@@ -588,12 +584,6 @@ class PetPostServiceTest {
         Page<PetPostDTO> result = petPostService.getFilteredPosts(userId, filter, 0, 1);
         assertEquals(1, result.getTotalElements());
         verify(petPostRepository, times(1)).findAll(anyPetPostSpecification(), any(Pageable.class));
-    }
-
-    // helper to mock both friendship repo calls (two directions)
-    private OngoingStubbing<List<UUID>> friendship_repository_returns_empty() {
-        when(friendshipRepository.findUser2_UserIdByUser1_UserId(any(UUID.class))).thenReturn(Collections.emptyList());
-        return when(friendshipRepository.findUser1_UserIdByUser2_UserId(any(UUID.class))).thenReturn(Collections.emptyList());
     }
 
     @SuppressWarnings("unchecked")
@@ -620,14 +610,11 @@ class PetPostServiceTest {
 
         // social graph
         List<UUID> followees = List.of(UUID.randomUUID(), UUID.randomUUID());
-        List<UUID> friendsList = List.of(UUID.randomUUID());
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(blockRepository.findByBlockerUserId(userId)).thenReturn(Collections.emptyList());
         when(blockRepository.findByBlockedUserId(userId)).thenReturn(Collections.emptyList());
         when(followRepository.findFollowed_UserIdByFollower_UserId(userId)).thenReturn(followees);
-        when(friendshipRepository.findUser2_UserIdByUser1_UserId(userId)).thenReturn(friendsList);
-        when(friendshipRepository.findUser1_UserIdByUser2_UserId(userId)).thenReturn(Collections.emptyList());
 
         when(petPostRepository.countByReactedUsersUserId(userId)).thenReturn(7L);
 
@@ -658,9 +645,9 @@ class PetPostServiceTest {
                 .thenReturn(Collections.emptyList());
 
         // example posts used by mocked pages (friends vs popular buckets)
-        PetPost friendPost = PetPost.builder()
+        PetPost followeePost = PetPost.builder()
                 .postId(UUID.randomUUID())
-                .owner(User.builder().userId(friendsList.get(0))
+                .owner(User.builder().userId(followees.get(0))
                         .verified(true)
                         .online(true)
                         .isBlocked(false)
@@ -683,8 +670,8 @@ class PetPostServiceTest {
         int page = 0, size = 2;
         int window = (page + 1) * size;
 
-        Page<PetPost> friendPage = new PageImpl<>(
-                List.of(friendPost),
+        Page<PetPost> followeePage = new PageImpl<>(
+                List.of(followeePost),
                 PageRequest.of(0, window, Sort.by(Sort.Direction.DESC, "createdAt")),
                 1L
         );
@@ -700,7 +687,7 @@ class PetPostServiceTest {
                     Pageable p = invocation.getArgument(1);
                     // differentiate by sort property to choose which bucket to return
                     if (p.getSort().toString().contains("reacts")) return popularPage;
-                    return friendPage;
+                    return followeePage;
                 });
 
         // Better approach: stub findAll individually by using ArgumentMatchers for page size. But above suffices for our asserts.
@@ -714,7 +701,7 @@ class PetPostServiceTest {
 
         // stub feedScorer
         doNothing().when(feedScorer).scoreAndSort(candidatesCaptor.capture(), anyDouble(), anyDouble(),
-                anyLong(), anyMap(), anyMap(), anyList(), anyList(), anyMap(), anyMap(), anyMap(), anyMap());
+                anyLong(), anyMap(), anyMap(), anyList(), anyMap(), anyMap(), anyMap(), anyMap());
 
         // call method
         Page<PetPostDTO> result = petPostService.getFilteredPosts(userId, filter, page, size);
@@ -730,7 +717,7 @@ class PetPostServiceTest {
 
         // verify feedScorer called
         verify(feedScorer, times(1)).scoreAndSort(anyList(), anyDouble(), anyDouble(), anyLong(),
-                anyMap(), anyMap(), anyList(), anyList(), anyMap(), anyMap(), anyMap(), anyMap());
+                anyMap(), anyMap(), anyList(), anyMap(), anyMap(), anyMap(), anyMap());
     }
 
     @Test
@@ -750,8 +737,6 @@ class PetPostServiceTest {
         when(blockRepository.findByBlockerUserId(userId)).thenReturn(Collections.emptyList());
         when(blockRepository.findByBlockedUserId(userId)).thenReturn(Collections.emptyList());
         when(followRepository.findFollowed_UserIdByFollower_UserId(userId)).thenReturn(Collections.emptyList());
-        when(friendshipRepository.findUser2_UserIdByUser1_UserId(userId)).thenReturn(Collections.emptyList());
-        when(friendshipRepository.findUser1_UserIdByUser2_UserId(userId)).thenReturn(Collections.emptyList());
 
         when(petPostRepository.countByReactedUsersUserId(userId)).thenReturn(0L);
         when(petPostRepository.countReactsBySpecies(userId)).thenReturn(Collections.emptyList());

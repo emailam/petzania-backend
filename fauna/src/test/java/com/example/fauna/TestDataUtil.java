@@ -5,8 +5,6 @@ import com.example.fauna.model.entity.user_management.Admin;
 import com.example.fauna.model.entity.friends_and_chats.Block;
 import com.example.fauna.model.entity.friends_and_chats.Chat;
 import com.example.fauna.model.entity.friends_and_chats.Follow;
-import com.example.fauna.model.entity.friends_and_chats.FriendRequest;
-import com.example.fauna.model.entity.friends_and_chats.Friendship;
 import com.example.fauna.model.entity.friends_and_chats.Message;
 import com.example.fauna.model.entity.friends_and_chats.MessageReaction;
 import com.example.fauna.model.entity.notification.Notification;
@@ -53,20 +51,6 @@ public class TestDataUtil {
                 .build();
     }
 
-    public static Friendship friendship(User user1, User user2) {
-        if (user1.getUserId().compareTo(user2.getUserId()) > 0) {
-            User temp = user1;
-            user1 = user2;
-            user2 = temp;
-        }
-        long now = System.currentTimeMillis();
-        return Friendship.builder()
-                .user1(user1)
-                .user2(user2)
-                .createdAt(new Timestamp(now))
-                .build();
-    }
-
     public static Follow follow(User follower, User followed) {
         return Follow.builder()
                 .follower(follower)
@@ -79,14 +63,6 @@ public class TestDataUtil {
         return Block.builder()
                 .blocker(blocker)
                 .blocked(blocked)
-                .createdAt(new Timestamp(System.currentTimeMillis()))
-                .build();
-    }
-
-    public static FriendRequest friendRequest(User sender, User receiver) {
-        return FriendRequest.builder()
-                .sender(sender)
-                .receiver(receiver)
                 .createdAt(new Timestamp(System.currentTimeMillis()))
                 .build();
     }

@@ -225,8 +225,7 @@ feed:
     recency:              700
     totalReacts:          300
     petCategoryAffinity:  400
-    postCategoryAffinity: 300
-    friendBoost:          5000
+    postCategoryAffinity:  300
     followeeBoost:        3000
     distance:             750
     speciesAffinity:      500
