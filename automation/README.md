@@ -4,11 +4,12 @@ This guide sets up a system that, **once every 3 hours**, automatically:
 
 1. Looks at your GitHub issues.
 2. Picks the **oldest** issue labelled `ai-ready`.
-3. Has an AI coding agent implement it.
-4. Runs **Maven tests** on the VM (results are logged; push proceeds even if tests fail).
-5. Pushes a branch and opens a **Pull Request** with a test summary (you review & merge — never auto-merge).
-6. Labels the issue and links the PR.
-7. Sends **you a Telegram message** that a PR is ready (including test results).
+3. Has an AI agent **plan** the implementation (Plan mode, Max Mode).
+4. Has the agent **implement** from that plan (Agent mode, Max Mode).
+5. Runs **Maven tests** on the VM (results are logged; push proceeds even if tests fail).
+6. Pushes a branch and opens a **Pull Request** with a test summary (you review & merge — never auto-merge).
+7. Labels the issue and links the PR.
+8. Sends **you a Telegram message** that a PR is ready (including test results).
 
 > You don't need to be a DevOps expert. Follow the phases in order. Copy-paste the
 > commands. Each phase ends with a "✅ Check" so you know it worked before moving on.
@@ -22,7 +23,7 @@ This guide sets up a system that, **once every 3 hours**, automatically:
             │                                                                               │
 [GitHub] ◄──┤  n8n (the "manager": runs every 3 hours, talks to GitHub & Telegram)        │
    ▲        │     │                                                                         │
-   │        │     └─► implement.sh ─► cursor-agent (clones repo, writes code)               │
+   │        │     └─► implement.sh ─► plan (Plan mode) ─► implement (Agent mode)         │
    │        │                              │                                                │
    │        │                              └─► mvn test (Testcontainers)                   │
    └────────┼──────────────────────────────┘  git push branch                              │
@@ -32,10 +33,12 @@ This guide sets up a system that, **once every 3 hours**, automatically:
 ```
 
 - **n8n** = the orchestrator / manager. It decides *what* to do and *when*.
-- **cursor-agent** (Cursor CLI) = the actual coder. It runs on your VM, clones the
-  repo locally, edits files, and pushes a branch. **Your private code never leaves your VM.**
-- **implement.sh** = after the agent edits code, runs `mvn test` (via Docker/Testcontainers).
-  Test results are printed to stdout; the branch is pushed regardless of pass/fail.
+- **cursor-agent** (Cursor CLI) = runs in two steps: **Plan mode** writes
+  `.ai/issue-N-plan.md`, then **Agent mode** implements from that plan.
+- **Max Mode** = enabled via `~/.cursor/cli-config.json` on the VM (`maxMode: true`).
+  Leave `MODEL` empty in `implement.sh` so the CLI uses that config.
+- **implement.sh** = orchestrates plan → implement → `mvn test`. Test results are
+  printed to stdout; the branch is pushed regardless of pass/fail.
 - **PR and Telegram** = n8n parses `TEST_RESULTS` from the script output and includes
   pass/fail counts in the PR body and success notification.
 - **Telegram** = free, reliable notifications to your phone via a small bot you create.
@@ -248,7 +251,46 @@ docker ps        # should list containers (empty table is fine)
 > Tests set `TESTCONTAINERS_RYUK_DISABLED=true` in the script to avoid Ryuk cleanup
 > issues on a small VPS. Docker must be running (`sudo systemctl enable --now docker`).
 
-✅ **Check:** `cursor-agent --version`, `n8n --version`, `mvn -v`, and `docker ps` all succeed.
+### 4f. Max Mode for cursor-agent (required)
+
+Headless runs do not support `/max-mode on` interactively. Instead, configure the
+`automation` user's CLI config:
+
+```bash
+mkdir -p ~/.cursor
+nano ~/.cursor/cli-config.json
+```
+
+Example (adjust `modelId` after running `cursor-agent models`):
+
+```json
+{
+  "version": 1,
+  "model": {
+    "modelId": "composer-2.5",
+    "displayModelId": "composer-2.5",
+    "displayName": "Composer 2.5",
+    "displayNameShort": "Composer 2.5",
+    "maxMode": true
+  },
+  "hasChangedDefaultModel": true
+}
+```
+
+**Verify before going live** — copy `automation/scripts/verify-max-mode.sh` to the VM
+(or clone the repo), then:
+
+```bash
+export CURSOR_API_KEY="paste-your-cursor-key"
+bash verify-max-mode.sh
+```
+
+Confirm Max Mode usage in the Cursor dashboard billing/usage for your API key. If billing
+shows non-max usage, fix `cli-config.json` and **leave `MODEL=""` in `implement.sh`**
+(passing `--model` on the command line may override Max Mode).
+
+✅ **Check:** `cursor-agent --version`, `n8n --version`, `mvn -v`, `docker ps`, and
+`verify-max-mode.sh` all succeed.
 
 ---
 
@@ -325,9 +367,12 @@ this repo. The easiest way to get it onto the VM is:
 # It's already in your repo, so just pull it from a clone:
 git clone git@github.com:emailam/petzania-backend.git ~/repo-tmp
 cp ~/repo-tmp/automation/scripts/implement.sh /srv/scripts/implement.sh
+cp ~/repo-tmp/automation/scripts/verify-max-mode.sh ~/verify-max-mode.sh
 rm -rf ~/repo-tmp
-chmod +x /srv/scripts/implement.sh
+chmod +x /srv/scripts/implement.sh ~/verify-max-mode.sh
 ```
+
+Complete **Phase 4f** (Max Mode + `verify-max-mode.sh`) before running a real issue.
 
 ### What the script does
 
@@ -335,29 +380,33 @@ For each issue, `implement.sh`:
 
 1. Clones `main` into `/srv/ai-runs/issue-<number>/`.
 2. Creates branch `ai/issue-<number>`.
-3. Runs **cursor-agent** (model `composer-2.5`, timeout 30 min).
-4. Runs **`mvn -f fauna/pom.xml test`** (timeout 30 min, via Docker/Testcontainers).
-5. Commits and pushes the branch — **even if tests fail** (`TESTS_FAILED` is logged only).
+3. **Plan step:** `cursor-agent --mode=plan` writes `.ai/issue-N-plan.md` (15 min timeout).
+4. **Implement step:** `cursor-agent --force` implements from the plan (30 min timeout).
+5. Runs **`mvn -f fauna/pom.xml test`** (30 min, via Docker/Testcontainers).
+6. Commits and pushes product changes — **even if tests fail**; plan file is **not** committed.
 
 Configurable variables at the top of the script:
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `REPO_SSH` | `git@github.com:emailam/petzania-backend.git` | Repo to clone |
-| `MODEL` | `composer-2.5` | Cursor model for the agent |
-| `AGENT_TIMEOUT_SECS` | `1800` | Max seconds for cursor-agent |
+| `MODEL` | *(empty)* | Optional `--model` flag; leave empty for cli-config + Max Mode |
+| `PLAN_TIMEOUT_SECS` | `900` | Max seconds for plan step |
+| `IMPLEMENT_TIMEOUT_SECS` | `1800` | Max seconds for implement step |
 | `TEST_TIMEOUT_SECS` | `1800` | Max seconds for Maven tests |
 
-Edit with `nano /srv/scripts/implement.sh` if you need to change the repo URL or model.
+Edit with `nano /srv/scripts/implement.sh` if you need to change the repo URL or timeouts.
 
 **Stdout signals** (n8n reads these):
 
+- `Plan written to .ai/issue-N-plan.md` — plan step succeeded
 - `TEST_RESULTS passed=X failed=Y skipped=Z total=N` — test summary
 - `TESTS_FAILED` — present when any test failed (push still happens)
 - `PUSHED ai/issue-<number>` — success
-- `NO_CHANGES` — agent made no edits (exit code 3)
+- `NO_CHANGES` — agent made no product-code edits (exit code 3)
 
-Test logs live at `/srv/ai-runs/issue-<number>/mvn-test.log` and `fauna/target/surefire-reports/`.
+Artifacts: plan at `/srv/ai-runs/issue-<number>/.ai/issue-N-plan.md`; test log at
+`mvn-test.log` and `fauna/target/surefire-reports/`.
 
 ### Test the script by hand (very important!)
 
@@ -368,7 +417,7 @@ export CURSOR_API_KEY="paste-your-cursor-key"
 ISSUE_NUM=THE_ISSUE_NUMBER ISSUE_TITLE="test" ISSUE_BODY_B64="" bash /srv/scripts/implement.sh
 ```
 
-A full run can take up to ~30 min for the agent plus ~30 min for tests.
+A full run can take up to ~15 min plan + ~30 min implement + ~30 min tests (~75 min).
 
 ✅ **Check:** stdout includes `TEST_RESULTS ...` then `PUSHED ai/issue-THE_ISSUE_NUMBER`,
 and you can see the new branch on github.com. (If it says `NO_CHANGES`, the agent didn't
@@ -488,9 +537,8 @@ Flip the **Active** toggle (top-right) to ON. It now runs **every 3 hours** auto
 > **Important n8n settings:** Open the workflow's **Settings (⋮ → Settings)** and:
 > - Set **Concurrency / "this workflow"** so only one execution runs at a time (the Guard
 >   node also protects against overlap).
-> - Set **Execution timeout** to **3600** seconds (1 hour). Agent + test runs can take up
->   to ~60 min combined; increase this if you raise `AGENT_TIMEOUT_SECS` or
->   `TEST_TIMEOUT_SECS` in `implement.sh`.
+> - Set **Execution timeout** to **7200** seconds (2 hours). Plan + implement + test runs
+>   can take up to ~75 min; increase further if you raise timeouts in `implement.sh`.
 
 > **Test results in PR/Telegram:** The **Create PR** and **Notify success (Telegram)** nodes
 > parse `TEST_RESULTS` from the **Run AI agent** node stdout. No separate test node is needed.
@@ -521,7 +569,9 @@ Be specific. Vague issue → bad PR.
 | Docker permission denied during tests | Install Docker; add `automation` to the `docker` group; log out and back in. |
 | Agent runs but `NO_CHANGES` | Issue too vague, or the agent decided nothing was needed. Make the issue clearer. |
 | Tests fail but PR still opens | Expected — tests are informational only. Check `/srv/ai-runs/issue-N/mvn-test.log`. |
-| Workflow times out at 1h | Increase workflow execution timeout (Phase 10h) or reduce timeouts in `implement.sh`. |
+| Workflow times out before finish | Set execution timeout to **7200** (Phase 10h) or reduce plan/implement timeouts. |
+| `ERROR: plan file missing` | Plan step failed; check n8n logs and `/srv/ai-runs/issue-N/.ai/`. Re-run `verify-max-mode.sh`. |
+| Max Mode not billing correctly | Fix `~/.cursor/cli-config.json`; leave `MODEL=""` in `implement.sh`. |
 | Issue lost `ai-ready` but no PR | Claim step removed the label; re-add `ai-ready` or fix failure and remove `ai-failed`. |
 | Push fails / permission denied | Deploy key missing **write access** (Phase 5b), or wrong repo URL in `implement.sh`. |
 | `CURSOR_API_KEY is required` | Not set in the `n8n.service` file (Phase 9b). |
@@ -544,6 +594,7 @@ The canonical copies in git are:
 | File | Local path | On the VM |
 |---|---|---|
 | Implement script | `automation/scripts/implement.sh` | `/srv/scripts/implement.sh` |
+| Max Mode verify | `automation/scripts/verify-max-mode.sh` | `~/verify-max-mode.sh` (optional) |
 | n8n workflow | `automation/n8n/workflow.json` | n8n database (export to get a JSON file) |
 
 **Pull from server to your PC** (run in local PowerShell):
@@ -572,7 +623,9 @@ credentials, and confirm the workflow is **Active**.
 
 ## What we intentionally kept simple (v2) and can add later
 
-- **Tests run on the VM** after each agent run; results appear in the PR body and Telegram
+- **Plan then implement** in two cursor-agent steps (both use Max Mode via cli-config).
+  Plan file stays in the clone only — not committed to the PR branch.
+- **Tests run on the VM** after implement; results appear in the PR body and Telegram
   but **do not block push or PR creation**. You still decide whether to merge.
 - **No GitHub Actions merge gate.** Optional future improvement: add `mvn verify` on every
   PR and branch protection that blocks merging until CI passes.

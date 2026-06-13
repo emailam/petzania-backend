@@ -757,7 +757,7 @@
     "binaryMode": "separate",
     "timeSavedMode": "fixed",
     "callerPolicy": "workflowsFromSameOwner",
-    "executionTimeout": 3600,
+    "executionTimeout": 7200,
     "availableInMCP": false
   },
   "versionId": "e7060c21-9947-4fb8-af6a-04b8cc67eec8",
