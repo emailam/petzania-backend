@@ -208,11 +208,6 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(ex, HttpStatus.FORBIDDEN);
     }
 
-    @ExceptionHandler(FriendRequestAlreadyExists.class)
-    public ResponseEntity<Map<String, Object>> handleFriendRequestAlreadyExists(FriendRequestAlreadyExists ex) {
-        return buildErrorResponse(ex, HttpStatus.CONFLICT);
-    }
-
     @ExceptionHandler(FollowingAlreadyExists.class)
     public ResponseEntity<Map<String, Object>> handleFollowingAlreadyExists(FollowingAlreadyExists ex) {
         return buildErrorResponse(ex, HttpStatus.CONFLICT);
@@ -228,16 +223,6 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
     }
 
-    @ExceptionHandler(FriendshipDoesNotExist.class)
-    public ResponseEntity<Map<String, Object>> handleFriendshipDoesNotExist(FriendshipDoesNotExist ex) {
-        return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
-    }
-
-    @ExceptionHandler(FriendRequestNotFound.class)
-    public ResponseEntity<Map<String, Object>> handleFriendRequestNotFound(FriendRequestNotFound ex) {
-        return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
-    }
-
     @ExceptionHandler(ForbiddenOperation.class)
     public ResponseEntity<Map<String, Object>> handleForbiddenOperation(ForbiddenOperation ex) {
         return buildErrorResponse(ex, HttpStatus.FORBIDDEN);
@@ -245,11 +230,6 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BlockingAlreadyExist.class)
     public ResponseEntity<Map<String, Object>> handleBlockingAlreadyExist(BlockingAlreadyExist ex) {
-        return buildErrorResponse(ex, HttpStatus.CONFLICT);
-    }
-
-    @ExceptionHandler(FriendshipAlreadyExist.class)
-    public ResponseEntity<Map<String, Object>> handleFriendshipAlreadyExist(FriendshipAlreadyExist ex) {
         return buildErrorResponse(ex, HttpStatus.CONFLICT);
     }
 

@@ -30,9 +30,6 @@ public class FeedScorer {
     @Value("${feed.weights.postCategoryAffinity:300}")
     private long wPostCategoryAffinity;
 
-    @Value("${feed.weights.friendBoost:5000}")
-    private long wFriendBoost;
-
     @Value("${feed.weights.followeeBoost:3000}")
     private long wFolloweeBoost;
 
@@ -69,7 +66,6 @@ public class FeedScorer {
             long userTotalReacts,
             Map<PetSpecies, Long> reactsBySpecies,
             Map<PetPostType, Long> reactsByPostType,
-            List<UUID> friendIds,
             List<UUID> followeeIds,
             Map<PetSpecies, Long> interestSpecies,
             Map<String, Long> interestBreed,
@@ -127,10 +123,8 @@ public class FeedScorer {
             long ownerBoost = affinityScoreLong(ownerScore, maxOwnerScore);
 
 
-            long socialBoost = (friendIds.contains(p.getOwner().getUserId())
-                    ? wFriendBoost : 0)
-                    + (followeeIds.contains(p.getOwner().getUserId())
-                    ? wFolloweeBoost : 0);
+            long socialBoost = followeeIds.contains(p.getOwner().getUserId())
+                    ? wFolloweeBoost : 0;
 
             long distSc = distanceScoreLong(
                     userLat, userLng,

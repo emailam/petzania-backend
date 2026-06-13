@@ -54,7 +54,7 @@ class NotificationSendingServiceTest {
         notificationEvent = NotificationEvent.builder()
                 .recipientId(recipientId)
                 .initiatorId(UUID.randomUUID())
-                .type(NotificationType.FRIEND_REQUEST_ACCEPTED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .message("John Doe accepted your friend request")
                 .build();
 
@@ -62,7 +62,7 @@ class NotificationSendingServiceTest {
                 .notificationId(UUID.randomUUID())
                 .recipientId(recipientId)
                 .initiatorId(UUID.randomUUID())
-                .type(NotificationType.FRIEND_REQUEST_ACCEPTED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .message("John Doe accepted your friend request")
                 .status(NotificationStatus.UNREAD)
                 .createdAt(Instant.now())
@@ -72,7 +72,7 @@ class NotificationSendingServiceTest {
                 .notificationId(savedNotification.getNotificationId())
                 .recipientId(recipientId)
                 .initiatorId(UUID.randomUUID())
-                .type(NotificationType.FRIEND_REQUEST_ACCEPTED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .message("John Doe accepted your friend request")
                 .status(NotificationStatus.UNREAD)
                 .createdAt(savedNotification.getCreatedAt())
@@ -100,7 +100,7 @@ class NotificationSendingServiceTest {
         NotificationEvent selfEvent = NotificationEvent.builder()
                 .initiatorId(userId)
                 .recipientId(userId)
-                .type(NotificationType.FRIEND_REQUEST_ACCEPTED)
+                .type(NotificationType.NEW_FOLLOWER)
                 .build();
 
         notificationSendingService.sendNotification(selfEvent);
@@ -160,7 +160,7 @@ class NotificationSendingServiceTest {
 
         Notification capturedNotification = notificationCaptor.getValue();
         assertEquals(recipientId, capturedNotification.getRecipientId());
-        assertEquals(NotificationType.FRIEND_REQUEST_ACCEPTED, capturedNotification.getType());
+        assertEquals(NotificationType.NEW_FOLLOWER, capturedNotification.getType());
         assertEquals("John Doe accepted your friend request", capturedNotification.getMessage());
 
         verify(webSocketService).sendNotificationToUser(recipientId, notificationDTO);
