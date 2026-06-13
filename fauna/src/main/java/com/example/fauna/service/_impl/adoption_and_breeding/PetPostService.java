@@ -17,19 +17,10 @@ import com.example.fauna.model.entity.adoption_and_breeding.PetPostInterestId;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.enumeration.InterestType;
-import com.example.fauna.model.enumeration.PetPostSortBy;
 import com.example.fauna.model.enumeration.PetPostType;
-import com.example.fauna.model.enumeration.PetSpecies;
 import com.example.fauna.repository.adoption_and_breeding.PetPostInterestRepository;
 import com.example.fauna.repository.adoption_and_breeding.PetPostRepository;
-import com.example.fauna.repository.adoption_and_breeding.PetPostRepository.SpeciesCount;
-import com.example.fauna.repository.adoption_and_breeding.PetPostRepository.TypeCount;
-import com.example.fauna.repository.adoption_and_breeding.projection.BreedScore;
-import com.example.fauna.repository.adoption_and_breeding.projection.OwnerScore;
-import com.example.fauna.repository.adoption_and_breeding.projection.PostTypeScore;
-import com.example.fauna.repository.adoption_and_breeding.projection.SpeciesScore;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
-import com.example.fauna.repository.friends_and_chats.FollowRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.adoption_and_breeding.IPetPostService;
@@ -43,8 +34,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import static com.example.fauna.model.enumeration.PetPostSortBy.REACTS;
 import static org.springframework.data.domain.Sort.Direction.ASC;
@@ -58,10 +50,8 @@ public class PetPostService implements IPetPostService {
     private final UserRepository userRepository;
     private final PetPostRepository petPostRepository;
     private final BlockRepository blockRepository;
-    private final FollowRepository followRepository;
     private final IDTOConversionService dtoConversionService;
     private final NotificationPublisher notificationPublisher;
-    private final FeedScorer feedScorer;
     private final PetPostInterestRepository petPostInterestRepository;
 
     @Value("${post.expiration-days:30}")
@@ -83,7 +73,6 @@ public class PetPostService implements IPetPostService {
                 .postType(dto.getPostType())
                 .latitude(dto.getLatitude() != null ? dto.getLatitude() : 0.0)
                 .longitude(dto.getLongitude() != null ? dto.getLongitude() : 0.0)
-                .score(0)
                 .build();
 
         post = petPostRepository.save(post);
@@ -189,105 +178,13 @@ public class PetPostService implements IPetPostService {
             int page,
             int size
     ) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFound("User not found with ID: " + userId));
+        if (!userRepository.existsById(userId)) {
+            throw new UserNotFound("User not found with ID: " + userId);
+        }
 
-        // 1. Base spec + blocks
         Specification<PetPost> baseSpec = PetPostSpecification.withFilters(filter, expirationDays)
                 .and(buildBlockSpec(userId));
 
-        // 2. Load social graph
-        List<UUID> followeeIds = followRepository
-                .findFollowed_UserIdByFollower_UserId(userId);
-
-        // 3. Prefetch affinity counts
-        long userTotalReacts = petPostRepository.countByReactedUsersUserId(userId);
-        Map<PetSpecies, Long> reactsBySpecies = petPostRepository.countReactsBySpecies(userId)
-                .stream().collect(Collectors.toMap(
-                        SpeciesCount::getSpecies,
-                        SpeciesCount::getCnt
-                ));
-        Map<PetPostType, Long> reactsByType = petPostRepository.countReactsByPostType(userId)
-                .stream().collect(Collectors.toMap(
-                        TypeCount::getPostType,
-                        TypeCount::getCnt
-                ));
-        // 3b. Fetch interest metrics
-
-        List<SpeciesScore> speciesScores =
-                petPostInterestRepository.scoreBySpecies(userId, InterestType.INTERESTED, InterestType.NOT_INTERESTED);
-        Map<PetSpecies, Long> interestSpecies = speciesScores.stream()
-                .collect(Collectors.toMap(SpeciesScore::getSpecies, SpeciesScore::getScore));
-
-        List<BreedScore> breedScores =
-                petPostInterestRepository.scoreByBreed(userId, InterestType.INTERESTED, InterestType.NOT_INTERESTED);
-        Map<String, Long> interestBreed = breedScores.stream()
-                .collect(Collectors.toMap(BreedScore::getBreed, BreedScore::getScore));
-
-        List<PostTypeScore> postTypeScores =
-                petPostInterestRepository.scoreByPostType(userId, InterestType.INTERESTED, InterestType.NOT_INTERESTED);
-        Map<PetPostType, Long> interestPostType = postTypeScores.stream()
-                .collect(Collectors.toMap(PostTypeScore::getPostType, PostTypeScore::getScore));
-
-        List<OwnerScore> ownerScores =
-                petPostInterestRepository.scoreByOwner(userId, InterestType.INTERESTED, InterestType.NOT_INTERESTED);
-        Map<UUID, Long> interestOwner = ownerScores.stream()
-                .collect(Collectors.toMap(OwnerScore::getOwnerId, OwnerScore::getScore));
-
-        if (filter.getSortBy() == PetPostSortBy.SCORE) {
-            int window = (page + 1) * size;
-            Pageable recPage   = PageRequest.of(0, window, Sort.by(DESC, "createdAt"));
-            Pageable popPage   = PageRequest.of(0, window, Sort.by(DESC, "reacts"));
-
-            // Bucket 1: followees’ recency
-            Specification<PetPost> followeeSpec = baseSpec.and((r, q, cb) ->
-                    r.get("owner").get("userId").in(followeeIds));
-            List<PetPost> followeePosts = petPostRepository.findAll(followeeSpec, recPage).getContent();
-
-            // Bucket 2: interest recency (top-N species/types)
-            List<PetSpecies> topSpecies = topKeys(reactsBySpecies, 2);
-            List<PetPostType> topTypes  = topKeys(reactsByType, 2);
-            Specification<PetPost> interestSpec = baseSpec.and((r, q, cb) -> cb.or(
-                    r.get("pet").get("species").in(topSpecies),
-                    r.get("postType").in(topTypes)
-            ));
-            List<PetPost> interestPosts = petPostRepository.findAll(interestSpec, recPage).getContent();
-
-            // Bucket 3: global popular
-            List<PetPost> popularPosts = petPostRepository.findAll(baseSpec, popPage).getContent();
-
-            // Union & dedupe
-            Set<PetPost> union = new LinkedHashSet<>();
-            union.addAll(followeePosts);
-            union.addAll(interestPosts);
-            union.addAll(popularPosts);
-            List<PetPost> candidates = new ArrayList<>(union);
-
-            // Score & sort with interest metrics
-            feedScorer.scoreAndSort(
-                    candidates,
-                    user.getLatitude(),
-                    user.getLongitude(),
-                    userTotalReacts,
-                    reactsBySpecies,
-                    reactsByType,
-                    followeeIds,
-                    interestSpecies,
-                    interestBreed,
-                    interestPostType,
-                    interestOwner
-            );
-
-            // Slice page
-            int start = page * size, end = Math.min(start + size, candidates.size());
-            List<PetPostDTO> dtos = candidates.subList(start, end).stream()
-                    .map(dtoConversionService::mapToPetPostDTO)
-                    .toList();
-
-            return new PageImpl<>(dtos, PageRequest.of(page, size), candidates.size());
-        }
-
-        // fallback DB paging
         Sort.Direction dir = filter.isSortDesc() ? DESC : ASC;
         String field = filter.getSortBy() == REACTS ? "reacts" : "createdAt";
         return petPostRepository.findAll(baseSpec, PageRequest.of(page, size, Sort.by(dir, field)))
@@ -321,15 +218,6 @@ public class PetPostService implements IPetPostService {
             throw new PetPostInterestNotFound("Pet post interest not found with ID: " + interestId);
         }
         petPostInterestRepository.deleteById(interestId);
-    }
-
-    /** Helper: pick the top N keys by their map values (descending). */
-    private <K> List<K> topKeys(Map<K,Long> map, int n) {
-        return map.entrySet().stream()
-                .sorted(Map.Entry.<K,Long>comparingByValue(Comparator.reverseOrder()))
-                .limit(n)
-                .map(Map.Entry::getKey)
-                .toList();
     }
 
     private Specification<PetPost> buildBlockSpec(UUID userId) {

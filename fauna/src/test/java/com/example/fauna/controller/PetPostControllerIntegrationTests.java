@@ -8,28 +8,17 @@ import com.example.fauna.model.dto.petpost.CreatePetPostDTO;
 import com.example.fauna.model.dto.petpost.PetPostFilterDTO;
 import com.example.fauna.model.dto.petpost.UpdatePetPostDTO;
 import com.example.fauna.model.entity.adoption_and_breeding.PetPost;
-import com.example.fauna.model.entity.adoption_and_breeding.PetPostInterest;
-import com.example.fauna.model.entity.adoption_and_breeding.PetPostInterestId;
 import com.example.fauna.model.entity.friends_and_chats.Block;
-import com.example.fauna.model.entity.friends_and_chats.Follow;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.enumeration.*;
 import com.example.fauna.model.entity.principal.UserPrincipal;
-import com.example.fauna.repository.adoption_and_breeding.PetPostInterestRepository;
 import com.example.fauna.repository.adoption_and_breeding.PetPostRepository;
-import com.example.fauna.repository.adoption_and_breeding.projection.BreedScore;
-import com.example.fauna.repository.adoption_and_breeding.projection.OwnerScore;
-import com.example.fauna.repository.adoption_and_breeding.projection.PostTypeScore;
-import com.example.fauna.repository.adoption_and_breeding.projection.SpeciesScore;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
-import com.example.fauna.repository.friends_and_chats.FollowRepository;
 import com.example.fauna.repository.user_management.PetRepository;
 import com.example.fauna.repository.user_management.UserRepository;
-import com.example.fauna.service._impl.adoption_and_breeding.FeedScorer;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.util.SecurityUtils;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import jakarta.persistence.EntityManager;
@@ -41,14 +30,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -71,16 +57,10 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired
     private BlockRepository blockRepository;
-    @Autowired
-    private FeedScorer feedScorer;
 
     @Autowired
     private EntityManager entityManager;
 
-    @Autowired
-    private FollowRepository followRepository;
-    @Autowired
-    private PetPostInterestRepository petPostInterestRepository;
     private User userA;
     private User userB;
     private User userC;
@@ -123,14 +103,14 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
         adoptionPost = petPostRepository.save(PetPost.builder()
                 .owner(userA)
                 .pet(testPet)
-                .postType(PetPostType.ADOPTION)
+                .postType(PetPostType.BREEDING)
                 .postStatus(PetPostStatus.PENDING)
                 .description("Looking for a loving home")
                 .latitude(40.7128)
                 .longitude(-74.0060)
                 .reacts(0)
                 .reactedUsers(new HashSet<>())
-                .score(0).build());
+.build());
 
         Pet testPet2 = TestDataUtil.createTestPet(userB, "Luna", PetSpecies.CAT, Gender.FEMALE, 36);
         petRepository.save(testPet2);
@@ -145,7 +125,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .longitude(-118.2437)
                 .reacts(1)
                 .reactedUsers(new HashSet<>(Set.of(userA)))
-                .score(0).build());
+.build());
     }
     @AfterEach
     void tearDown() {
@@ -161,7 +141,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
         CreatePetPostDTO createDTO = new CreatePetPostDTO();
         createDTO.setPetDTO(petDTO);
         createDTO.setDescription("Friendly dog needs home");
-        createDTO.setPostType(PetPostType.ADOPTION);
+        createDTO.setPostType(PetPostType.BREEDING);
         createDTO.setLatitude(-14.2350);
         createDTO.setLongitude(-51.9253);
 
@@ -173,7 +153,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.petDTO.name").value("Max"))
                 .andExpect(jsonPath("$.petDTO.age").exists())
                 .andExpect(jsonPath("$.description").value("Friendly dog needs home"))
-                .andExpect(jsonPath("$.postType").value("ADOPTION"))
+                .andExpect(jsonPath("$.postType").value("BREEDING"))
                 .andExpect(jsonPath("$.postStatus").value("PENDING"))
                 .andExpect(jsonPath("$.reacts").value(0))
                 .andExpect(jsonPath("$.createdAt").exists())
@@ -197,8 +177,8 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.status").value(406))
                 .andExpect(jsonPath("$.error").value("Not Acceptable"))
                 .andExpect(jsonPath("$.message").isArray())
-                .andExpect(jsonPath("$.message[*].field").value(hasItems("petDTO", "postType")))
-                .andExpect(jsonPath("$.message[*].message").value(hasItems("Pet DTO is required.", "Post type is required.")));
+                .andExpect(jsonPath("$.message[*].field").value(hasItems("petDTO", "postType", "latitude", "longitude")))
+                .andExpect(jsonPath("$.message[*].message").value(hasItems("Pet DTO is required.", "Post type is required.", "Latitude is required.", "Longitude is required.")));
     }
 
     @Test
@@ -212,6 +192,8 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                         "breed": "Test Breed",
                         "species": "DOG"
                     },
+                    "latitude": 35.8617,
+                    "longitude": 104.1954,
                     "postType": "INVALID_TYPE"
                 }
                 """;
@@ -229,7 +211,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
         PetDTO petDTO = TestDataUtil.createPetDTO("Max", PetSpecies.DOG, Gender.MALE);
         CreatePetPostDTO createDTO = new CreatePetPostDTO();
         createDTO.setPetDTO(petDTO);
-        createDTO.setPostType(PetPostType.ADOPTION);
+        createDTO.setPostType(PetPostType.BREEDING);
         createDTO.setLatitude(35.8617);
         createDTO.setLongitude(104.1954);
 
@@ -248,7 +230,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.petDTO.name").value("Buddy"))
                 .andExpect(jsonPath("$.petDTO.petId").value(testPet.getPetId().toString()))
                 .andExpect(jsonPath("$.petDTO.age").value("2 years"))
-                .andExpect(jsonPath("$.postType").value("ADOPTION"));
+                .andExpect(jsonPath("$.postType").value("BREEDING"));
     }
 
     @Test
@@ -299,12 +281,12 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 PetPost.builder()
                         .owner(userC)
                         .pet(TestDataUtil.createTestPet(userC, "Young Dog", PetSpecies.DOG, Gender.MALE, 6)) // 6 months
-                        .postType(PetPostType.ADOPTION)
+                        .postType(PetPostType.BREEDING)
                         .postStatus(PetPostStatus.PENDING)
                         .latitude(35.8617)
                         .longitude(104.1954)
                         .reacts(5)
-                        .score(0).build(),
+.build(),
                 PetPost.builder()
                         .owner(userC)
                         .pet(TestDataUtil.createTestPet(userC, "Old Cat", PetSpecies.CAT, Gender.FEMALE, 120)) // 10 years
@@ -313,7 +295,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                         .latitude(35.8617)
                         .longitude(104.1954)
                         .reacts(10)
-                        .score(0).build(),
+.build(),
                 PetPost.builder()
                         .owner(userC)
                         .pet(TestDataUtil.createTestPet(userC, "Luna", PetSpecies.CAT, Gender.FEMALE, 18)) // 1.5 years
@@ -322,13 +304,13 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                         .latitude(35.8617)
                         .longitude(104.1954)
                         .reacts(7)
-                        .score(0).build()
+.build()
         ));
 
         // Test with all filter parameters
         PetPostFilterDTO filter = new PetPostFilterDTO();
         filter.setPetPostStatus(PetPostStatus.PENDING);
-        filter.setPetPostType(PetPostType.ADOPTION);
+        filter.setPetPostType(PetPostType.BREEDING);
         filter.setSpecies(PetSpecies.DOG);
         filter.setGender(Gender.MALE);
         filter.setBreed("Test"); // Partial match
@@ -578,14 +560,14 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
             posts.add(petPostRepository.save(PetPost.builder()
                     .owner(userA)
                     .pet(TestDataUtil.createTestPet(userA, "Pet" + i, PetSpecies.DOG, Gender.MALE, 24))
-                    .postType(PetPostType.ADOPTION)
+                    .postType(PetPostType.BREEDING)
                     .postStatus(PetPostStatus.PENDING)
                     .description("Test post " + i)
                     .latitude(10.0)
                     .longitude(20.0)
                     .reacts(i % 5) // Different react counts for sorting
                     .reactedUsers(new HashSet<>())
-                    .score(0).build()));
+.build()));
         }
 
         // Test first page
@@ -655,7 +637,7 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
         CreatePetPostDTO createDTO = new CreatePetPostDTO();
         createDTO.setPetDTO(petDTO);
         createDTO.setDescription("Test with émojis 🐕 and special chars: <script>alert('test')</script>");
-        createDTO.setPostType(PetPostType.ADOPTION);
+        createDTO.setPostType(PetPostType.BREEDING);
         createDTO.setLatitude(35.8617);
         createDTO.setLongitude(104.1954);
 
@@ -713,171 +695,6 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void testFilteredPostsSortedByScore() throws Exception {
-        // 1. Create additional users
-        User userD = userRepository.save(TestDataUtil.createTestUser("userD"));
-        User userE = userRepository.save(TestDataUtil.createTestUser("userE"));
-
-        // 2. Set up followings for userA
-        followRepository.save(Follow.builder()
-                .follower(userA).followed(userD).createdAt(new Timestamp(System.currentTimeMillis())).build());
-
-        // 3. Build new test posts with variety in location, type, owner, and reacts
-        List<PetPost> newPosts = new ArrayList<>();
-        // Close to userA, by friend userB
-        newPosts.add(PetPost.builder()
-                .owner(userB)
-                .pet(TestDataUtil.createTestPet(userB, "DogFriend", PetSpecies.DOG, Gender.MALE, 10))
-                .postType(PetPostType.ADOPTION)
-                .postStatus(PetPostStatus.PENDING)
-                .description("By friend, close location, 3 reacts")
-                .latitude(userA.getLatitude() + 0.01)
-                .longitude(userA.getLongitude() + 0.01)
-                .reacts(3)
-                .reactedUsers(new HashSet<>(Arrays.asList(userA, userC, userD)))
-                .createdAt(Instant.now().minus(Duration.ofHours(2)))
-                .score(0)
-                .build());
-        // By followee userD, far from userA
-        newPosts.add(PetPost.builder()
-                .owner(userD)
-                .pet(TestDataUtil.createTestPet(userD, "CatFollowee", PetSpecies.CAT, Gender.FEMALE, 20))
-                .postType(PetPostType.BREEDING)
-                .postStatus(PetPostStatus.PENDING)
-                .description("By followee, far location, 2 reacts")
-                .latitude(0.0)
-                .longitude(0.0)
-                .reacts(2)
-                .reactedUsers(new HashSet<>(Arrays.asList(userB, userE)))
-                .createdAt(Instant.now().minus(Duration.ofHours(10)))
-                .score(0)
-                .build());
-        // By neither friend nor followee, but high affinity (species userA liked most)
-        newPosts.add(PetPost.builder()
-                .owner(userE)
-                .pet(TestDataUtil.createTestPet(userE, "DogAffinity", PetSpecies.DOG, Gender.FEMALE, 8))
-                .postType(PetPostType.ADOPTION)
-                .postStatus(PetPostStatus.PENDING)
-                .description("High affinity species, 1 react")
-                .latitude(userA.getLatitude() + 1.0)
-                .longitude(userA.getLongitude() + 1.0)
-                .reacts(1)
-                .reactedUsers(new HashSet<>(Collections.singletonList(userA)))
-                .createdAt(Instant.now().minus(Duration.ofHours(20)))
-                .score(0)
-                .build());
-        // By neither friend nor followee, old post, many reacts
-        newPosts.add(PetPost.builder()
-                .owner(userC)
-                .pet(TestDataUtil.createTestPet(userC, "CatPopular", PetSpecies.CAT, Gender.MALE, 30))
-                .postType(PetPostType.BREEDING)
-                .postStatus(PetPostStatus.PENDING)
-                .description("Old, popular, not friend/followee")
-                .latitude(userA.getLatitude() + 5.0)
-                .longitude(userA.getLongitude() + 5.0)
-                .reacts(10)
-                .reactedUsers(new HashSet<>(Arrays.asList(userA, userB, userC, userD, userE)))
-                .createdAt(Instant.now().minus(Duration.ofDays(5)))
-                .score(0)
-                .build());
-        // By friend userC, close, recent, 0 reacts
-        newPosts.add(PetPost.builder()
-                .owner(userC)
-                .pet(TestDataUtil.createTestPet(userC, "DogFriendRecent", PetSpecies.DOG, Gender.FEMALE, 6))
-                .postType(PetPostType.ADOPTION)
-                .postStatus(PetPostStatus.PENDING)
-                .description("By friend, close, recent, 0 reacts")
-                .latitude(userA.getLatitude() + 0.02)
-                .longitude(userA.getLongitude() + 0.02)
-                .reacts(0)
-                .reactedUsers(new HashSet<>())
-                .createdAt(Instant.now().minus(Duration.ofMinutes(30)))
-                .score(0)
-                .build());
-        // Persist new posts
-        List<PetPost> savedNew = newPosts.stream()
-                .map(petPostRepository::save)
-                .toList();
-        // Add the two posts from @BeforeEach
-        List<PetPost> allPosts = new ArrayList<>(savedNew);
-        allPosts.add(adoptionPost);
-        allPosts.add(breedingPost);
-
-        // Add interest: userA marks DogAffinity as INTERESTED
-        PetPost dogAffinityPost = allPosts.stream()
-                .filter(p -> "DogAffinity".equals(p.getPet().getName()))
-                .findFirst().orElseThrow();
-        petPostInterestRepository.save(
-                PetPostInterest.builder()
-                        .id(new PetPostInterestId(userA.getUserId(), dogAffinityPost.getPostId()))
-                        .user(userA)
-                        .post(dogAffinityPost)
-                        .interestType(InterestType.INTERESTED)
-                        .build()
-        );
-
-        // Prepare interest maps for scoring
-        Map<PetSpecies, Long> interestSpecies = petPostInterestRepository
-                .scoreBySpecies(userA.getUserId(), InterestType.INTERESTED, InterestType.NOT_INTERESTED)
-                .stream()
-                .collect(Collectors.toMap(SpeciesScore::getSpecies, SpeciesScore::getScore));
-        Map<String, Long> interestBreed = petPostInterestRepository
-                .scoreByBreed(userA.getUserId(), InterestType.INTERESTED, InterestType.NOT_INTERESTED)
-                .stream()
-                .collect(Collectors.toMap(BreedScore::getBreed, BreedScore::getScore));
-        Map<PetPostType, Long> interestPostType = petPostInterestRepository
-                .scoreByPostType(userA.getUserId(), InterestType.INTERESTED, InterestType.NOT_INTERESTED)
-                .stream()
-                .collect(Collectors.toMap(PostTypeScore::getPostType, PostTypeScore::getScore));
-        Map<UUID, Long> interestOwner = petPostInterestRepository
-                .scoreByOwner(userA.getUserId(), InterestType.INTERESTED, InterestType.NOT_INTERESTED)
-                .stream()
-                .collect(Collectors.toMap(OwnerScore::getOwnerId, OwnerScore::getScore));
-
-        // Score & sort in-memory using userA's context, with interest
-        feedScorer.scoreAndSort(
-                allPosts,
-                userA.getLatitude(),
-                userA.getLongitude(),
-                petPostRepository.countByReactedUsersUserId(userA.getUserId()),
-                petPostRepository.countReactsBySpecies(userA.getUserId()).stream().collect(Collectors.toMap(e -> e.getSpecies(), e -> e.getCnt())),
-                petPostRepository.countReactsByPostType(userA.getUserId()).stream().collect(Collectors.toMap(e -> e.getPostType(), e -> e.getCnt())),
-                followRepository.findFollowed_UserIdByFollower_UserId(userA.getUserId()),
-                interestSpecies,
-                interestBreed,
-                interestPostType,
-                interestOwner
-        );
-        Map<UUID, Long> expectedScores = allPosts.stream()
-                .collect(Collectors.toMap(PetPost::getPostId, PetPost::getScore));
-        PetPostFilterDTO filter = new PetPostFilterDTO();
-        filter.setSortBy(PetPostSortBy.SCORE);
-        filter.setSortDesc(true);
-        MvcResult result = mockMvc.perform(post("/api/pet-posts/filtered")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(filter))
-                        .param("page", "0")
-                        .param("size", String.valueOf(allPosts.size())))
-                .andExpect(status().isOk())
-                .andReturn();
-        JsonNode content = objectMapper.readTree(result.getResponse().getContentAsString())
-                .get("content");
-        List<Long> returnedScores = new ArrayList<>();
-        for (JsonNode node : content) {
-            UUID id = UUID.fromString(node.get("postId").asText());
-            returnedScores.add(expectedScores.get(id));
-        }
-        for (int i = 0; i < returnedScores.size() - 1; i++) {
-            Long curr = returnedScores.get(i);
-            Long next = returnedScores.get(i + 1);
-            assertTrue(
-                    curr >= next,
-                    String.format("Score %d should be >= %d", curr, next)
-            );
-        }
-    }
-
-    @Test
     void userDeletionShouldCascadeToPetPosts() {
         User user = userRepository.save(TestDataUtil.createTestUser("cascadeUser"));
         Pet pet1 = petRepository.save(TestDataUtil.createTestPet(user, "CascadePet1", PetSpecies.DOG, Gender.MALE, 12));
@@ -885,14 +702,13 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
         PetPost post1 = petPostRepository.save(PetPost.builder()
                 .owner(user)
                 .pet(pet1)
-                .postType(PetPostType.ADOPTION)
+                .postType(PetPostType.BREEDING)
                 .postStatus(PetPostStatus.PENDING)
                 .description("Cascade test post 1")
                 .latitude(35.8617)
                 .longitude(104.1954)
                 .reacts(0)
                 .reactedUsers(new HashSet<>())
-                .score(0)
                 .build());
         PetPost post2 = petPostRepository.save(PetPost.builder()
                 .owner(user)
@@ -904,7 +720,6 @@ public class PetPostControllerIntegrationTests extends IntegrationTestBase {
                 .longitude(104.1954)
                 .reacts(0)
                 .reactedUsers(new HashSet<>())
-                .score(0)
                 .build());
 
         entityManager.flush();

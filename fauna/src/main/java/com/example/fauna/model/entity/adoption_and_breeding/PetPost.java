@@ -83,10 +83,6 @@ public class PetPost {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-
-    @Transient
-    private long score;
-
     @PrePersist
     public void onCreate() {
         createdAt = Instant.now();

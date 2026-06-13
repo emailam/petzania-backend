@@ -19,18 +19,13 @@ import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.enumeration.*;
 import com.example.fauna.repository.adoption_and_breeding.PetPostInterestRepository;
 import com.example.fauna.repository.adoption_and_breeding.PetPostRepository;
-import com.example.fauna.repository.adoption_and_breeding.PetPostRepository.SpeciesCount;
-import com.example.fauna.repository.adoption_and_breeding.PetPostRepository.TypeCount;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
-import com.example.fauna.repository.friends_and_chats.FollowRepository;
 import com.example.fauna.repository.user_management.UserRepository;
-import com.example.fauna.service._impl.adoption_and_breeding.FeedScorer;
 import com.example.fauna.service._impl.adoption_and_breeding.PetPostService;
 import com.example.fauna.service._impl.notification.NotificationPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.stubbing.OngoingStubbing;
@@ -55,11 +50,7 @@ class PetPostServiceTest {
     @Mock
     private BlockRepository blockRepository;
     @Mock
-    private FollowRepository followRepository;
-    @Mock
     private IDTOConversionService dtoConversionService;
-    @Mock
-    private FeedScorer feedScorer;
     @Mock
     private PetPostInterestRepository petPostInterestRepository;
     @Mock
@@ -93,7 +84,7 @@ class PetPostServiceTest {
                 .description("Friendly dog")
                 .latitude(30.0)
                 .longitude(31.0)
-                .postType(PetPostType.ADOPTION)
+                .postType(PetPostType.BREEDING)
                 .build();
 
         User owner = User.builder().userId(ownerId).username("owner").verified(true).online(true).isBlocked(false).build();
@@ -114,7 +105,6 @@ class PetPostServiceTest {
                 .latitude(dto.getLatitude())
                 .longitude(dto.getLongitude())
                 .createdAt(Instant.now())
-                .score(0)
                 .build();
 
         when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
@@ -144,7 +134,7 @@ class PetPostServiceTest {
                         .gender(Gender.MALE)
                         .species(PetSpecies.DOG)
                         .build())
-                .postType(PetPostType.ADOPTION)
+                .postType(PetPostType.BREEDING)
                 .latitude(0.0)
                 .longitude(0.0)
                 .build();
@@ -164,7 +154,7 @@ class PetPostServiceTest {
                 .owner(User.builder().userId(UUID.randomUUID()).verified(true).online(true).isBlocked(false).build())
                 .pet(Pet.builder().name("x").build())
                 .createdAt(Instant.now())
-                .score(0).build();
+.build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
         Instant now = Instant.now();
@@ -184,7 +174,7 @@ class PetPostServiceTest {
                 .reacts(0)
                 .latitude(0.0)
                 .longitude(0.0)
-                .postType(PetPostType.ADOPTION)
+                .postType(PetPostType.BREEDING)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -229,7 +219,7 @@ class PetPostServiceTest {
                 .longitude(1.0)
                 .postStatus(PetPostStatus.PENDING)
                 .createdAt(Instant.now())
-                .score(0).build();
+.build();
 
         UpdatePetDTO updPet = UpdatePetDTO.builder()
                 .name("NewName")
@@ -283,7 +273,6 @@ class PetPostServiceTest {
                 .latitude(1.0)
                 .longitude(1.0)
                 .createdAt(Instant.now())
-                .score(0)
                 .build();
 
         UpdatePetPostDTO dto = UpdatePetPostDTO.builder()
@@ -322,7 +311,6 @@ class PetPostServiceTest {
         PetPost post = PetPost.builder()
                 .postId(postId)
                 .owner(owner)
-                .score(0)
                 .build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
@@ -349,7 +337,6 @@ class PetPostServiceTest {
                 .builder()
                 .postId(postId)
                 .owner(owner)
-                .score(0)
                 .build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
@@ -385,7 +372,6 @@ class PetPostServiceTest {
                 .builder()
                 .postId(postId)
                 .owner(owner)
-                .score(0)
                 .build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
@@ -415,7 +401,6 @@ class PetPostServiceTest {
                         .online(true)
                         .isBlocked(false)
                         .build())
-                .score(0)
                 .build();
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
@@ -446,7 +431,6 @@ class PetPostServiceTest {
                 .builder()
                 .postId(postId)
                 .owner(owner)
-                .score(0)
                 .build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
@@ -479,7 +463,6 @@ class PetPostServiceTest {
         PetPost post = PetPost.builder()
                 .postId(postId)
                 .owner(owner)
-                .score(0)
                 .build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
@@ -516,7 +499,6 @@ class PetPostServiceTest {
                 .owner(owner)
                 .reacts(0)
                 .reactedUsers(new HashSet<>())
-                .score(0)
                 .build();
 
         when(petPostRepository.findById(postId)).thenReturn(Optional.of(post));
@@ -547,7 +529,7 @@ class PetPostServiceTest {
     void getFilteredPosts_dbFallback_userNotFound_throwsUserNotFound() {
         UUID userId = UUID.randomUUID();
         PetPostFilterDTO filter = new PetPostFilterDTO();
-        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+        when(userRepository.existsById(userId)).thenReturn(false);
         assertThrows(UserNotFound.class, () -> petPostService.getFilteredPosts(userId, filter, 0, 10));
     }
 
@@ -556,25 +538,21 @@ class PetPostServiceTest {
         UUID userId = UUID.randomUUID();
         User user = User.builder()
                 .userId(userId)
-                .latitude(1.0)
-                .longitude(2.0)
                 .verified(true)
                 .online(true)
                 .isBlocked(false)
                 .build();
         PetPostFilterDTO filter = PetPostFilterDTO.builder().sortBy(PetPostSortBy.REACTS).sortDesc(false).build();
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.existsById(userId)).thenReturn(true);
         when(blockRepository.findByBlockerUserId(userId)).thenReturn(Collections.emptyList());
         when(blockRepository.findByBlockedUserId(userId)).thenReturn(Collections.emptyList());
-        when(followRepository.findFollowed_UserIdByFollower_UserId(userId)).thenReturn(Collections.emptyList());
 
         PetPost p = PetPost.builder()
                 .postId(UUID.randomUUID())
                 .owner(user)
                 .createdAt(Instant.now())
                 .reacts(5)
-                .score(0)
                 .build();
         Page<PetPost> page = new PageImpl<>(List.of(p), PageRequest.of(0, 1, Sort.by(Sort.Direction.ASC, "reacts")), 1);
 
@@ -589,175 +567,6 @@ class PetPostServiceTest {
     @SuppressWarnings("unchecked")
     private Specification<PetPost> anyPetPostSpecification() {
         return any(Specification.class);
-    }
-
-    // -------------------------
-    // getFilteredPosts tests (SCORE branch)
-    // -------------------------
-    @SuppressWarnings("unchecked")
-    @Test
-    void getFilteredPosts_scoreBranch_success_windowingAndFeedScorerCalled() {
-        UUID userId = UUID.randomUUID();
-        User user = User.builder()
-                .userId(userId)
-                .latitude(21.0)
-                .longitude(31.0)
-                .verified(true)
-                .online(true)
-                .isBlocked(false)
-                .build();
-        PetPostFilterDTO filter = PetPostFilterDTO.builder().sortBy(PetPostSortBy.SCORE).build();
-
-        // social graph
-        List<UUID> followees = List.of(UUID.randomUUID(), UUID.randomUUID());
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(blockRepository.findByBlockerUserId(userId)).thenReturn(Collections.emptyList());
-        when(blockRepository.findByBlockedUserId(userId)).thenReturn(Collections.emptyList());
-        when(followRepository.findFollowed_UserIdByFollower_UserId(userId)).thenReturn(followees);
-
-        when(petPostRepository.countByReactedUsersUserId(userId)).thenReturn(7L);
-
-        // mock species count projection
-        SpeciesCount sc = mock(SpeciesCount.class);
-        when(sc.getSpecies()).thenReturn(PetSpecies.DOG);
-        when(sc.getCnt()).thenReturn(10L);
-        when(petPostRepository.countReactsBySpecies(userId)).thenReturn(List.of(sc));
-
-        // mock type count projection
-        TypeCount tc = mock(TypeCount.class);
-        when(tc.getPostType()).thenReturn(PetPostType.ADOPTION);
-        when(tc.getCnt()).thenReturn(3L);
-        when(petPostRepository.countReactsByPostType(userId)).thenReturn(List.of(tc));
-
-        // interest scores -> empty lists
-        when(petPostInterestRepository.scoreBySpecies(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreByBreed(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreByPostType(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreByOwner(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-
-        // example posts used by mocked pages (friends vs popular buckets)
-        PetPost followeePost = PetPost.builder()
-                .postId(UUID.randomUUID())
-                .owner(User.builder().userId(followees.get(0))
-                        .verified(true)
-                        .online(true)
-                        .isBlocked(false)
-                        .build())
-                .createdAt(Instant.now())
-                .score(0)
-                .build();
-        PetPost popularPost = PetPost.builder()
-                .postId(UUID.randomUUID())
-                .owner(User.builder()
-                        .userId(UUID.randomUUID())
-                        .verified(true)
-                        .online(true)
-                        .isBlocked(false).build())
-                .createdAt(Instant.now())
-                .reacts(100)
-                .score(0)
-                .build();
-
-        int page = 0, size = 2;
-        int window = (page + 1) * size;
-
-        Page<PetPost> followeePage = new PageImpl<>(
-                List.of(followeePost),
-                PageRequest.of(0, window, Sort.by(Sort.Direction.DESC, "createdAt")),
-                1L
-        );
-        Page<PetPost> popularPage = new PageImpl<>(
-                List.of(popularPost),
-                PageRequest.of(0, window, Sort.by(Sort.Direction.DESC, "reacts")),
-                1L
-        );
-
-        // stub repo findAll for any spec and specific pageables
-        when(petPostRepository.findAll(anyPetPostSpecification(), any(Pageable.class)))
-                .thenAnswer(invocation -> {
-                    Pageable p = invocation.getArgument(1);
-                    // differentiate by sort property to choose which bucket to return
-                    if (p.getSort().toString().contains("reacts")) return popularPage;
-                    return followeePage;
-                });
-
-        // Better approach: stub findAll individually by using ArgumentMatchers for page size. But above suffices for our asserts.
-
-        // map DTO
-        when(dtoConversionService.mapToPetPostDTO(any(PetPost.class))).thenReturn(new PetPostDTO());
-
-        // capture pageable args and feedScorer's candidate list
-        ArgumentCaptor<Pageable> pageCaptor = ArgumentCaptor.forClass(Pageable.class);
-        ArgumentCaptor<List<PetPost>> candidatesCaptor = ArgumentCaptor.forClass(List.class);
-
-        // stub feedScorer
-        doNothing().when(feedScorer).scoreAndSort(candidatesCaptor.capture(), anyDouble(), anyDouble(),
-                anyLong(), anyMap(), anyMap(), anyList(), anyMap(), anyMap(), anyMap(), anyMap());
-
-        // call method
-        Page<PetPostDTO> result = petPostService.getFilteredPosts(userId, filter, page, size);
-
-        // Assertions: it returns a Page (could be empty because we returned friendPage as default)
-        assertNotNull(result);
-
-        // verify petPostRepository.findAll called multiple times (friends, followees, interest, popular)
-        verify(petPostRepository, atLeast(1)).findAll(anyPetPostSpecification(), pageCaptor.capture());
-        // check windows used are as expected for at least one captured pageable
-        boolean foundWindow = pageCaptor.getAllValues().stream().anyMatch(pb -> pb.getPageSize() == window);
-        assertTrue(foundWindow, "Expected at least one Pageable with pageSize == window");
-
-        // verify feedScorer called
-        verify(feedScorer, times(1)).scoreAndSort(anyList(), anyDouble(), anyDouble(), anyLong(),
-                anyMap(), anyMap(), anyList(), anyMap(), anyMap(), anyMap(), anyMap());
-    }
-
-    @Test
-    void getFilteredPosts_scoreBranch_emptyCandidates_returnsEmptyPage() {
-        UUID userId = UUID.randomUUID();
-        User user = User.builder()
-                .userId(userId)
-                .latitude(0.0)
-                .longitude(0.0)
-                .verified(true)
-                .online(true)
-                .isBlocked(false)
-                .build();
-        PetPostFilterDTO filter = PetPostFilterDTO.builder().sortBy(PetPostSortBy.SCORE).build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(blockRepository.findByBlockerUserId(userId)).thenReturn(Collections.emptyList());
-        when(blockRepository.findByBlockedUserId(userId)).thenReturn(Collections.emptyList());
-        when(followRepository.findFollowed_UserIdByFollower_UserId(userId)).thenReturn(Collections.emptyList());
-
-        when(petPostRepository.countByReactedUsersUserId(userId)).thenReturn(0L);
-        when(petPostRepository.countReactsBySpecies(userId)).thenReturn(Collections.emptyList());
-        when(petPostRepository.countReactsByPostType(userId)).thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreBySpecies(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreByBreed(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreByPostType(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-        when(petPostInterestRepository.scoreByOwner(
-                        eq(userId), eq(InterestType.INTERESTED), eq(InterestType.NOT_INTERESTED)))
-                .thenReturn(Collections.emptyList());
-
-        when(petPostRepository.findAll(anyPetPostSpecification(), any(Pageable.class))).thenReturn(Page.empty());
-        Page<PetPostDTO> result = petPostService.getFilteredPosts(userId, filter, 0, 10);
-        assertNotNull(result);
-        assertEquals(0, result.getTotalElements());
     }
 
     // -------------------------
@@ -776,7 +585,6 @@ class PetPostServiceTest {
                 .build();
         PetPost post = PetPost.builder()
                 .postId(postId)
-                .score(0)
                 .build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
@@ -808,7 +616,6 @@ class PetPostServiceTest {
                 .build();
         PetPost post = PetPost.builder()
                 .postId(postId)
-                .score(0)
                 .build();
         PetPostInterestId id = new PetPostInterestId(userId, postId);
         PetPostInterest existing = PetPostInterest.builder().id(id).user(user).post(post).interestType(InterestType.NOT_INTERESTED).build();
@@ -936,7 +743,6 @@ class PetPostServiceTest {
                         .build())
                 .description("x")
                 .createdAt(Instant.now())
-                .score(0)
                 .build();
 
         Page<PetPost> page = new PageImpl<>(List.of(p), PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "createdAt")), 1);

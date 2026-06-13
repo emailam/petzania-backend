@@ -105,19 +105,5 @@ logging:
     org.springframework.web.socket: DEBUG
     org.springframework.messaging: DEBUG
 
-feed:
-  weights:
-    recency:              700
-    totalReacts:          300
-    petCategoryAffinity:  400
-    postCategoryAffinity: 300
-    followeeBoost:        3000
-    distance:             750
-    speciesAffinity:      500
-    breedAffinity:        350
-    postTypeAffinity:     300
-    authorAffinity:       200
-  freshness-window-hours: 96
-
 post:
   expiration-days: 30
