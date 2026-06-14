@@ -16,11 +16,9 @@
 *.tar.gz
 *.rar
 *.idea/
-*.env
-.idea/
 *.target/
 target/
 .env
-
+.env.*
 hs_err_pid*
 replay_pid*

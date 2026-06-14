@@ -1,0 +1,109 @@
+spring:
+  application:
+    name: Fauna
+
+  super:
+    admin:
+      username: ${SUPER_ADMIN_USERNAME}
+      password: ${SUPER_ADMIN_PASSWORD}
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  datasource:
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    url: ${FAUNA_DB_URL}
+
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+    # show-sql: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+    cache:
+      type: redis
+
+  security:
+    user:
+      name: ${SECURITY_USER_NAME}
+      password: ${SECURITY_USER_PASSWORD}
+
+  jwt:
+    secret-key:
+      ${SPRING_JWT_SECRET_KEY}
+
+  access:
+    token:
+      expiration:
+        ${ACCESS_TOKEN_EXPIRATION}
+
+  refresh:
+    token:
+      expiration:
+        ${REFRESH_TOKEN_EXPIRATION}
+
+  sendgrid:
+    key:
+      ${SPRING_SENDGRID_KEY}
+
+
+  email:
+    sender:
+      ${SPRING_EMAIL_SENDER}
+
+  aws:
+    access-key:
+      ${SPRING_AWS_ACCESS_KEY}
+    secret-access-key:
+      ${SPRING_AWS_SECRET_ACCESS_KEY}
+    region: ${SPRING_AWS_REGION}
+    bucket-name: ${SPRING_AWS_BUCKET_NAME}
+    cdn-url: ${SPRING_AWS_CDN_URL}
+    max-size:
+      image: ${SPRING_AWS_MAX_SIZE_IMAGE}
+      video: ${SPRING_AWS_MAX_SIZE_VIDEO}
+      text: ${SPRING_AWS_MAX_SIZE_TEXT}
+      application-pdf: ${SPRING_AWS_MAX_SIZE_PDF}
+    allowed-types:
+      - image/jpeg
+      - image/png
+      - video/mp4
+      - text/plain
+      - application/pdf
+
+server:
+  error:
+    include-message: always
+    include-binding-errors: always
+  port: ${FAUNA_SERVER_PORT}
+
+
+logging:
+  level:
+    org.springframework.cache: DEBUG
+    org.springframework.data.redis.cache: DEBUG
+    org.springframework.data.redis: DEBUG
+    org.springframework.security: DEBUG
+    org.springframework.web.servlet.DispatcherServlet: DEBUG
+    io.lettuce.core: DEBUG
+    com.example.fauna.service._impl.user_management.EmailService: DEBUG
+    com.example.fauna.service._impl.user_management.UserService: DEBUG
+    com.example.fauna.config.EmailConfig: DEBUG
+    com.sendgrid: DEBUG
+    org.springframework.web.socket: DEBUG
+    org.springframework.messaging: DEBUG
+
+post:
+  expiration-days: 30
