@@ -4,8 +4,8 @@ spring:
 
   super:
     admin:
-      username: superadmin
-      password: superadmin
+      username: ${SUPER_ADMIN_USERNAME}
+      password: ${SUPER_ADMIN_PASSWORD}
 
   flyway:
     enabled: true
@@ -13,9 +13,9 @@ spring:
     baseline-on-migrate: true
 
   datasource:
-    username: development
-    password: development
-    url: jdbc:postgresql://localhost:5433/fauna_dev
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    url: ${FAUNA_DB_URL}
 
   jpa:
     hibernate:
@@ -27,36 +27,36 @@ spring:
 
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
 
   security:
     user:
-      name: admin
-      password: 1234
+      name: ${SECURITY_USER_NAME}
+      password: ${SECURITY_USER_PASSWORD}
 
   jwt:
-    secret-key: 5uaW4pgDs9KTX3rB99jvF7WyusLOnPA7DyM3gyRkZXQ9=
+    secret-key: ${SPRING_JWT_SECRET_KEY}
 
   access:
     token:
-      expiration: 9000000
+      expiration: ${ACCESS_TOKEN_EXPIRATION}
 
   refresh:
     token:
-      expiration: 86400000
+      expiration: ${REFRESH_TOKEN_EXPIRATION}
 
   sendgrid:
-    key: SG.dummykey.dummysegment
+    key: ${SPRING_SENDGRID_KEY}
 
   email:
-    sender: dev-email@example.com
+    sender: ${SPRING_EMAIL_SENDER}
 
 server:
   error:
     include-message: always
     include-binding-errors: always
-  port: 8080
+  port: ${FAUNA_SERVER_PORT}
 
 logging:
   level:
@@ -70,11 +70,3 @@ logging:
     com.sendgrid: DEBUG
     org.springframework.web.socket: DEBUG
     org.springframework.messaging: DEBUG
-
-feed:
-  weights:
-    recency: 0.4
-    totalReacts: 0.3
-    petCategoryAffinity: 0.25
-    postCategoryAffinity: 0.2
-  freshness-window-hours: 96

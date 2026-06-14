@@ -1,2 +1,2 @@
-CREATE USER development WITH PASSWORD 'development';
-CREATE DATABASE fauna_dev OWNER development;
+-- init-db-dev.sql
+CREATE DATABASE fauna_dev;
