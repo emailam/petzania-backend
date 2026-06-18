@@ -21,6 +21,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import org.springframework.dao.DataIntegrityViolationException;
+
 import java.util.Optional;
 import java.util.UUID;
 
@@ -191,13 +193,70 @@ class ChatServiceTest {
     }
 
     @Test
+    void createChatIfNotExists_reversedOrder_returnsExisting() {
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+        User user1 = new User(); user1.setUserId(user1Id);
+        User user2 = new User(); user2.setUserId(user2Id);
+        Chat chat = Chat.builder().user1(user2).user2(user1).build();
+        ChatDTO chatDTO = new ChatDTO();
+
+        when(userRepository.findById(user1Id)).thenReturn(Optional.of(user1));
+        when(userRepository.findById(user2Id)).thenReturn(Optional.of(user2));
+        when(blockRepository.existsByBlockerAndBlocked(user1, user2)).thenReturn(false);
+        when(blockRepository.existsByBlockerAndBlocked(user2, user1)).thenReturn(false);
+        when(chatRepository.findByUsers(user1, user2)).thenReturn(Optional.of(chat));
+        when(dtoConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+        when(userChatRepository.existsByChat_ChatIdAndUser_UserId(any(), eq(user1Id))).thenReturn(true);
+        when(userChatRepository.existsByChat_ChatIdAndUser_UserId(any(), eq(user2Id))).thenReturn(true);
+
+        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
+
+        assertNotNull(result);
+        verify(chatRepository, never()).save(any());
+    }
+
+    @Test
+    void createChatIfNotExists_handlesDuplicateConstraint() {
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+        User user1 = new User(); user1.setUserId(user1Id);
+        User user2 = new User(); user2.setUserId(user2Id);
+        Chat existingChat = Chat.builder().user1(user1).user2(user2).build();
+        ChatDTO chatDTO = new ChatDTO();
+
+        when(userRepository.findById(user1Id)).thenReturn(Optional.of(user1));
+        when(userRepository.findById(user2Id)).thenReturn(Optional.of(user2));
+        when(blockRepository.existsByBlockerAndBlocked(user1, user2)).thenReturn(false);
+        when(blockRepository.existsByBlockerAndBlocked(user2, user1)).thenReturn(false);
+        when(chatRepository.findByUsers(user1, user2))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(existingChat));
+        when(chatRepository.save(any())).thenThrow(new DataIntegrityViolationException("duplicate chat pair"));
+        when(dtoConversionService.mapToChatDTO(existingChat)).thenReturn(chatDTO);
+        when(userChatRepository.existsByChat_ChatIdAndUser_UserId(any(), any())).thenReturn(true);
+
+        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
+
+        assertNotNull(result);
+        verify(chatRepository, times(1)).save(any());
+        verify(chatRepository, times(2)).findByUsers(user1, user2);
+    }
+
+    @Test
     void deleteUserChatById_success() {
         UUID userChatId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
         User user = new User(); user.setUserId(userId);
-        UserChat userChat = UserChat.builder().user(user).build();
+        Chat chat = Chat.builder().chatId(chatId).build();
+        UserChat userChat = UserChat.builder().user(user).chat(chat).userChatId(userChatId).unread(0).build();
         when(userChatRepository.findById(userChatId)).thenReturn(Optional.of(userChat));
         doNothing().when(userChatRepository).deleteById(userChatId);
+
+        chatService.deleteUserChatById(userChatId, userId);
+
+        verify(userChatRepository).deleteById(userChatId);
     }
 
     @Test

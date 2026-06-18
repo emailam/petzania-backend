@@ -21,6 +21,7 @@ import com.example.fauna.service.IDTOConversionService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -57,13 +58,19 @@ public class ChatService implements IChatService {
             throw new ForbiddenOperation("Operation Cannot be performed due to an existing block relationship");
         }
 
-        Chat chat = chatRepository.findByUsers(user1, user2)
-                .orElseGet(() -> chatRepository.save(
+        Chat chat = chatRepository.findByUsers(user1, user2).orElseGet(() -> {
+            try {
+                return chatRepository.save(
                         Chat.builder()
                                 .user1(user1)
                                 .user2(user2)
                                 .build()
-                ));
+                );
+            } catch (DataIntegrityViolationException ex) {
+                return chatRepository.findByUsers(user1, user2)
+                        .orElseThrow(() -> ex);
+            }
+        });
 
         for (User user : List.of(user1, user2)) {
             if (!userChatRepository.existsByChat_ChatIdAndUser_UserId(chat.getChatId(), user.getUserId())) {

@@ -53,12 +53,14 @@ public class Message {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
+    @Builder.Default
     private MessageStatus status = MessageStatus.SENT;
 
     @Column(name = "is_file", nullable = false)
     private boolean isFile;
 
     @Column(name = "is_edited", nullable = false)
+    @Builder.Default
     private boolean isEdited = false;
 
     @OneToMany(mappedBy = "message", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
@@ -67,7 +69,9 @@ public class Message {
 
     @PrePersist
     public void onSend() {
-        this.sentAt = LocalDateTime.now();
+        if (this.sentAt == null) {
+            this.sentAt = LocalDateTime.now();
+        }
     }
 }
 

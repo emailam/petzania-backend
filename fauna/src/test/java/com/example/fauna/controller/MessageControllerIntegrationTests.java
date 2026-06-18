@@ -1190,6 +1190,126 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void sendMessage_AfterReceiverDeletedUserChat_RecreatesChat() throws Exception {
+        userChatRepository.deleteById(userBChatAB.getUserChatId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertFalse(userChatRepository.findByChat_ChatIdAndUser_UserId(chatAB.getChatId(), userB.getUserId()).isPresent());
+
+        setupSecurityContext(userA);
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("Chat reappears");
+        sendMessageDTO.setFile(false);
+
+        mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isOk());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        UserChat recreated = userChatRepository.findByChat_ChatIdAndUser_UserId(
+                chatAB.getChatId(), userB.getUserId()).orElseThrow();
+        assertEquals(1, recreated.getUnread());
+    }
+
+    @Test
+    void sendMessage_ReplyFromOtherChat_ShouldFail() throws Exception {
+        Message messageInOtherChat = messageRepository.save(Message.builder()
+                .chat(chatBC)
+                .sender(userC)
+                .content("Other chat message")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .build());
+
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("Invalid reply");
+        sendMessageDTO.setReplyToMessageId(messageInOtherChat.getMessageId());
+
+        mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateMessageStatus_SentToRead_ShouldFail() throws Exception {
+        UpdateMessageStatusDTO updateDTO = new UpdateMessageStatusDTO();
+        updateDTO.setMessageStatus(MessageStatus.READ);
+
+        mockMvc.perform(patch("/api/messages/{messageId}/status", messageFromA.getMessageId())
+                        .with(user(new UserPrincipal(userB)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getMessagesByChat_DeterministicOrderWithEqualTimestamps() throws Exception {
+        Chat isolatedChat = chatRepository.save(Chat.builder()
+                .user1(userA)
+                .user2(userC)
+                .build());
+        userChatRepository.save(UserChat.builder()
+                .chat(isolatedChat)
+                .user(userA)
+                .pinned(false)
+                .unread(0)
+                .muted(false)
+                .build());
+        userChatRepository.save(UserChat.builder()
+                .chat(isolatedChat)
+                .user(userC)
+                .pinned(false)
+                .unread(0)
+                .muted(false)
+                .build());
+
+        LocalDateTime sameTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0);
+        Message firstSaved = messageRepository.save(Message.builder()
+                .chat(isolatedChat)
+                .sender(userA)
+                .content("Same time 1")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(sameTimestamp)
+                .build());
+        Message secondSaved = messageRepository.save(Message.builder()
+                .chat(isolatedChat)
+                .sender(userA)
+                .content("Same time 2")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(sameTimestamp)
+                .build());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        String firstResponse = mockMvc.perform(get("/api/messages/chat/{chatId}", isolatedChat.getChatId())
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String secondResponse = mockMvc.perform(get("/api/messages/chat/{chatId}", isolatedChat.getChatId())
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(firstResponse, secondResponse, "Pagination order should be stable across requests");
+    }
+
+    @Test
     void deleteMessage_Success() throws Exception {
         mockMvc.perform(delete("/api/messages/{messageId}", messageFromA.getMessageId()))
                 .andExpect(status().isNoContent());
