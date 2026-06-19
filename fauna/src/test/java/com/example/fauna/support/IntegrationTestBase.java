@@ -2,6 +2,7 @@ package com.example.fauna.support;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -11,6 +12,7 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -44,7 +46,20 @@ public abstract class IntegrationTestBase {
     @BeforeEach
     void resetDatabaseAndRedis() {
         truncateAllApplicationTables();
+        seedDefaultAppConfig();
         flushTestRedis();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void seedDefaultAppConfig() {
+        jdbcTemplate.update("""
+                INSERT INTO app_config (config_key, config_value, updated_at)
+                VALUES ('maintenance', '{"enabled": false, "message": "We''re currently under maintenance. Please try again soon."}'::jsonb, NOW())
+                """);
     }
 
     private void truncateAllApplicationTables() {

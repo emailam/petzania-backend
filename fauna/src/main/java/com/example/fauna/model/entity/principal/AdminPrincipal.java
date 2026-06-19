@@ -1,12 +1,14 @@
 package com.example.fauna.model.entity.principal;
 
 import com.example.fauna.model.entity.user_management.Admin;
+import com.example.fauna.model.enumeration.AdminRole;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.UUID;
 
 public class AdminPrincipal implements UserDetails {
 
@@ -39,4 +41,11 @@ public class AdminPrincipal implements UserDetails {
         return admin.getUsername();
     }
 
+    public UUID getAdminId() {
+        return admin.getAdminId();
+    }
+
+    public AdminRole getRole() {
+        return admin.getRole();
+    }
 }

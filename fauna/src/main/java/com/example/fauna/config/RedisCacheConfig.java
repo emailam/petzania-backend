@@ -23,8 +23,15 @@ public class RedisCacheConfig {
                 .disableCachingNullValues()
                 .disableKeyPrefix();
 
+        RedisCacheConfiguration appConfigCacheConfig = RedisCacheConfiguration.defaultCacheConfig()
+                .entryTtl(Duration.ofSeconds(30)) // app config cache expiration (30 seconds)
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()))
+                .disableCachingNullValues()
+                .disableKeyPrefix();
+
         return RedisCacheManager.builder(redisConnectionFactory)
                 .withCacheConfiguration("revokedTokens", refreshTokenConfig)
+                .withCacheConfiguration("appConfig", appConfigCacheConfig)
                 .build();
     }
 }

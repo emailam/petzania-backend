@@ -17,6 +17,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
+import static com.example.fauna.constant.Constants.ROLE_ADMIN;
+import static com.example.fauna.constant.Constants.ROLE_SUPER_ADMIN;
+import static com.example.fauna.constant.Constants.STARTING_WITH_STRING;
+import static com.example.fauna.constant.Constants.START_INDEX;
+
 @Service
 @Slf4j
 public class JWTService {
@@ -110,5 +115,25 @@ public class JWTService {
 
     public Date extractExpiration(String token) {
         return extractClaim(token, Claims::getExpiration);
+    }
+
+    public String extractTokenFromHeader(String authorizationHeader) {
+        if (authorizationHeader != null && authorizationHeader.startsWith(STARTING_WITH_STRING)) {
+            return authorizationHeader.substring(START_INDEX);
+        }
+        return null;
+    }
+
+    public boolean isValidAdminAccessToken(String token) {
+        try {
+            String role = extractRole(token);
+            if (!java.util.Objects.equals(role, ROLE_ADMIN) && !java.util.Objects.equals(role, ROLE_SUPER_ADMIN)) {
+                return false;
+            }
+            return !isTokenExpired(token);
+        } catch (Exception e) {
+            log.debug("Invalid admin access token", e);
+            return false;
+        }
     }
 }

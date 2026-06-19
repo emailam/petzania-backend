@@ -2,6 +2,7 @@ package com.example.fauna.service._impl;
 
 import com.example.fauna.exception.user.UserNotFound;
 import com.example.fauna.model.dto.admin.AdminDTO;
+import com.example.fauna.model.dto.config.AppConfigEntryDTO;
 import com.example.fauna.model.dto.media.MediaDTO;
 import com.example.fauna.model.dto.media.MediaResponseDTO;
 import com.example.fauna.model.dto.notification.NotificationDTO;
@@ -18,6 +19,7 @@ import com.example.fauna.model.dto.chat.UserChatDTO;
 import com.example.fauna.model.dto.message.MessageReactionDTO;
 import com.example.fauna.model.dto.user.UserDTO;
 import com.example.fauna.model.entity.adoption_and_breeding.PetPost;
+import com.example.fauna.model.entity.config.AppConfig;
 import com.example.fauna.model.entity.friends_and_chats.*;
 import com.example.fauna.model.entity.notification.Notification;
 import com.example.fauna.model.entity.user_management.Admin;
@@ -376,5 +378,19 @@ public class DTOConversionService implements IDTOConversionService {
                 .createdAt(post.getCreatedAt())
                 .updatedAt(post.getUpdatedAt())
                 .build();
+    }
+
+    @Override
+    public AppConfigEntryDTO mapToAppConfigEntryDTO(AppConfig config) {
+        if (config == null) {
+            return null;
+        }
+
+        return new AppConfigEntryDTO(
+                config.getConfigKey(),
+                config.getConfigValue(),
+                config.getUpdatedAt(),
+                config.getUpdatedBy()
+        );
     }
 }

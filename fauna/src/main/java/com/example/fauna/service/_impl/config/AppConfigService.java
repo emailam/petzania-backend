@@ -1,0 +1,78 @@
+package com.example.fauna.service._impl.config;
+
+import com.example.fauna.exception.config.AppConfigNotFound;
+import com.example.fauna.model.dto.config.AppConfigEntryDTO;
+import com.example.fauna.model.dto.config.AppStatusDTO;
+import com.example.fauna.model.dto.config.MaintenanceConfigValue;
+import com.example.fauna.model.dto.config.MaintenanceStatusDTO;
+import com.example.fauna.model.entity.config.AppConfig;
+import com.example.fauna.repository.config.AppConfigRepository;
+import com.example.fauna.service.IDTOConversionService;
+import com.example.fauna.service.config.IAppConfigService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static com.example.fauna.constant.Constants.MAINTENANCE_CONFIG_KEY;
+
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class AppConfigService implements IAppConfigService {
+
+    private static final String CACHE_NAME = "appConfig";
+
+    private final AppConfigRepository appConfigRepository;
+    private final ObjectMapper objectMapper;
+    private final IDTOConversionService dtoConversionService;
+
+    @Override
+    @Cacheable(value = CACHE_NAME, key = "'maintenanceEnabled'")
+    public boolean isMaintenanceEnabled() {
+        return getMaintenanceConfig().isEnabled();
+    }
+
+    @Override
+    @Cacheable(value = CACHE_NAME, key = "'maintenanceMessage'")
+    public String getMaintenanceMessage() {
+        return getMaintenanceConfig().getMessage();
+    }
+
+    @Override
+    public AppStatusDTO getAppStatus() {
+        return new AppStatusDTO(new MaintenanceStatusDTO(isMaintenanceEnabled(), getMaintenanceMessage()));
+    }
+
+    @Override
+    public AppConfigEntryDTO getConfig(String key) {
+        return dtoConversionService.mapToAppConfigEntryDTO(findConfig(key));
+    }
+
+    @Override
+    @CacheEvict(value = CACHE_NAME, allEntries = true)
+    public AppConfigEntryDTO updateConfig(String key, JsonNode value, UUID adminId) {
+        AppConfig config = findConfig(key);
+        config.setConfigValue(value);
+        config.setUpdatedAt(Instant.now());
+        config.setUpdatedBy(adminId);
+        AppConfig saved = appConfigRepository.save(config);
+        return dtoConversionService.mapToAppConfigEntryDTO(saved);
+    }
+
+    private MaintenanceConfigValue getMaintenanceConfig() {
+        JsonNode value = findConfig(MAINTENANCE_CONFIG_KEY).getConfigValue();
+        return objectMapper.convertValue(value, MaintenanceConfigValue.class);
+    }
+
+    private AppConfig findConfig(String key) {
+        return appConfigRepository.findByConfigKey(key)
+                .orElseThrow(() -> new AppConfigNotFound("Config key not found: " + key));
+    }
+}

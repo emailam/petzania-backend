@@ -1,6 +1,7 @@
 package com.example.fauna.service;
 
 import com.example.fauna.model.dto.admin.AdminDTO;
+import com.example.fauna.model.dto.config.AppConfigEntryDTO;
 import com.example.fauna.model.dto.chat.ChatDTO;
 import com.example.fauna.model.dto.chat.UserChatDTO;
 import com.example.fauna.model.dto.friend.BlockDTO;
@@ -17,6 +18,7 @@ import com.example.fauna.model.dto.user.UpdateUserProfileDto;
 import com.example.fauna.model.dto.user.UserDTO;
 import com.example.fauna.model.dto.user.UserProfileDTO;
 import com.example.fauna.model.entity.adoption_and_breeding.PetPost;
+import com.example.fauna.model.entity.config.AppConfig;
 import com.example.fauna.model.entity.friends_and_chats.*;
 import com.example.fauna.model.entity.notification.Notification;
 import com.example.fauna.model.entity.user_management.Admin;
@@ -62,4 +64,5 @@ public interface IDTOConversionService {
 
     MessageReactionDTO mapToMessageReactionDTO(MessageReaction messageReaction);
     PetPostDTO mapToPetPostDTO(PetPost post);
+    AppConfigEntryDTO mapToAppConfigEntryDTO(AppConfig config);
 }

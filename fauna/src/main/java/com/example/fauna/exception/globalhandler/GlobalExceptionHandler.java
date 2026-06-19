@@ -2,6 +2,7 @@ package com.example.fauna.exception.globalhandler;
 
 
 import com.example.fauna.exception.admin.AdminNotFound;
+import com.example.fauna.exception.config.AppConfigNotFound;
 import com.example.fauna.exception.authenticationAndVerificattion.*;
 import com.example.fauna.exception.chat.ChatNotFound;
 import com.example.fauna.exception.chat.UserChatNotFound;
@@ -160,6 +161,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AdminNotFound.class)
     public ResponseEntity<Map<String, Object>> handleAdminNotFound(AdminNotFound ex) {
+        return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
+    }
+
+    @ExceptionHandler(AppConfigNotFound.class)
+    public ResponseEntity<Map<String, Object>> handleAppConfigNotFound(AppConfigNotFound ex) {
         return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
     }
 
