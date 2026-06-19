@@ -6,6 +6,11 @@ public final class Constants {
     // Rate Limit
     public static final int RATE_LIMIT_DEFAULT_REQUESTS = 50;
     public static final int RATE_LIMIT_DEFAULT_DURATION = 60;
+    // Presence
+    public static final int PRESENCE_TTL_SECONDS = 300;
+    public static final int PRESENCE_TOUCH_THROTTLE_SECONDS = 60;
+    public static final String PRESENCE_USER_KEY_PREFIX = "presence:user:";
+    public static final String PRESENCE_TOUCH_KEY_PREFIX = "presence:touch:";
     // JWT
     public static final String AUTHORIZATION_HEADER = "Authorization";
     public static final String STARTING_WITH_STRING = "Bearer ";

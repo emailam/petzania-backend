@@ -27,6 +27,7 @@ import com.example.fauna.model.entity.user_management.User;
 
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
+import com.example.fauna.service.user_management.IPresenceService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,7 @@ import java.util.stream.Collectors;
 public class DTOConversionService implements IDTOConversionService {
 
     private final UserRepository userRepository;
+    private final IPresenceService presenceService;
 
     @Override
     public UserProfileDTO mapToUserProfileDto(User user) {
@@ -65,7 +67,7 @@ public class DTOConversionService implements IDTOConversionService {
                         user.getMyPets().stream().map(this::mapToPetDto).collect(Collectors.toList())
                         : new ArrayList<>(),
                 user.isBlocked(),
-                user.isOnline()
+                presenceService.isOnline(user.getUserId())
         );
     }
 

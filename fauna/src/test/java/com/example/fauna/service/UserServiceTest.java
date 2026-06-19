@@ -16,6 +16,7 @@ import com.example.fauna.service._impl.user_management.JWTService;
 import com.example.fauna.service._impl.user_management.RefreshTokenService;
 import com.example.fauna.service._impl.user_management.UserService;
 import com.example.fauna.service.user_management.IEmailService;
+import com.example.fauna.service.user_management.IPresenceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.*;
@@ -37,6 +38,7 @@ class UserServiceTest {
     @Mock private IEmailService emailService;
     @Mock private JWTService jwtService;
     @Mock private AuthenticationManager authenticationManager;
+    @Mock private IPresenceService presenceService;
 
     @InjectMocks
     private UserService userService;
@@ -414,12 +416,14 @@ class UserServiceTest {
     @Test
     void logout_success() {
         LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
-        User user = new User(); user.setEmail("user@test.com");
+        User user = new User();
+        user.setEmail("user@test.com");
+        user.setUserId(UUID.randomUUID());
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(refreshTokenService.saveToken("refresh")).thenReturn(true);
-        when(userRepository.save(any())).thenReturn(user);
         assertDoesNotThrow(() -> userService.logout(dto));
+        verify(presenceService).clear(user.getUserId());
     }
 
     @Test

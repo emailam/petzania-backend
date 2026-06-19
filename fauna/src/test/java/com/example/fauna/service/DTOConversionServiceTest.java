@@ -21,6 +21,7 @@ import com.example.fauna.model.enumeration.AdminRole;
 import com.example.fauna.model.enumeration.Gender;
 import com.example.fauna.model.enumeration.PetSpecies;
 import com.example.fauna.repository.user_management.UserRepository;
+import com.example.fauna.service.user_management.IPresenceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,14 +36,16 @@ import static org.mockito.Mockito.*;
 class DTOConversionServiceTest {
 
     private UserRepository userRepository;
+    private IPresenceService presenceService;
     private DTOConversionService conversionService;
     private DTOConversionService dtoConversionService;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
-        conversionService = new DTOConversionService(userRepository);
-        dtoConversionService = new DTOConversionService(userRepository);
+        presenceService = mock(IPresenceService.class);
+        conversionService = new DTOConversionService(userRepository, presenceService);
+        dtoConversionService = new DTOConversionService(userRepository, presenceService);
     }
 
     @Test
@@ -72,6 +75,7 @@ class DTOConversionServiceTest {
         user.setMyPets(pets);
         user.setBlocked(false);
         user.setOnline(true);
+        when(presenceService.isOnline(userId)).thenReturn(true);
 
         UserProfileDTO dto = conversionService.mapToUserProfileDto(user);
         assertEquals(userId, dto.getUserId());
@@ -79,6 +83,7 @@ class DTOConversionServiceTest {
         assertEquals("jane@example.com", dto.getEmail());
         assertEquals(1, dto.getMyPets().size());
         assertEquals("Fluffy", dto.getMyPets().get(0).getName());
+        assertTrue(dto.isOnline());
     }
 
     @Test

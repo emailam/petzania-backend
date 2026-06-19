@@ -6,6 +6,7 @@ import com.example.fauna.model.entity.principal.UserPrincipal;
 import com.example.fauna.repository.user_management.RevokedRefreshTokenRepository;
 import com.example.fauna.service._impl.user_management.JWTService;
 import com.example.fauna.service._impl.user_management.MyUserDetailsService;
+import com.example.fauna.service.user_management.IPresenceService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +15,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -32,6 +34,7 @@ public class JWTFilter extends OncePerRequestFilter {
     private final JWTService jwtService;
     private final ApplicationContext context;
     private final RevokedRefreshTokenRepository revokedRefreshTokenRepository;
+    private final IPresenceService presenceService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -79,6 +82,12 @@ public class JWTFilter extends OncePerRequestFilter {
                 }
             }
         }
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal userPrincipal) {
+            presenceService.touch(userPrincipal.getUserId());
+        }
+
         filterChain.doFilter(request, response);
     }
 }
