@@ -7,6 +7,7 @@ import com.example.fauna.model.entity.principal.UserPrincipal;
 import com.example.fauna.repository.user_management.RevokedRefreshTokenRepository;
 import com.example.fauna.service._impl.user_management.JWTService;
 import com.example.fauna.service._impl.user_management.MyUserDetailsService;
+import com.example.fauna.service.user_management.IPresenceService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,10 +20,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.example.fauna.constant.Constants.AUTHORIZATION_HEADER;
 import static com.example.fauna.constant.Constants.STARTING_WITH_STRING;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -32,6 +35,7 @@ class JWTFilterTest {
     @Mock ApplicationContext applicationContext;
     @Mock MyUserDetailsService userDetailsService;
     @Mock RevokedRefreshTokenRepository revokedRefreshTokenRepository;
+    @Mock IPresenceService presenceService;
     @Mock HttpServletRequest request;
     @Mock HttpServletResponse response;
     @Mock FilterChain chain;
@@ -41,7 +45,7 @@ class JWTFilterTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        filter = new JWTFilter(jwtService, applicationContext, revokedRefreshTokenRepository);
+        filter = new JWTFilter(jwtService, applicationContext, revokedRefreshTokenRepository, presenceService);
         when(revokedRefreshTokenRepository.findByToken(anyString())).thenReturn(Optional.empty());
         SecurityContextHolder.clearContext();
     }
@@ -57,7 +61,9 @@ class JWTFilterTest {
         when(jwtService.extractRole(token)).thenReturn(role);
 
         User user = mock(User.class);
+        UUID userId = UUID.randomUUID();
         when(user.getEmail()).thenReturn(email);
+        when(user.getUserId()).thenReturn(userId);
         UserPrincipal userPrincipal = new UserPrincipal(user);
 
         when(applicationContext.getBean(MyUserDetailsService.class)).thenReturn(userDetailsService);
@@ -69,6 +75,7 @@ class JWTFilterTest {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertNotNull(authentication);
         assertEquals(userPrincipal, authentication.getPrincipal());
+        verify(presenceService).touch(userId);
 
         verify(chain).doFilter(request, response);
     }
@@ -96,6 +103,7 @@ class JWTFilterTest {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertNotNull(authentication);
         assertEquals(adminPrincipal, authentication.getPrincipal());
+        verify(presenceService, never()).touch(any());
         verify(chain).doFilter(request, response);
     }
 

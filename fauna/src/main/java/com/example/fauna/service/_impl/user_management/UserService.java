@@ -15,6 +15,7 @@ import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.user_management.IEmailService;
+import com.example.fauna.service.user_management.IPresenceService;
 import com.example.fauna.service.user_management.IUserService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +50,7 @@ public class UserService implements IUserService {
     private final IEmailService emailService;
     private final JWTService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final IPresenceService presenceService;
 
 
     @Value("${spring.email.sender}")
@@ -170,7 +172,6 @@ public class UserService implements IUserService {
             int loginTimes = user.getLoginTimes();
             UUID userId = user.getUserId();
             user.setLoginTimes(loginTimes + 1);
-            user.setOnline(true);
             userRepository.save(user);
 
             return new ResponseLoginDTO(message, tokenDTO, loginTimes + 1, userId);
@@ -278,10 +279,7 @@ public class UserService implements IUserService {
 
         // save it in the database
         refreshTokenService.saveToken(logoutDTO.getRefreshToken());
-
-        // mark user as not online
-        user.setOnline(false);
-        userRepository.save(user);
+        presenceService.clear(user.getUserId());
     }
 
     @Override
