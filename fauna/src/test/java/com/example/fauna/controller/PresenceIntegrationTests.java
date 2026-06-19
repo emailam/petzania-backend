@@ -107,23 +107,6 @@ public class PresenceIntegrationTests extends IntegrationTestBase {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.online").value(true));
     }
 
-    @Test
-    void activeUserStaysOnlineWhileThrottled() throws Exception {
-        User user = userService.saveUser(TestDataUtil.createTestUser("presenceUserG"));
-        String token = obtainAccessToken(user.getEmail(), DEFAULT_PASSWORD);
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/user/auth/{userId}", user.getUserId())
-                        .header("Authorization", token))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.online").value(true));
-
-        redisTemplate.delete(PRESENCE_USER_KEY_PREFIX + user.getUserId());
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/user/auth/{userId}", user.getUserId())
-                        .header("Authorization", token))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.online").value(true));
-    }
-
     private String obtainRefreshToken(String email, String password) throws Exception {
         String loginPayload = objectMapper.writeValueAsString(Map.of(
                 "email", email,

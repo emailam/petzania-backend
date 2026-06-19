@@ -1,9 +1,11 @@
 package com.example.fauna.config;
 
 import com.example.fauna.filter.JWTFilter;
+import com.example.fauna.filter.MaintenanceFilter;
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -30,6 +32,7 @@ public class SecurityConfig {
 
     private final UserDetailsService userDetailsService;
     private final JWTFilter jwtFilter;
+    private final MaintenanceFilter maintenanceFilter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -41,7 +44,8 @@ public class SecurityConfig {
 
         // make every request needs an authorization.
         http.authorizeHttpRequests(request ->
-                request.requestMatchers("/api/user/auth/signup",
+                request.requestMatchers("/api/status",
+                                "/api/user/auth/signup",
                                 "/api/user/auth/send-reset-password-otp",
                                 "/api/user/auth/verify-reset-otp",
                                 "/api/user/auth/login",
@@ -56,6 +60,7 @@ public class SecurityConfig {
                         .permitAll()
 
                         .requestMatchers("/api/admin/create", "/api/admin/delete/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/config/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/payment/create").hasRole("USER")
                         .requestMatchers("/api/payment/refund").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/user/auth/block",
@@ -73,8 +78,9 @@ public class SecurityConfig {
         // This makes the session Stateless so we no longer need the CSRF token.
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
-        // we will add a filter before the UserPasswordAuthentication filter.
+        // we will add a filter before the UserPasswordAuthentication filter and another one after jwt filter for maintenance check.
         http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterAfter(maintenanceFilter, JWTFilter.class);
 
         return http.build();
     }
