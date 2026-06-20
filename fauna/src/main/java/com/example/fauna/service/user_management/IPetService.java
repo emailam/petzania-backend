@@ -1,5 +1,6 @@
 package com.example.fauna.service.user_management;
 
+import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.pet.UpdatePetDTO;
 import com.example.fauna.model.entity.user_management.Pet;
 
@@ -12,6 +13,8 @@ public interface IPetService {
     Pet savePet(Pet pet);
 
     Optional<Pet> getPetById(UUID petId);
+
+    PetDTO getPetDtoById(UUID petId);
 
     List<Pet> getPetsByUserId(UUID userId);
 

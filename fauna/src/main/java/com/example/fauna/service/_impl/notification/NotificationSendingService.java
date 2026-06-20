@@ -21,6 +21,7 @@ public class NotificationSendingService {
     private final IWebSocketService webSocketService;
     private final IDTOConversionService dtoConversionService;
     private final UserRepository userRepository;
+    private final NotificationUnreadCounterService unreadCounter;
 
     @Transactional
     public void sendNotification(NotificationEvent event) {
@@ -43,6 +44,8 @@ public class NotificationSendingService {
                         .build();
 
                 Notification savedNotification = notificationRepository.save(notification);
+
+                unreadCounter.increment(event.getRecipientId());
 
                 webSocketService.sendNotificationToUser(event.getRecipientId(), dtoConversionService.toDTO(savedNotification));
 

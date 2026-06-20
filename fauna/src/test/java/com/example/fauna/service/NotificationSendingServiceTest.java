@@ -8,12 +8,12 @@ import com.example.fauna.model.event.NotificationEvent;
 import com.example.fauna.repository.notification.NotificationRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service._impl.notification.NotificationSendingService;
+import com.example.fauna.service._impl.notification.NotificationUnreadCounterService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -37,11 +37,12 @@ class NotificationSendingServiceTest {
     @Mock
     private IDTOConversionService dtoConversionService;
 
-    @InjectMocks
-    private NotificationSendingService notificationSendingService;
-
     @Mock
     private UserRepository userRepository;
+
+    private TrackingUnreadCounter unreadCounter;
+    private NotificationSendingService notificationSendingService;
+
     private NotificationEvent notificationEvent;
     private Notification savedNotification;
     private NotificationDTO notificationDTO;
@@ -49,6 +50,15 @@ class NotificationSendingServiceTest {
 
     @BeforeEach
     void setUp() {
+        unreadCounter = new TrackingUnreadCounter();
+        notificationSendingService = new NotificationSendingService(
+                notificationRepository,
+                webSocketService,
+                dtoConversionService,
+                userRepository,
+                unreadCounter
+        );
+
         recipientId = UUID.randomUUID();
 
         notificationEvent = NotificationEvent.builder()
@@ -165,6 +175,7 @@ class NotificationSendingServiceTest {
 
         verify(webSocketService).sendNotificationToUser(recipientId, notificationDTO);
         verify(dtoConversionService).toDTO(savedNotification);
+        assertEquals(recipientId, unreadCounter.lastIncrementedUserId());
     }
 
     @Test
@@ -209,5 +220,22 @@ class NotificationSendingServiceTest {
         verify(notificationRepository).save(any(Notification.class));
         verify(dtoConversionService).toDTO(savedNotification);
         verify(webSocketService, never()).sendNotificationToUser(any(), any());
+    }
+
+    private static final class TrackingUnreadCounter extends NotificationUnreadCounterService {
+        private UUID lastIncremented;
+
+        TrackingUnreadCounter() {
+            super(null, null);
+        }
+
+        @Override
+        public void increment(UUID userId) {
+            lastIncremented = userId;
+        }
+
+        UUID lastIncrementedUserId() {
+            return lastIncremented;
+        }
     }
 }

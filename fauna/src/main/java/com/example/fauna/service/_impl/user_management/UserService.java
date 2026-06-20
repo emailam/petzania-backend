@@ -11,6 +11,7 @@ import com.example.fauna.model.dto.other.TokenDTO;
 import com.example.fauna.model.dto.password.ChangePasswordDTO;
 import com.example.fauna.model.dto.user.*;
 import com.example.fauna.model.entity.user_management.User;
+import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
@@ -51,6 +52,7 @@ public class UserService implements IUserService {
     private final JWTService jwtService;
     private final AuthenticationManager authenticationManager;
     private final IPresenceService presenceService;
+    private final UserCoreCacheService userCoreCacheService;
 
 
     @Value("${spring.email.sender}")
@@ -111,9 +113,7 @@ public class UserService implements IUserService {
         if (blockRepository.existsByBlocker_UserIdAndBlocked_UserId(requesterId, userId) || blockRepository.existsByBlocker_UserIdAndBlocked_UserId(userId, requesterId)) {
             throw new UserAccessDenied("Cannot Perform This Operation Due To Existence Of Blocking");
         }
-        return userRepository.findById(userId)
-                .map(converter::mapToUserProfileDto)
-                .orElseThrow(() -> new UserNotFound("User does not exist"));
+        return converter.mapToUserProfileDto(userCoreCacheService.get(userId));
     }
 
     @Override
@@ -125,6 +125,7 @@ public class UserService implements IUserService {
 
         // Delete the user
         userRepository.deleteByEmail(user.getEmail());
+        userCoreCacheService.evict(user.getUserId());
     }
 
     @Override
@@ -313,6 +314,7 @@ public class UserService implements IUserService {
     public void deleteAll() {
         List<User> users = userRepository.findAll();
         userRepository.deleteAll();
+        users.forEach(user -> userCoreCacheService.evict(user.getUserId()));
     }
 
     @Override
@@ -320,9 +322,9 @@ public class UserService implements IUserService {
         if (blockRepository.existsByBlocker_UserIdAndBlocked_UserId(requesterId, userId) || blockRepository.existsByBlocker_UserIdAndBlocked_UserId(userId, requesterId)) {
             throw new UserAccessDenied("Cannot Perform This Operation Due To Existence Of Blocking");
         }
-        User user = userRepository.findById(userId).orElseThrow(() -> new UserNotFound("User does not exist"));
+        UserCoreCache core = userCoreCacheService.get(userId);
         ProfilePictureDTO profilePictureDTO = new ProfilePictureDTO();
-        profilePictureDTO.setProfilePictureURL(user.getProfilePictureURL());
+        profilePictureDTO.setProfilePictureURL(core.getProfilePictureURL());
         return profilePictureDTO;
     }
 
@@ -436,6 +438,7 @@ public class UserService implements IUserService {
             Optional.ofNullable(updateUserProfileDto.getPhoneNumber()).ifPresent(existingUser::setPhoneNumber);
 
             User updatedUser = userRepository.save(existingUser);
+            userCoreCacheService.evict(userId);
             return converter.mapToUserProfileDto(updatedUser);
         }).orElseThrow(() -> new UserNotFound("User does not exist"));
     }

@@ -10,6 +10,7 @@ import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.petpost.PetPostDTO;
 import com.example.fauna.model.dto.user.RegisterUserDTO;
 import com.example.fauna.model.dto.user.UpdateUserProfileDto;
+import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.model.dto.user.UserProfileDTO;
 import com.example.fauna.model.dto.chat.ChatDTO;
 import com.example.fauna.model.dto.friend.BlockDTO;
@@ -27,6 +28,7 @@ import com.example.fauna.model.entity.user_management.Media;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.model.entity.user_management.User;
 
+import com.example.fauna.repository.user_management.PetRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.user_management.IPresenceService;
@@ -48,6 +50,7 @@ import java.util.stream.Collectors;
 public class DTOConversionService implements IDTOConversionService {
 
     private final UserRepository userRepository;
+    private final PetRepository petRepository;
     private final IPresenceService presenceService;
 
     @Override
@@ -70,6 +73,26 @@ public class DTOConversionService implements IDTOConversionService {
                         : new ArrayList<>(),
                 user.isBlocked(),
                 presenceService.isOnline(user.getUserId())
+        );
+    }
+
+    @Override
+    public UserProfileDTO mapToUserProfileDto(UserCoreCache core) {
+        if (core == null) {
+            return null;
+        }
+        return new UserProfileDTO(
+                core.getUserId(),
+                core.getUsername(),
+                core.getEmail(),
+                core.getName(),
+                core.getLoginTimes(),
+                core.getBio(),
+                core.getProfilePictureURL(),
+                core.getPhoneNumber(),
+                petRepository.findByUser_UserId(core.getUserId()).stream().map(this::mapToPetDto).toList(),
+                core.isBlocked(),
+                presenceService.isOnline(core.getUserId())
         );
     }
 

@@ -1,17 +1,23 @@
 package com.example.fauna.service._impl.user_management;
 
 import com.example.fauna.exception.pet.PetNotFound;
+import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.pet.UpdatePetDTO;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.repository.user_management.PetRepository;
+import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.user_management.IPetService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import static com.example.fauna.constant.Constants.PETS_CACHE_NAME;
 
 @Service
 @AllArgsConstructor
@@ -19,10 +25,19 @@ import java.util.UUID;
 public class PetService implements IPetService {
 
     private final PetRepository petRepository;
+    private final IDTOConversionService dtoConversionService;
 
     @Override
     public Pet savePet(Pet pet) {
         return petRepository.save(pet);
+    }
+
+    @Override
+    @Cacheable(value = PETS_CACHE_NAME, key = "#petId")
+    public PetDTO getPetDtoById(UUID petId) {
+        Pet pet = petRepository.findById(petId)
+                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + petId));
+        return dtoConversionService.mapToPetDto(pet);
     }
 
     @Override
@@ -41,6 +56,7 @@ public class PetService implements IPetService {
     }
 
     @Override
+    @CacheEvict(value = PETS_CACHE_NAME, key = "#petId")
     public Pet partialUpdatePet(UUID petId, UpdatePetDTO petDto) {
 
         return petRepository.findById(petId).map(existingPet -> {
@@ -59,6 +75,7 @@ public class PetService implements IPetService {
 
 
     @Override
+    @CacheEvict(value = PETS_CACHE_NAME, key = "#petId")
     public void deleteById(UUID petId) {
         petRepository.deleteById(petId);
     }

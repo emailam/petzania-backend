@@ -57,10 +57,7 @@ public class PetController {
     @GetMapping(path = "/pet/{petId}")
     @RateLimit
     public ResponseEntity<PetDTO> getPetById(@PathVariable(name = "petId") UUID petId) {
-
-        Pet pet = petService.getPetById(petId)
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + petId));
-        return new ResponseEntity<>(dtoConversionService.mapToPetDto(pet), HttpStatus.OK);
+        return new ResponseEntity<>(petService.getPetDtoById(petId), HttpStatus.OK);
     }
 
     @Operation(summary = "Get all pets by user ID")

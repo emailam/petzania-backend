@@ -15,6 +15,18 @@ public final class Constants {
     public static final String MAINTENANCE_CONFIG_KEY = "maintenance";
     public static final String MAINTENANCE_BYPASS_ATTR = "maintenanceBypass";
     public static final String APP_CONFIG_CACHE_NAME = "appConfig";
+    public static final int APP_CONFIG_CACHE_TTL_SECONDS = 30;
+    public static final String REVOKED_TOKENS_CACHE_NAME = "revokedTokens";
+    public static final int REVOKED_TOKENS_CACHE_TTL_DAYS = 1;
+    // Entity caches
+    public static final String PET_POSTS_CACHE_NAME = "petPosts";
+    public static final String PETS_CACHE_NAME = "pets";
+    public static final String USER_CORE_CACHE_NAME = "userCore";
+    public static final int PET_POSTS_CACHE_TTL_SECONDS = 15;
+    public static final int PETS_CACHE_TTL_SECONDS = 300;
+    public static final int USER_CORE_CACHE_TTL_SECONDS = 180;
+    // Notification unread counter
+    public static final String NOTIF_UNREAD_KEY_PREFIX = "notif:unread:";
     // JWT
     public static final String AUTHORIZATION_HEADER = "Authorization";
     public static final String STARTING_WITH_STRING = "Bearer ";

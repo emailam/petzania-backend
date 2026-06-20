@@ -7,6 +7,7 @@ import com.example.fauna.model.dto.media.MediaResponseDTO;
 import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.user.RegisterUserDTO;
 import com.example.fauna.model.dto.user.UpdateUserProfileDto;
+import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.model.dto.user.UserProfileDTO;
 import com.example.fauna.model.dto.notification.NotificationDTO;
 import com.example.fauna.model.entity.notification.Notification;
@@ -20,6 +21,7 @@ import com.example.fauna.service._impl.DTOConversionService;
 import com.example.fauna.model.enumeration.AdminRole;
 import com.example.fauna.model.enumeration.Gender;
 import com.example.fauna.model.enumeration.PetSpecies;
+import com.example.fauna.repository.user_management.PetRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.user_management.IPresenceService;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.*;
 class DTOConversionServiceTest {
 
     private UserRepository userRepository;
+    private PetRepository petRepository;
     private IPresenceService presenceService;
     private DTOConversionService conversionService;
     private DTOConversionService dtoConversionService;
@@ -43,9 +46,10 @@ class DTOConversionServiceTest {
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
+        petRepository = mock(PetRepository.class);
         presenceService = mock(IPresenceService.class);
-        conversionService = new DTOConversionService(userRepository, presenceService);
-        dtoConversionService = new DTOConversionService(userRepository, presenceService);
+        conversionService = new DTOConversionService(userRepository, petRepository, presenceService);
+        dtoConversionService = new DTOConversionService(userRepository, petRepository, presenceService);
     }
 
     @Test
@@ -88,7 +92,32 @@ class DTOConversionServiceTest {
 
     @Test
     void mapToUserProfileDto_ReturnsNullIfUserIsNull() {
-        assertNull(conversionService.mapToUserProfileDto(null));
+        assertNull(conversionService.mapToUserProfileDto((User) null));
+    }
+
+    @Test
+    void mapToUserProfileDto_FromUserCoreCache_MapsCorrectly() {
+        UUID userId = UUID.randomUUID();
+        UserCoreCache core = new UserCoreCache(
+                userId, "jane", "jane@example.com", "Jane Doe", 10,
+                "About me", "http://pic", "12345", false
+        );
+        User owner = new User();
+        owner.setUserId(userId);
+        Pet pet = new Pet();
+        pet.setPetId(UUID.randomUUID());
+        pet.setName("Fluffy");
+        pet.setDateOfBirth(LocalDate.now().minusYears(2));
+        pet.setUser(owner);
+        when(petRepository.findByUser_UserId(userId)).thenReturn(List.of(pet));
+        when(presenceService.isOnline(userId)).thenReturn(true);
+
+        UserProfileDTO dto = conversionService.mapToUserProfileDto(core);
+
+        assertEquals(userId, dto.getUserId());
+        assertEquals("jane", dto.getUsername());
+        assertEquals(1, dto.getMyPets().size());
+        assertTrue(dto.isOnline());
     }
 
     @Test
