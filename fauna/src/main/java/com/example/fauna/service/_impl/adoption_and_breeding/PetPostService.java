@@ -29,6 +29,8 @@ import com.example.fauna.service._impl.notification.NotificationPublisher;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.fauna.constant.Constants.PET_POSTS_CACHE_NAME;
 import static com.example.fauna.model.enumeration.PetPostSortBy.REACTS;
 import static org.springframework.data.domain.Sort.Direction.ASC;
 import static org.springframework.data.domain.Sort.Direction.DESC;
@@ -81,6 +84,7 @@ public class PetPostService implements IPetPostService {
     }
 
     @Override
+    @Cacheable(value = PET_POSTS_CACHE_NAME, key = "#petPostId")
     public PetPostDTO getPetPostById(UUID petPostId) {
         PetPost petPost = petPostRepository.findById(petPostId)
                 .orElseThrow(() -> new PetPostNotFound("Pet post not found with id: " + petPostId));
@@ -143,6 +147,7 @@ public class PetPostService implements IPetPostService {
     }
 
     @Override
+    @CacheEvict(value = PET_POSTS_CACHE_NAME, key = "#postId")
     public PetPostDTO toggleReact(UUID postId, UUID userId) {
         PetPost post = petPostRepository.findById(postId)
                 .orElseThrow(() -> new PetPostNotFound("Pet post not found with ID: " + postId));

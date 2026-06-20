@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.Date;
 
+import static com.example.fauna.constant.Constants.REVOKED_TOKENS_CACHE_NAME;
+
 @Service
 @Transactional
 @AllArgsConstructor
@@ -21,10 +23,9 @@ import java.util.Date;
 public class RefreshTokenService implements IRefreshTokenService {
     private final RevokedRefreshTokenRepository revokedRefreshTokenRepository;
     private final JWTService jwtService;
-    private static final String CACHE_NAME = "revokedTokens";
 
     @Override
-    @CachePut(value = CACHE_NAME, key = "#token", unless = "#result == null")
+    @CachePut(value = REVOKED_TOKENS_CACHE_NAME, key = "#token", unless = "#result == null")
     public boolean saveToken(String token) {
         log.info("Saving in the database");
         Date expirationTime = jwtService.extractExpiration(token);
@@ -37,7 +38,7 @@ public class RefreshTokenService implements IRefreshTokenService {
     }
 
     @Override
-    @Cacheable(value = CACHE_NAME, key = "#token", unless = "#result == null")
+    @Cacheable(value = REVOKED_TOKENS_CACHE_NAME, key = "#token", unless = "#result == null")
     public boolean isTokenRevoked(String token) {
         log.info("Fetching from database");
         return revokedRefreshTokenRepository.findByToken(token).isPresent();
@@ -45,7 +46,7 @@ public class RefreshTokenService implements IRefreshTokenService {
 
     @Override
     @Scheduled(cron = "0 0 0 * * ?") // Runs every 24 hours
-    @CacheEvict(value = CACHE_NAME, allEntries = true)
+    @CacheEvict(value = REVOKED_TOKENS_CACHE_NAME, allEntries = true)
     public void deleteExpiredTokens() {
         revokedRefreshTokenRepository.deleteByExpirationTimeBefore(new Date());
     }

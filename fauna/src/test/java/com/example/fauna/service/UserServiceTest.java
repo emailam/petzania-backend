@@ -14,6 +14,7 @@ import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service._impl.user_management.JWTService;
 import com.example.fauna.service._impl.user_management.RefreshTokenService;
+import com.example.fauna.service._impl.user_management.UserCoreCacheService;
 import com.example.fauna.service._impl.user_management.UserService;
 import com.example.fauna.service.user_management.IEmailService;
 import com.example.fauna.service.user_management.IPresenceService;
@@ -39,6 +40,7 @@ class UserServiceTest {
     @Mock private JWTService jwtService;
     @Mock private AuthenticationManager authenticationManager;
     @Mock private IPresenceService presenceService;
+    @Mock private UserCoreCacheService userCoreCacheService;
 
     @InjectMocks
     private UserService userService;
@@ -398,11 +400,15 @@ class UserServiceTest {
     void deleteUser_success() {
         EmailDTO dto = new EmailDTO();
         dto.setEmail("user@test.com");
-        User user = new User(); user.setEmail("user@test.com");
+        UUID userId = UUID.randomUUID();
+        User user = new User();
+        user.setUserId(userId);
+        user.setEmail("user@test.com");
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         doNothing().when(emailService).sendEmail(any());
         doNothing().when(userRepository).deleteByEmail("user@test.com");
         assertDoesNotThrow(() -> userService.deleteUser(dto));
+        verify(userCoreCacheService).evict(userId);
     }
 
     @Test
@@ -447,7 +453,7 @@ class UserServiceTest {
         when(userRepository.existsById(userId)).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(any())).thenReturn(user);
-        when(converter.mapToUserProfileDto(any())).thenReturn(new UserProfileDTO());
+        when(converter.mapToUserProfileDto(any(User.class))).thenReturn(new UserProfileDTO());
         assertNotNull(userService.updateUserById(userId, dto));
     }
 
@@ -463,11 +469,11 @@ class UserServiceTest {
     void getUserById_success() {
         UUID requesterId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        User user = new User(); user.setUserId(userId);
+        UserCoreCache core = new UserCoreCache();
         when(blockRepository.existsByBlocker_UserIdAndBlocked_UserId(requesterId, userId)).thenReturn(false);
         when(blockRepository.existsByBlocker_UserIdAndBlocked_UserId(userId, requesterId)).thenReturn(false);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(converter.mapToUserProfileDto(user)).thenReturn(new UserProfileDTO());
+        when(userCoreCacheService.get(userId)).thenReturn(core);
+        when(converter.mapToUserProfileDto(core)).thenReturn(new UserProfileDTO());
         assertNotNull(userService.getUserById(requesterId, userId));
     }
 
@@ -484,7 +490,7 @@ class UserServiceTest {
         UUID requesterId = UUID.randomUUID();
         List<User> users = List.of(new User());
         when(userRepository.findAllExcludingBlocked(eq(requesterId), any())).thenReturn(new PageImpl<>(users));
-        when(converter.mapToUserProfileDto(any())).thenReturn(new UserProfileDTO());
+        when(converter.mapToUserProfileDto(any(User.class))).thenReturn(new UserProfileDTO());
         assertNotNull(userService.getUsers(requesterId, 0, 10, "username", "asc"));
     }
 
@@ -493,7 +499,7 @@ class UserServiceTest {
         UUID requesterId = UUID.randomUUID();
         List<User> users = List.of(new User());
         when(userRepository.findByUsernameStartingWithIgnoreCaseExcludingBlocked(eq("pre"), eq(requesterId), any())).thenReturn(new PageImpl<>(users));
-        when(converter.mapToUserProfileDto(any())).thenReturn(new UserProfileDTO());
+        when(converter.mapToUserProfileDto(any(User.class))).thenReturn(new UserProfileDTO());
         assertNotNull(userService.getUsersByPrefixUsername(requesterId, 0, 10, "username", "asc", "pre"));
     }
 
@@ -501,12 +507,12 @@ class UserServiceTest {
     void getProfilePictureURLByUserId_success() {
         UUID requesterId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        User user = new User(); user.setUserId(userId); user.setProfilePictureURL("http://pic.url");
+        UserCoreCache core = new UserCoreCache();
+        core.setProfilePictureURL("http://pic.url");
         when(blockRepository.existsByBlocker_UserIdAndBlocked_UserId(requesterId, userId)).thenReturn(false);
         when(blockRepository.existsByBlocker_UserIdAndBlocked_UserId(userId, requesterId)).thenReturn(false);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        ProfilePictureDTO expected = new ProfilePictureDTO("http://pic.url");
-        assertEquals(expected.getProfilePictureURL(), userService.getProfilePictureURLByUserId(requesterId, userId).getProfilePictureURL());
+        when(userCoreCacheService.get(userId)).thenReturn(core);
+        assertEquals("http://pic.url", userService.getProfilePictureURLByUserId(requesterId, userId).getProfilePictureURL());
     }
 
     @Test
@@ -519,10 +525,15 @@ class UserServiceTest {
 
     @Test
     void deleteAll_success() {
-        User user = new User(); user.setUserId(UUID.randomUUID()); user.setUsername("user"); user.setEmail("user@test.com");
+        UUID userId = UUID.randomUUID();
+        User user = new User();
+        user.setUserId(userId);
+        user.setUsername("user");
+        user.setEmail("user@test.com");
         when(userRepository.findAll()).thenReturn(List.of(user));
         doNothing().when(userRepository).deleteAll();
         assertDoesNotThrow(() -> userService.deleteAll());
+        verify(userCoreCacheService).evict(userId);
     }
 
     @Test

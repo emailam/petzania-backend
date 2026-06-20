@@ -10,6 +10,7 @@ import com.example.fauna.model.enumeration.NotificationType;
 import com.example.fauna.repository.notification.NotificationRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service._impl.notification.NotificationService;
+import com.example.fauna.service._impl.notification.NotificationUnreadCounterService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,6 +46,9 @@ class NotificationServiceTest {
 
     @Mock
     private IWebSocketService webSocketService;
+
+    @Mock
+    private NotificationUnreadCounterService unreadCounter;
 
     @InjectMocks
     private NotificationService notificationService;
@@ -190,8 +194,7 @@ class NotificationServiceTest {
         void shouldReturnUnreadCount() {
             // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
-            when(notificationRepository.countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
-                    .thenReturn(5);
+            when(unreadCounter.getCount(userId)).thenReturn(5);
 
             // Act
             int count = notificationService.getUnreadNotificationCount(userId);
@@ -199,7 +202,8 @@ class NotificationServiceTest {
             // Assert
             assertEquals(5, count);
             verify(userRepository).existsById(userId);
-            verify(notificationRepository).countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD);
+            verify(unreadCounter).getCount(userId);
+            verify(notificationRepository, never()).countByRecipientIdAndStatus(any(), any());
         }
 
         @Test
@@ -207,8 +211,7 @@ class NotificationServiceTest {
         void shouldReturnZeroWhenNoUnread() {
             // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
-            when(notificationRepository.countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
-                    .thenReturn(0);
+            when(unreadCounter.getCount(userId)).thenReturn(0);
 
             // Act
             int count = notificationService.getUnreadNotificationCount(userId);
@@ -227,7 +230,7 @@ class NotificationServiceTest {
             assertThrows(UserNotFound.class, () ->
                     notificationService.getUnreadNotificationCount(userId));
 
-            verify(notificationRepository, never()).countByRecipientIdAndStatus(any(), any());
+            verify(unreadCounter, never()).getCount(any());
         }
     }
 
@@ -242,8 +245,7 @@ class NotificationServiceTest {
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
             when(notificationRepository.markAsRead(notificationId)).thenReturn(1);
-            when(notificationRepository.countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
-                    .thenReturn(3);
+            when(unreadCounter.getCount(userId)).thenReturn(3);
 
             // Act
             boolean result = notificationService.markAsRead(userId, notificationId);
@@ -251,6 +253,7 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).markAsRead(notificationId);
+            verify(unreadCounter).decrement(userId);
             verify(webSocketService).sendNotificationCountUpdate(userId, 3);
         }
 
@@ -325,8 +328,7 @@ class NotificationServiceTest {
             // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.markAllAsRead(userId)).thenReturn(5);
-            when(notificationRepository.countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
-                    .thenReturn(0);
+            when(unreadCounter.getCount(userId)).thenReturn(0);
 
             // Act
             boolean result = notificationService.markAllRead(userId);
@@ -334,6 +336,7 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).markAllAsRead(userId);
+            verify(unreadCounter).reset(userId);
             verify(webSocketService).sendNotificationCountUpdate(userId, 0);
         }
 
@@ -374,8 +377,7 @@ class NotificationServiceTest {
             // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
-            when(notificationRepository.countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
-                    .thenReturn(2);
+            when(unreadCounter.getCount(userId)).thenReturn(2);
 
             // Act
             boolean result = notificationService.deleteNotification(userId, notificationId);
@@ -383,6 +385,7 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).deleteByNotificationId(notificationId);
+            verify(unreadCounter).decrement(userId);
             verify(webSocketService).sendNotificationCountUpdate(userId, 2);
         }
 
@@ -426,8 +429,7 @@ class NotificationServiceTest {
             notification.setStatus(NotificationStatus.READ);
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
-            when(notificationRepository.countByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
-                    .thenReturn(0);
+            when(unreadCounter.getCount(userId)).thenReturn(0);
 
             // Act
             boolean result = notificationService.deleteNotification(userId, notificationId);
@@ -435,6 +437,7 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).deleteByNotificationId(notificationId);
+            verify(unreadCounter, never()).decrement(any());
             verify(webSocketService).sendNotificationCountUpdate(userId, 0);
         }
     }

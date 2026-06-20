@@ -16,6 +16,7 @@ import com.example.fauna.model.dto.petpost.PetPostDTO;
 import com.example.fauna.model.dto.user.RegisterUserDTO;
 import com.example.fauna.model.dto.user.UpdateUserProfileDto;
 import com.example.fauna.model.dto.user.UserDTO;
+import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.model.dto.user.UserProfileDTO;
 import com.example.fauna.model.entity.adoption_and_breeding.PetPost;
 import com.example.fauna.model.entity.config.AppConfig;
@@ -31,6 +32,7 @@ import java.time.LocalDate;
 public interface IDTOConversionService {
 
     UserProfileDTO mapToUserProfileDto(User user);
+    UserProfileDTO mapToUserProfileDto(UserCoreCache core);
     NotificationDTO toDTO(Notification notification);
 
     User mapToUser(UpdateUserProfileDto updateUserProfileDto);

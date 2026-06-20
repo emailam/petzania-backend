@@ -8,6 +8,7 @@ import com.example.fauna.model.enumeration.NotificationStatus;
 import com.example.fauna.repository.notification.NotificationRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
+import com.example.fauna.service._impl.notification.NotificationUnreadCounterService;
 import com.example.fauna.service.notification.INotificationService;
 import com.example.fauna.service.IWebSocketService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class NotificationService implements INotificationService {
     private final UserRepository userRepository;
     private final IDTOConversionService dtoConversionService;
     private final IWebSocketService webSocketService;
+    private final NotificationUnreadCounterService unreadCounter;
 
 
     public void isUserExists(UUID userId) {
@@ -52,7 +54,7 @@ public class NotificationService implements INotificationService {
     public int getUnreadNotificationCount(UUID recipientId) {
         log.info("Getting unread notification count for recipient: {}", recipientId);
         isUserExists(recipientId);
-        return notificationRepository.countByRecipientIdAndStatus(recipientId, NotificationStatus.UNREAD);
+        return unreadCounter.getCount(recipientId);
     }
 
     @Override
@@ -64,7 +66,8 @@ public class NotificationService implements INotificationService {
         if (notification.getRecipientId().equals(ownerId)) {
             int updatedRows = notificationRepository.markAsRead(notificationId);
             if (updatedRows > 0) {
-                int newCount = getUnreadNotificationCount(ownerId);
+                unreadCounter.decrement(ownerId);
+                int newCount = unreadCounter.getCount(ownerId);
                 webSocketService.sendNotificationCountUpdate(ownerId, newCount);
                 return true;
             } else {
@@ -81,7 +84,8 @@ public class NotificationService implements INotificationService {
         isUserExists(ownerId);
         int updatedRows = notificationRepository.markAllAsRead(ownerId);
         if (updatedRows > 0) {
-            int newCount = getUnreadNotificationCount(ownerId);
+            unreadCounter.reset(ownerId);
+            int newCount = unreadCounter.getCount(ownerId);
             webSocketService.sendNotificationCountUpdate(ownerId, newCount);
             return true;
         } else {
@@ -95,8 +99,12 @@ public class NotificationService implements INotificationService {
         isUserExists(ownerId);
         Notification notification = notificationRepository.findById(notificationId).orElseThrow(() -> new NotificationNotFound("Notification does not exist"));
         if (notification.getRecipientId().equals(ownerId)) {
+            boolean wasUnread = notification.getStatus() == NotificationStatus.UNREAD;
             notificationRepository.deleteByNotificationId(notificationId);
-            int newCount = getUnreadNotificationCount(ownerId);
+            if (wasUnread) {
+                unreadCounter.decrement(ownerId);
+            }
+            int newCount = unreadCounter.getCount(ownerId);
             webSocketService.sendNotificationCountUpdate(ownerId, newCount);
             return true;
         } else {

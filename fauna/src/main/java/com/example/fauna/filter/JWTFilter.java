@@ -3,10 +3,10 @@ package com.example.fauna.filter;
 import com.example.fauna.exception.authenticationAndVerificattion.InvalidToken;
 import com.example.fauna.model.entity.principal.AdminPrincipal;
 import com.example.fauna.model.entity.principal.UserPrincipal;
-import com.example.fauna.repository.user_management.RevokedRefreshTokenRepository;
 import com.example.fauna.service._impl.user_management.JWTService;
 import com.example.fauna.service._impl.user_management.MyUserDetailsService;
 import com.example.fauna.service.user_management.IPresenceService;
+import com.example.fauna.service.user_management.IRefreshTokenService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,7 +33,7 @@ import static com.example.fauna.constant.Constants.*;
 public class JWTFilter extends OncePerRequestFilter {
     private final JWTService jwtService;
     private final ApplicationContext context;
-    private final RevokedRefreshTokenRepository revokedRefreshTokenRepository;
+    private final IRefreshTokenService refreshTokenService;
     private final IPresenceService presenceService;
 
     @Override
@@ -52,7 +52,7 @@ public class JWTFilter extends OncePerRequestFilter {
 
 
             // if user tries to send refresh token to access the resources
-            if (revokedRefreshTokenRepository.findByToken(token).isPresent()) {
+            if (refreshTokenService.isTokenRevoked(token)) {
                 throw new InvalidToken("User uses refresh token to access resources");
             }
         }

@@ -4,10 +4,10 @@ import com.example.fauna.model.entity.user_management.Admin;
 import com.example.fauna.model.entity.principal.AdminPrincipal;
 import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.entity.principal.UserPrincipal;
-import com.example.fauna.repository.user_management.RevokedRefreshTokenRepository;
 import com.example.fauna.service._impl.user_management.JWTService;
 import com.example.fauna.service._impl.user_management.MyUserDetailsService;
 import com.example.fauna.service.user_management.IPresenceService;
+import com.example.fauna.service.user_management.IRefreshTokenService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,7 +19,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import static com.example.fauna.constant.Constants.AUTHORIZATION_HEADER;
@@ -34,7 +33,7 @@ class JWTFilterTest {
     @Mock JWTService jwtService;
     @Mock ApplicationContext applicationContext;
     @Mock MyUserDetailsService userDetailsService;
-    @Mock RevokedRefreshTokenRepository revokedRefreshTokenRepository;
+    @Mock IRefreshTokenService refreshTokenService;
     @Mock IPresenceService presenceService;
     @Mock HttpServletRequest request;
     @Mock HttpServletResponse response;
@@ -45,8 +44,8 @@ class JWTFilterTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        filter = new JWTFilter(jwtService, applicationContext, revokedRefreshTokenRepository, presenceService);
-        when(revokedRefreshTokenRepository.findByToken(anyString())).thenReturn(Optional.empty());
+        filter = new JWTFilter(jwtService, applicationContext, refreshTokenService, presenceService);
+        when(refreshTokenService.isTokenRevoked(anyString())).thenReturn(false);
         SecurityContextHolder.clearContext();
     }
 
