@@ -45,6 +45,7 @@ import static com.example.fauna.model.enumeration.PetPostSortBy.REACTS;
 import static org.springframework.data.domain.Sort.Direction.ASC;
 import static org.springframework.data.domain.Sort.Direction.DESC;
 
+
 @Service
 @RequiredArgsConstructor
 @Transactional
