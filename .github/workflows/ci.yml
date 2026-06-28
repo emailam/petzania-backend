@@ -23,6 +23,4 @@ jobs:
           java-version: "21"
 
       - name: Run tests
-        env:
-          SPRING_PROFILES_ACTIVE: ci
-        run: chmod +x mvnw && ./mvnw -B -q test
+        run: chmod +x mvnw && ./mvnw -B -ntp test
