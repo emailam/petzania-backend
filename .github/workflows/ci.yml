@@ -35,6 +35,7 @@ jobs:
           SPRING_MAIN_BANNER_MODE: "off"
         run: |
           chmod +x mvnw
+          mkdir -p target
           log=target/ci-maven.log
           ./mvnw -B -q test -Dmaven.test.redirectTestOutputToFile=true > "$log" 2>&1
           code=$?
