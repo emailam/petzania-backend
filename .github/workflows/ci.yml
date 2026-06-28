@@ -24,13 +24,23 @@ jobs:
 
       - name: Run tests
         env:
-          LOGGING_LEVEL_ROOT: WARN
-          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: WARN
-          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CACHE: WARN
-          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_DATA_REDIS_CACHE: WARN
-          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_SERVLET_DISPATCHERSERVLET: WARN
-          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BEANS: WARN
-          LOGGING_LEVEL_ORG_HIBERNATE: WARN
-          LOGGING_LEVEL_ORG_TESTCONTAINERS: WARN
+          LOGGING_LEVEL_ROOT: OFF
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CACHE: OFF
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_DATA_REDIS_CACHE: OFF
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: OFF
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_SERVLET_DISPATCHERSERVLET: OFF
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BEANS: OFF
+          LOGGING_LEVEL_ORG_HIBERNATE: OFF
+          LOGGING_LEVEL_ORG_TESTCONTAINERS: ERROR
           SPRING_MAIN_BANNER_MODE: "off"
-        run: chmod +x mvnw && ./mvnw -B -q test
+        run: |
+          chmod +x mvnw
+          log=target/ci-maven.log
+          ./mvnw -B -q test -Dmaven.test.redirectTestOutputToFile=true > "$log" 2>&1
+          code=$?
+          grep -E 'Tests run:|BUILD SUCCESS|BUILD FAILURE|<<< FAILURE!|There are test failures' "$log" || true
+          if [ "$code" -ne 0 ]; then
+            echo "=== Test run failed; full log ==="
+            cat "$log"
+            exit "$code"
+          fi
