@@ -23,11 +23,14 @@ jobs:
           java-version: "21"
 
       - name: Run tests
-        run: |
-          chmod +x mvnw
-          ./mvnw -B -q test \
-            -Dlogging.level.root=WARN \
-            -Dlogging.level.org.springframework=WARN \
-            -Dlogging.level.org.hibernate=WARN \
-            -Dlogging.level.org.testcontainers=WARN \
-            -Dspring.main.banner-mode=off
+        env:
+          LOGGING_LEVEL_ROOT: WARN
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: WARN
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CACHE: WARN
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_DATA_REDIS_CACHE: WARN
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_SERVLET_DISPATCHERSERVLET: WARN
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BEANS: WARN
+          LOGGING_LEVEL_ORG_HIBERNATE: WARN
+          LOGGING_LEVEL_ORG_TESTCONTAINERS: WARN
+          SPRING_MAIN_BANNER_MODE: "off"
+        run: chmod +x mvnw && ./mvnw -B -q test
