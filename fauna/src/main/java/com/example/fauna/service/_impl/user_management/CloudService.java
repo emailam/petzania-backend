@@ -1,16 +1,16 @@
 package com.example.fauna.service._impl.user_management;
 
-import com.amazonaws.HttpMethod;
 import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.GeneratePresignedUrlRequest;
 import com.amazonaws.services.s3.model.ObjectMetadata;
 import com.example.fauna.config.CloudStorageConfig;
 import com.example.fauna.exception.media.InvalidMediaFile;
 import com.example.fauna.exception.media.MediaNotFound;
+import com.example.fauna.exception.user.UserAccessDenied;
+import com.example.fauna.model.dto.media.MediaUploadResponseDTO;
 import com.example.fauna.model.entity.user_management.Media;
+import com.example.fauna.model.enumeration.MediaPurpose;
 import com.example.fauna.repository.user_management.MediaRepository;
 import com.example.fauna.service.user_management.ICloudService;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,8 +19,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.LocalDateTime;
-import java.util.*;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 @AllArgsConstructor
@@ -28,90 +30,77 @@ import java.util.*;
 @Transactional
 @Slf4j
 public class CloudService implements ICloudService {
+
     private final MediaRepository mediaRepository;
     private final AmazonS3 s3Client;
     private final CloudStorageConfig cloudStorageConfig;
+    private final MediaService mediaService;
 
-    @Transactional
     @Override
-    public Media uploadAndSaveMedia(MultipartFile file, boolean validate) throws IOException {
-
-        if (validate) {
-            validateFile(file);
+    public List<MediaUploadResponseDTO> uploadFiles(List<MultipartFile> files, UUID userId, MediaPurpose purpose) throws IOException {
+        if (files.stream().filter(f -> !f.isEmpty()).count() > mediaService.maxAttachCount(purpose)) {
+            throw new InvalidMediaFile(
+                    "At most " + mediaService.maxAttachCount(purpose) + " file(s) allowed per upload for " + purpose);
         }
-        log.info(String.valueOf(cloudStorageConfig.getMaxSize().get("image")));
-        String originalFilename = Optional.ofNullable(file.getOriginalFilename()).orElse("file");
-        String sanitizedFilename = sanitizeFilename(originalFilename);
+        List<MediaUploadResponseDTO> responses = new ArrayList<>();
+        for (MultipartFile file : files) {
+            if (file.isEmpty()) {
+                continue;
+            }
+            Media media = uploadAndSaveMedia(file, userId, purpose);
+            responses.add(MediaUploadResponseDTO.builder()
+                    .mediaId(media.getMediaId())
+                    .url(mediaService.resolveUrls(List.of(media.getMediaId())).getFirst())
+                    .build());
+        }
+        return responses;
+    }
+
+    @Override
+    public void deleteFiles(List<UUID> mediaIds, UUID requesterUserId, boolean isAdmin) {
+        for (UUID mediaId : mediaIds) {
+            Media media = mediaRepository.findById(mediaId)
+                    .orElseThrow(() -> new MediaNotFound("Media not found with ID: " + mediaId));
+            if (!isAdmin && (requesterUserId == null || !requesterUserId.equals(media.getUserId()))) {
+                throw new UserAccessDenied("You can only delete your own media");
+            }
+            s3Client.deleteObject(cloudStorageConfig.getBucketName(), media.getKey());
+            mediaRepository.delete(media);
+        }
+    }
+
+    private Media uploadAndSaveMedia(MultipartFile file, UUID userId, MediaPurpose purpose) throws IOException {
+        String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
         String format = extractFileFormat(originalFilename);
-        String contentType = Optional.ofNullable(file.getContentType()).orElse("application/octet-stream");
+        String sanitizedFilename = sanitizeFilename(originalFilename, format);
+        String contentType = validateFile(file, purpose);
 
         Media curMedia = Media.builder()
+                .userId(userId)
                 .format(format)
                 .type(contentType)
-                .uploadedAt(LocalDateTime.now())
+                .purpose(purpose)
+                .fileSizeBytes(file.getSize())
+                .uploadedAt(Instant.now())
                 .build();
 
-        curMedia = saveMedia(curMedia); // Save to get mediaId for S3 key
+        curMedia = mediaRepository.save(curMedia);
 
         String key = buildS3Key(contentType, curMedia.getMediaId(), sanitizedFilename);
         curMedia.setKey(key);
-        curMedia = saveMedia(curMedia); // Save again with key
+        curMedia = mediaRepository.save(curMedia);
 
         uploadToS3(file, key, contentType);
 
         return curMedia;
     }
 
-    @Override
-    public String getMediaUrl(UUID mediaId) {
-        Media media = mediaRepository.findById(mediaId)
-                .orElseThrow(() -> new MediaNotFound("Media not found"));
-
-        return cloudStorageConfig.getCdnUrl() + "/" + media.getKey();
-    }
-
-    @Override
-    public String generatePresignedUrl(String bucketName, String key) {
-        Date expiration = new Date();
-        long expTimeMillis = expiration.getTime();
-        expTimeMillis += 1000 * 60 * 5; // 5 minutes
-        expiration.setTime(expTimeMillis);
-
-        GeneratePresignedUrlRequest request =
-                new GeneratePresignedUrlRequest(bucketName, key)
-                        .withMethod(HttpMethod.GET)
-                        .withExpiration(expiration);
-
-        return s3Client.generatePresignedUrl(request).toString();
-    }
-
-    @Override
-    public Media saveMedia(Media media) {
-        return mediaRepository.save(media);
-    }
-
-    @Override
-    public boolean existsById(UUID mediaId) {
-        return mediaRepository.existsById(mediaId);
-    }
-
-    @Override
-    public Optional<Media> getMediaByID(UUID mediaId) {
-        return mediaRepository.findById(mediaId);
-    }
-
-    @Override
-    public void deleteById(UUID mediaId) {
-        Media media = mediaRepository.findById(mediaId)
-            .orElseThrow(() -> new EntityNotFoundException("Media not found with ID: " + mediaId));
-        // Delete from S3
-        s3Client.deleteObject(cloudStorageConfig.getBucketName(), media.getKey());
-        // Delete from DB
-        mediaRepository.deleteById(mediaId);
-    }
-
-    private String sanitizeFilename(String filename) {
-        return filename.replaceAll("[^a-zA-Z0-9\\.\\-]", "_");
+    private String sanitizeFilename(String filename, String format) {
+        String clean = filename.replaceAll("[^a-zA-Z0-9]", "");
+        if (clean.isEmpty()) {
+            clean = "file";
+        }
+        return format.isEmpty() ? clean : clean + "." + format;
     }
 
     private String extractFileFormat(String filename) {
@@ -122,12 +111,9 @@ public class CloudService implements ICloudService {
     private String buildS3Key(String contentType, UUID mediaId, String filename) {
         String prefix = switch (contentType) {
             case "application/pdf" -> "doc/";
-            default -> switch (contentType.split("/")[0]) {
-                case "image" -> "image/";
-                case "video" -> "video/";
-                case "text" -> "doc/";
-                default -> "misc/";
-            };
+            case "image/jpeg", "image/png" -> "image/";
+            case "video/mp4" -> "video/";
+            default -> throw new InvalidMediaFile("Unsupported content type: " + contentType);
         };
         return prefix + mediaId + "-" + filename;
     }
@@ -139,22 +125,20 @@ public class CloudService implements ICloudService {
         s3Client.putObject(cloudStorageConfig.getBucketName(), key, file.getInputStream(), metadata);
     }
 
-    private void validateFile(MultipartFile mediaFiles) {
-        if (mediaFiles.isEmpty()) {
-            throw new InvalidMediaFile("Empty file not allowed.");
-        }
-        if (!cloudStorageConfig.getAllowedTypes().contains(mediaFiles.getContentType())) {
-            throw new InvalidMediaFile("File: " + mediaFiles.getOriginalFilename() + " has invalid file type: " + mediaFiles.getContentType());
-        }
-        if (mediaFiles.getContentType().startsWith("image/") && mediaFiles.getSize() > cloudStorageConfig.getMaxSize().get("image")) {
-            throw new InvalidMediaFile("Image: " + mediaFiles.getOriginalFilename() + " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("image") + " MB.");
+    private String validateFile(MultipartFile file, MediaPurpose purpose) throws IOException {
+        String verifiedType = mediaService.validateUpload(file, purpose);
+        long size = file.getSize();
+        if (verifiedType.startsWith("image/") && size > cloudStorageConfig.getMaxSize().get("image")) {
+            throw new InvalidMediaFile("Image: " + file.getOriginalFilename() +
+                    " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("image") + " bytes.");
 
-        } else if (mediaFiles.getContentType().startsWith("video/") && mediaFiles.getSize() > cloudStorageConfig.getMaxSize().get("video")) {
-            throw new InvalidMediaFile("Video: " + mediaFiles.getOriginalFilename() + " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("video") + " MB.");
-        } else if (mediaFiles.getContentType().startsWith("text/") && mediaFiles.getSize() > cloudStorageConfig.getMaxSize().get("text")) {
-            throw new InvalidMediaFile("File: " + mediaFiles.getOriginalFilename() + " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("text") + " MB.");
-        } else if (mediaFiles.getContentType().equals("application/pdf") && mediaFiles.getSize() > cloudStorageConfig.getMaxSize().get("application-pdf")) {
-            throw new InvalidMediaFile("PDF: " + mediaFiles.getOriginalFilename() + " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("application-pdf") + " MB.");
+        } else if (verifiedType.startsWith("video/") && size > cloudStorageConfig.getMaxSize().get("video")) {
+            throw new InvalidMediaFile("Video: " + file.getOriginalFilename() +
+                    " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("video") + " bytes.");
+        } else if ("application/pdf".equals(verifiedType) && size > cloudStorageConfig.getMaxSize().get("application-pdf")) {
+            throw new InvalidMediaFile("PDF: " + file.getOriginalFilename() +
+                    " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("application-pdf") + " bytes.");
         }
+        return verifiedType;
     }
 }

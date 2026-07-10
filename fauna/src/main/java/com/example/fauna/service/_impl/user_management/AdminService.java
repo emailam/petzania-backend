@@ -59,9 +59,8 @@ public class AdminService implements IAdminService {
             String message = "Successful login";
             TokenDTO tokenDTO = new TokenDTO(jwtService.generateAccessToken(loginAdminDTO.getUsername(), role),
                     jwtService.generateRefreshToken(loginAdminDTO.getUsername(), role));
-            int loginTimes = 0; // ignore this for the admin.
             UUID adminId = admin.getAdminId();
-            return new ResponseLoginDTO(message, tokenDTO, 0, adminId);
+            return new ResponseLoginDTO(message, tokenDTO, adminId);
         } else {
             throw new AdminNotFound("Email or password is incorrect");
         }

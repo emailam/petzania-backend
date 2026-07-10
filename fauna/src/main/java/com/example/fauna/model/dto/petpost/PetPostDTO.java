@@ -2,7 +2,6 @@ package com.example.fauna.model.dto.petpost;
 
 import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.enumeration.PetPostStatus;
-import com.example.fauna.model.enumeration.PetPostType;
 import com.example.fauna.validator.ValidEnum;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -12,7 +11,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 
 @Data
@@ -35,8 +33,7 @@ public class PetPostDTO {
     @ValidEnum(enumClass = PetPostStatus.class, message = "Invalid post status.")
     private PetPostStatus postStatus;
 
-    @NotNull(message = "Reacted users set must not be null.")
-    private Set<@NotNull(message = "User ID cannot be null") UUID> reactedUsersIds;
+    private boolean reactedByMe;
 
     @Min(value = 0, message = "Reacts count cannot be negative.")
     private int reacts;
@@ -53,10 +50,6 @@ public class PetPostDTO {
     @DecimalMin(value = "-180.0", message = "Longitude must be ≥ -180.0")
     @DecimalMax(value = "180.0", message = "Longitude must be ≤ 180.0")
     private Double longitude;
-
-    @NotNull(message = "Post type is required.")
-    @ValidEnum(enumClass = PetPostType.class, message = "Invalid post type.")
-    private PetPostType postType;
 
     @NotNull(message = "Creation timestamp is required.")
     @PastOrPresent(message = "Creation time cannot be in the future.")

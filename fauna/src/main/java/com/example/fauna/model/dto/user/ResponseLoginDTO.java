@@ -11,6 +11,5 @@ import java.util.UUID;
 public class ResponseLoginDTO {
     private String message;
     private TokenDTO tokenDTO;
-    private int loginTimes;
     private UUID userId;
 }

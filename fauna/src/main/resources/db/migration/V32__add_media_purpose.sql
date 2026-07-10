@@ -1,0 +1,5 @@
+ALTER TABLE media ADD COLUMN purpose VARCHAR(32);
+
+UPDATE media SET purpose = 'CHAT_ATTACHMENT' WHERE purpose IS NULL;
+
+ALTER TABLE media ALTER COLUMN purpose SET NOT NULL;

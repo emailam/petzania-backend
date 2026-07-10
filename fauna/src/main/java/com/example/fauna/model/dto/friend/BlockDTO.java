@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 
 @Data
@@ -17,5 +17,5 @@ public class BlockDTO {
     private UUID blockId;
     private UserDTO blocker;
     private UserDTO blocked;
-    private Timestamp createdAt;
+    private Instant createdAt;
 }

@@ -7,7 +7,6 @@ import com.example.fauna.model.enumeration.MessageReact;
 import com.example.fauna.model.enumeration.MessageStatus;
 import org.springframework.data.domain.Page;
 
-import java.util.List;
 import java.util.UUID;
 
 public interface IMessageService {
@@ -25,10 +24,7 @@ public interface IMessageService {
 
     MessageReactionDTO reactToMessage(UUID messageId, UUID userId, MessageReact reactionType);
 
-    UUID getChatIdFromMessageId(UUID messageId);
-
     void removeReaction(UUID messageId, UUID userId);
 
-    List<MessageReactionDTO> getReactionsForMessage(UUID messageId, UUID userId);
     long getTotalUnreadCount(UUID userId);
 }

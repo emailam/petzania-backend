@@ -6,15 +6,13 @@ import com.example.fauna.model.dto.chat.ChatDTO;
 import com.example.fauna.model.dto.chat.UserChatDTO;
 import com.example.fauna.model.dto.friend.BlockDTO;
 import com.example.fauna.model.dto.friend.FollowDTO;
-import com.example.fauna.model.dto.media.MediaDTO;
-import com.example.fauna.model.dto.media.MediaResponseDTO;
 import com.example.fauna.model.dto.message.MessageDTO;
 import com.example.fauna.model.dto.message.MessageReactionDTO;
 import com.example.fauna.model.dto.notification.NotificationDTO;
 import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.petpost.PetPostDTO;
+import com.example.fauna.model.dto.petpost.PetPostReactionUserDTO;
 import com.example.fauna.model.dto.user.RegisterUserDTO;
-import com.example.fauna.model.dto.user.UpdateUserProfileDto;
 import com.example.fauna.model.dto.user.UserDTO;
 import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.model.dto.user.UserProfileDTO;
@@ -23,7 +21,6 @@ import com.example.fauna.model.entity.config.AppConfig;
 import com.example.fauna.model.entity.friends_and_chats.*;
 import com.example.fauna.model.entity.notification.Notification;
 import com.example.fauna.model.entity.user_management.Admin;
-import com.example.fauna.model.entity.user_management.Media;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.model.entity.user_management.User;
 
@@ -32,31 +29,28 @@ import java.time.LocalDate;
 public interface IDTOConversionService {
 
     UserProfileDTO mapToUserProfileDto(User user);
+
     UserProfileDTO mapToUserProfileDto(UserCoreCache core);
+
     NotificationDTO toDTO(Notification notification);
 
-    User mapToUser(UpdateUserProfileDto updateUserProfileDto);
     AdminDTO mapToAdminDTO(Admin admin);
 
     Admin mapToAdmin(AdminDTO adminDTO);
+
     PetDTO mapToPetDto(Pet pet);
+
     Pet mapToPet(PetDTO petDTO);
-    MediaResponseDTO mediaToDto(Media media);
-    Media mapToMedia(MediaDTO mediaDTO);
+
     User mapToUser(RegisterUserDTO registerUserDTO);
 
     String getPetAge(LocalDate dateOfBirth);
-    ChatDTO mapToChatDTO(Chat chat);
 
-    Chat mapToChat(ChatDTO chatDTO);
+    ChatDTO mapToChatDTO(Chat chat);
 
     FollowDTO mapToFollowDTO(Follow follow);
 
-    Follow mapToFollow(FollowDTO followDTO);
-
     BlockDTO mapToBlockDTO(Block block);
-
-    Block mapToBlock(BlockDTO blockDTO);
 
     UserDTO mapToUserDTO(User user);
 
@@ -65,6 +59,10 @@ public interface IDTOConversionService {
     MessageDTO mapToMessageDTO(Message message);
 
     MessageReactionDTO mapToMessageReactionDTO(MessageReaction messageReaction);
-    PetPostDTO mapToPetPostDTO(PetPost post);
+
+    PetPostDTO mapToPetPostDTO(PetPost post, boolean reactedByMe);
+
+    PetPostReactionUserDTO mapToPetPostReactionUserDTO(User user, boolean isFollowing);
+
     AppConfigEntryDTO mapToAppConfigEntryDTO(AppConfig config);
 }

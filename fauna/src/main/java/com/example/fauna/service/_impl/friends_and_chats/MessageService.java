@@ -13,14 +13,15 @@ import com.example.fauna.model.entity.friends_and_chats.Chat;
 import com.example.fauna.model.entity.friends_and_chats.Message;
 import com.example.fauna.model.entity.friends_and_chats.MessageReaction;
 import com.example.fauna.model.entity.friends_and_chats.UserChat;
-import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.enumeration.EventType;
+import com.example.fauna.model.enumeration.MediaPurpose;
 import com.example.fauna.model.enumeration.MessageReact;
 import com.example.fauna.model.enumeration.MessageStatus;
 import com.example.fauna.repository.friends_and_chats.*;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.friends_and_chats.IMessageService;
+import com.example.fauna.service._impl.user_management.MediaService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +32,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,19 +50,29 @@ public class MessageService implements IMessageService {
     private final MessageReactionRepository messageReactionRepository;
     private final IDTOConversionService dtoConversionService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final MediaService mediaService;
 
-    private User getOtherParticipant(Chat chat, UUID userId) {
-        if (chat.getUser1().getUserId().equals(userId)) {
-            return chat.getUser2();
-        }
-        return chat.getUser1();
+    private Chat requireChat(UUID chatId) {
+        return chatRepository.findById(chatId)
+                .orElseThrow(() -> new ChatNotFound("Chat not found"));
     }
 
-    private UserChat findOrCreateUserChat(Chat chat, User user) {
-        return userChatRepository.findByChat_ChatIdAndUser_UserId(chat.getChatId(), user.getUserId())
+    private UUID getOtherParticipantId(Chat chat, UUID userId) {
+        if (chat.getUser1Id().equals(userId)) {
+            return chat.getUser2Id();
+        }
+        return chat.getUser1Id();
+    }
+
+    private UUID getOtherParticipantId(UUID chatId, UUID userId) {
+        return getOtherParticipantId(requireChat(chatId), userId);
+    }
+
+    private UserChat findOrCreateUserChat(UUID chatId, UUID userId) {
+        return userChatRepository.findByChatIdAndUserId(chatId, userId)
                 .orElseGet(() -> userChatRepository.save(UserChat.builder()
-                        .chat(chat)
-                        .user(user)
+                        .chatId(chatId)
+                        .userId(userId)
                         .pinned(false)
                         .unread(0)
                         .muted(false)
@@ -77,7 +88,7 @@ public class MessageService implements IMessageService {
     }
 
     private void publishUnreadCountUpdate(UUID chatId, UUID userId) {
-        userChatRepository.findByChat_ChatIdAndUser_UserId(chatId, userId).ifPresent(userChat -> {
+        userChatRepository.findByChatIdAndUserId(chatId, userId).ifPresent(userChat -> {
             UnreadCountUpdateDTO unreadCountUpdateDTO = new UnreadCountUpdateDTO();
             unreadCountUpdateDTO.setTotalUnreadCount(userChatRepository.getTotalUnreadCount(userId));
             unreadCountUpdateDTO.setUserChatUnreadCount(userChat.getUnread());
@@ -88,39 +99,51 @@ public class MessageService implements IMessageService {
 
     @Override
     public MessageDTO sendMessage(SendMessageDTO sendMessageDTO, UUID senderId) {
-        Chat chat = chatRepository.findById(sendMessageDTO.getChatId())
-                .orElseThrow(() -> new ChatNotFound("Chat not found"));
+        UUID chatId = sendMessageDTO.getChatId();
+        Chat chat = requireChat(chatId);
 
-        User sender = userRepository.findById(senderId)
-                .orElseThrow(() -> new UserNotFound("Sender not found"));
+        if (!userRepository.existsById(senderId)) {
+            throw new UserNotFound("Sender not found");
+        }
 
-        User receiver = getOtherParticipant(chat, senderId);
+        UUID receiverId = getOtherParticipantId(chat, senderId);
 
-        if (blockRepository.existsByBlockerAndBlocked(sender, receiver) || blockRepository.existsByBlockerAndBlocked(receiver, sender)) {
+        if (blockRepository.existsByBlockerIdAndBlockedId(senderId, receiverId)
+                || blockRepository.existsByBlockerIdAndBlockedId(receiverId, senderId)) {
             throw new ForbiddenOperation("Cannot Perform this Operation due to existing block relationship");
         }
 
-        Message replyTo = null;
+        UUID replyToId = null;
         if (sendMessageDTO.getReplyToMessageId() != null) {
-            replyTo = messageRepository.findById(sendMessageDTO.getReplyToMessageId())
+            Message replyTo = messageRepository.findById(sendMessageDTO.getReplyToMessageId())
                     .orElseThrow(() -> new MessageNotFound("Replied-to message not found"));
-            if (!replyTo.getChat().getChatId().equals(chat.getChatId())) {
+            if (!replyTo.getChatId().equals(chatId)) {
                 throw new InvalidOperation("Reply-to message must belong to the same chat");
             }
+            replyToId = replyTo.getMessageId();
         }
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(chat.getChatId(), senderId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(chatId, senderId).isEmpty()) {
             throw new UserAccessDenied("You can only send messages in your own chats");
         }
 
-        chat.setLastMessageTimestamp(LocalDateTime.now());
-        chat = chatRepository.save(chat);
+        if (sendMessageDTO.isFile()) {
+            if (sendMessageDTO.getMediaId() == null) {
+                throw new InvalidOperation("Media ID is required for file messages");
+            }
+            mediaService.assertMediaForPurpose(
+                    List.of(sendMessageDTO.getMediaId()), MediaPurpose.CHAT_ATTACHMENT, senderId);
+        }
+
+        chat.setLastMessageTimestamp(Instant.now());
+        chatRepository.save(chat);
 
         Message message = Message.builder()
-                .chat(chat)
-                .sender(sender)
+                .chatId(chatId)
+                .senderId(senderId)
                 .content(sendMessageDTO.getContent())
-                .replyTo(replyTo)
+                .mediaId(sendMessageDTO.isFile() ? sendMessageDTO.getMediaId() : null)
+                .replyToId(replyToId)
                 .isFile(sendMessageDTO.isFile())
                 .build();
 
@@ -128,21 +151,21 @@ public class MessageService implements IMessageService {
         Message saved = messageRepository.saveAndFlush(message);
         MessageDTO savedDTO = dtoConversionService.mapToMessageDTO(saved);
 
-        findOrCreateUserChat(chat, receiver);
-        userChatRepository.incrementUnreadCount(chat.getChatId(), receiver.getUserId());
+        findOrCreateUserChat(chatId, receiverId);
+        userChatRepository.incrementUnreadCount(chatId, receiverId);
 
         messagingTemplate.convertAndSend(
-                "/topic/" + receiver.getUserId().toString() + "/messages",
+                "/topic/" + receiverId.toString() + "/messages",
                 new MessageEventDTO(savedDTO, EventType.SEND)
         );
 
-        publishUnreadCountUpdate(chat.getChatId(), receiver.getUserId());
+        publishUnreadCountUpdate(chatId, receiverId);
         return savedDTO;
     }
 
     @Override
     public Page<MessageDTO> getMessagesByChat(UUID chatId, UUID userId, int page, int size) {
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(chatId, userId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(chatId, userId).isEmpty()) {
             throw new UserAccessDenied("You can only get messages in your own chats");
         }
 
@@ -150,9 +173,8 @@ public class MessageService implements IMessageService {
                 Sort.Order.desc("sentAt"),
                 Sort.Order.desc("messageId")
         ));
-        Page<Message> messagePage = messageRepository.findByChat_ChatId(chatId, pageable);
-
-        return messagePage.map(dtoConversionService::mapToMessageDTO);
+        return messageRepository.findByChatId(chatId, pageable)
+                .map(dtoConversionService::mapToMessageDTO);
     }
 
     @Override
@@ -160,7 +182,7 @@ public class MessageService implements IMessageService {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(message.getChat().getChatId(), userId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(message.getChatId(), userId).isEmpty()) {
             throw new UserAccessDenied("You can only get messages in your own chats");
         }
 
@@ -172,26 +194,26 @@ public class MessageService implements IMessageService {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(message.getChat().getChatId(), userId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(message.getChatId(), userId).isEmpty()) {
             throw new UserAccessDenied("You can only delete messages in your own chats");
         }
 
-        if (!message.getSender().getUserId().equals(userId)) {
+        if (!message.getSenderId().equals(userId)) {
             throw new UserAccessDenied("You can only delete messages that you sent");
         }
 
-        User receiver = getOtherParticipant(message.getChat(), userId);
+        UUID receiverId = getOtherParticipantId(message.getChatId(), userId);
 
         MessageDTO deletedMessageDTO = dtoConversionService.mapToMessageDTO(message);
         boolean wasUnread = message.getStatus() != MessageStatus.READ;
         messagingTemplate.convertAndSend(
-                "/topic/" + receiver.getUserId().toString() + "/messages",
+                "/topic/" + receiverId.toString() + "/messages",
                 new MessageEventDTO(deletedMessageDTO, EventType.DELETE)
         );
 
         if (wasUnread) {
-            userChatRepository.decrementUnreadCount(message.getChat().getChatId(), receiver.getUserId());
-            publishUnreadCountUpdate(message.getChat().getChatId(), receiver.getUserId());
+            userChatRepository.decrementUnreadCount(message.getChatId(), receiverId);
+            publishUnreadCountUpdate(message.getChatId(), receiverId);
         }
         messageRepository.deleteById(messageId);
     }
@@ -201,11 +223,11 @@ public class MessageService implements IMessageService {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(message.getChat().getChatId(), userId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(message.getChatId(), userId).isEmpty()) {
             throw new UserAccessDenied("You can only update messages in your own chats");
         }
 
-        if (!message.getSender().getUserId().equals(userId)) {
+        if (!message.getSenderId().equals(userId)) {
             throw new UserAccessDenied("You can only update messages that you sent");
         }
 
@@ -217,11 +239,11 @@ public class MessageService implements IMessageService {
         message.setEdited(true);
         message = messageRepository.save(message);
 
-        User receiver = getOtherParticipant(message.getChat(), userId);
+        UUID receiverId = getOtherParticipantId(message.getChatId(), userId);
 
         MessageDTO updatedMessageDTO = dtoConversionService.mapToMessageDTO(message);
         messagingTemplate.convertAndSend(
-                "/topic/" + receiver.getUserId().toString() + "/messages",
+                "/topic/" + receiverId.toString() + "/messages",
                 new MessageEventDTO(updatedMessageDTO, EventType.EDIT)
         );
         return updatedMessageDTO;
@@ -232,11 +254,11 @@ public class MessageService implements IMessageService {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(message.getChat().getChatId(), userId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(message.getChatId(), userId).isEmpty()) {
             throw new UserAccessDenied("You can only update messages in your own chats");
         }
 
-        if (message.getSender().getUserId().equals(userId)) {
+        if (message.getSenderId().equals(userId)) {
             throw new UserAccessDenied("Sender cannot update message status");
         }
 
@@ -256,17 +278,16 @@ public class MessageService implements IMessageService {
         message.setStatus(newStatus);
         message = messageRepository.save(message);
 
-        User sender = message.getSender();
         MessageDTO updatedMessageDTO = dtoConversionService.mapToMessageDTO(message);
 
         messagingTemplate.convertAndSend(
-                "/topic/" + sender.getUserId() + "/messages",
+                "/topic/" + message.getSenderId() + "/messages",
                 new MessageEventDTO(updatedMessageDTO, EventType.UPDATE_STATUS)
         );
 
         if (newStatus == MessageStatus.READ) {
-            userChatRepository.decrementUnreadCount(message.getChat().getChatId(), userId);
-            publishUnreadCountUpdate(message.getChat().getChatId(), userId);
+            userChatRepository.decrementUnreadCount(message.getChatId(), userId);
+            publishUnreadCountUpdate(message.getChatId(), userId);
         }
         return updatedMessageDTO;
     }
@@ -276,33 +297,41 @@ public class MessageService implements IMessageService {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(message.getChat().getChatId(), userId).isEmpty()) {
+        if (userChatRepository.findByChatIdAndUserId(message.getChatId(), userId).isEmpty()) {
             throw new UserAccessDenied("You can only react to messages in your own chats");
         }
 
-        Optional<MessageReaction> existingReaction = messageReactionRepository
-                .findByMessage_MessageIdAndUser_UserId(messageId, userId);
-
-        MessageReaction reaction;
-        if (existingReaction.isPresent()) {
-            reaction = existingReaction.get();
-            reaction.setReactionType(reactionType);
-        } else {
-            reaction = MessageReaction.builder()
-                    .message(message)
-                    .user(userRepository.findById(userId)
-                            .orElseThrow(() -> new UserNotFound("User not found")))
-                    .reactionType(reactionType)
-                    .build();
+        if (message.getSenderId().equals(userId)) {
+            throw new UserAccessDenied("You cannot react to your own message");
         }
 
-        MessageReaction messageReaction = messageReactionRepository.save(reaction);
-
-        User receiver = getOtherParticipant(message.getChat(), userId);
+        MessageReaction messageReaction;
+        Optional<MessageReaction> existingReaction = messageReactionRepository.findByMessageId(messageId);
+        if (existingReaction.isPresent()) {
+            MessageReaction reaction = existingReaction.get();
+            if (!reaction.getUserId().equals(userId)) {
+                throw new UserAccessDenied("Only the other participant can react to this message");
+            }
+            reaction.setReactionType(reactionType);
+            messageReaction = messageReactionRepository.save(reaction);
+        } else if (messageReactionRepository.existsIncludingDeleted(messageId)) {
+            messageReactionRepository.restoreReaction(messageId, userId, reactionType.name());
+            messageReaction = messageReactionRepository.findByMessageId(messageId)
+                    .orElseThrow(() -> new MessageNotFound("Reaction not found"));
+        } else {
+            if (!userRepository.existsById(userId)) {
+                throw new UserNotFound("User not found");
+            }
+            messageReaction = messageReactionRepository.save(MessageReaction.builder()
+                    .messageId(messageId)
+                    .userId(userId)
+                    .reactionType(reactionType)
+                    .build());
+        }
 
         MessageReactionDTO messageReactionDTO = dtoConversionService.mapToMessageReactionDTO(messageReaction);
         messagingTemplate.convertAndSend(
-                "/topic/" + receiver.getUserId().toString() + "/reactions",
+                "/topic/" + message.getSenderId() + "/reactions",
                 new MessageReactionEventDTO(messageReactionDTO, EventType.REACT)
         );
 
@@ -311,42 +340,27 @@ public class MessageService implements IMessageService {
 
     @Override
     public void removeReaction(UUID messageId, UUID userId) {
-        MessageReaction messageReaction = messageReactionRepository
-                .findByMessage_MessageIdAndUser_UserId(messageId, userId)
-                .orElseThrow(() -> new MessageNotFound("Reaction not found"));
-
-        Message message = messageReaction.getMessage();
-        MessageReactionDTO messageReactionDTO = dtoConversionService.mapToMessageReactionDTO(messageReaction);
-
-        messageReactionRepository.delete(messageReaction);
-
-        User receiver = getOtherParticipant(message.getChat(), userId);
-        messagingTemplate.convertAndSend(
-                "/topic/" + receiver.getUserId().toString() + "/reactions",
-                new MessageReactionEventDTO(messageReactionDTO, EventType.REMOVE_REACT)
-        );
-    }
-
-    @Override
-    public List<MessageReactionDTO> getReactionsForMessage(UUID messageId, UUID userId) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));
 
-        if (userChatRepository.findByChat_ChatIdAndUser_UserId(message.getChat().getChatId(), userId).isEmpty()) {
-            throw new UserAccessDenied("You can only view reactions in your own chats");
+        if (userChatRepository.findByChatIdAndUserId(message.getChatId(), userId).isEmpty()) {
+            throw new UserAccessDenied("You can only remove reactions in your own chats");
         }
 
-        List<MessageReaction> reactions = messageReactionRepository.findByMessage_MessageId(messageId);
-        return reactions.stream()
-                .map(dtoConversionService::mapToMessageReactionDTO)
-                .toList();
-    }
+        MessageReaction messageReaction = messageReactionRepository.findByMessageId(messageId)
+                .orElseThrow(() -> new MessageNotFound("Reaction not found"));
 
-    @Override
-    public UUID getChatIdFromMessageId(UUID messageId) {
-        Message message = messageRepository.findById(messageId)
-                .orElseThrow(() -> new MessageNotFound("Message not found"));
-        return message.getChat().getChatId();
+        if (!messageReaction.getUserId().equals(userId)) {
+            throw new UserAccessDenied("You can only remove your own reaction");
+        }
+
+        MessageReactionDTO messageReactionDTO = dtoConversionService.mapToMessageReactionDTO(messageReaction);
+        messageReactionRepository.delete(messageReaction);
+
+        messagingTemplate.convertAndSend(
+                "/topic/" + message.getSenderId() + "/reactions",
+                new MessageReactionEventDTO(messageReactionDTO, EventType.REMOVE_REACT)
+        );
     }
 
     @Override

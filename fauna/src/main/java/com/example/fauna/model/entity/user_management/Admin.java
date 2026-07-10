@@ -7,7 +7,10 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @AllArgsConstructor
@@ -22,6 +25,8 @@ import java.util.UUID;
                 @Index(name = "idx_admin_role", columnList = "role")
         }
 )
+@SQLDelete(sql = "UPDATE admins SET deleted_at = now() WHERE admin_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class Admin {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
@@ -37,4 +42,7 @@ public class Admin {
     @Enumerated(EnumType.STRING)
     @Column(name = "role", length = 20, nullable = false)
     private AdminRole role;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

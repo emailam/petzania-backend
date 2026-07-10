@@ -6,9 +6,10 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
-import java.sql.Timestamp;
-import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
 
 @AllArgsConstructor
@@ -21,10 +22,10 @@ import java.util.UUID;
         indexes = {
                 @Index(name = "idx_username", columnList = "username"),
                 @Index(name = "idx_email", columnList = "email"),
-                @Index(name = "idx_verified", columnList = "verified"),
-                @Index(name = "idx_is_blocked", columnList = "is_blocked"),
         }
 )
+@SQLDelete(sql = "UPDATE users SET deleted_at = now() WHERE user_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
@@ -37,9 +38,6 @@ public class User {
     @Column(name = "password", length = 100, nullable = false)
     private String password;
 
-    @Column(name = "login_times")
-    private Integer loginTimes = 0;
-
     @Column(name = "email", length = 100, nullable = false, unique = true)
     @Email
     private String email;
@@ -50,11 +48,8 @@ public class User {
     @Column(name = "bio")
     private String bio;
 
-    @Column(name = "profile_picture_url")
-    private String profilePictureURL;
-
-    @Column(name = "phone_number", length = 20)
-    private String phoneNumber;
+    @Column(name = "profile_picture_media_id")
+    private UUID profilePictureMediaId;
 
     @Column(name = "verification_code", length = 10)
     private String verificationCode;
@@ -63,16 +58,13 @@ public class User {
     private String resetCode;
 
     @Column(name = "reset_code_expiration_time")
-    private Timestamp resetCodeExpirationTime;
+    private Instant resetCodeExpirationTime;
 
     @Column(name = "expiration_time")
-    private Timestamp expirationTime;
+    private Instant expirationTime;
 
     @Column(name = "verified", nullable = false)
     private boolean verified;
-
-    @Column(name = "online", nullable = false)
-    private boolean online = false;
 
     @Column(name = "is_blocked", nullable = false)
     private boolean isBlocked;
@@ -85,6 +77,6 @@ public class User {
     @Builder.Default
     private Double longitude = 0.0;
 
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<Pet> myPets;
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

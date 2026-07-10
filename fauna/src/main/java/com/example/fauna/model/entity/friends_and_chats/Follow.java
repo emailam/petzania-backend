@@ -1,16 +1,14 @@
 package com.example.fauna.model.entity.friends_and_chats;
 
-
-import com.example.fauna.model.entity.user_management.User;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -19,26 +17,25 @@ import java.util.UUID;
 @Builder
 @Data
 @Table(name = "follows", indexes = {
-        // Index for finding all followers of a user
         @Index(name = "idx_follow_followed", columnList = "followed_id"),
-        // Index for finding all users followed by a user
         @Index(name = "idx_follow_follower", columnList = "follower_id")
 })
+@SQLDelete(sql = "UPDATE follows SET deleted_at = now() WHERE id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class Follow {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     private UUID id;
 
-    @ManyToOne
-    @JoinColumn(name = "follower_id", referencedColumnName = "user_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User follower;
+    @Column(name = "follower_id", nullable = false)
+    private UUID followerId;
 
-    @ManyToOne
-    @JoinColumn(name = "followed_id", referencedColumnName = "user_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User followed;
+    @Column(name = "followed_id", nullable = false)
+    private UUID followedId;
 
-    private Timestamp createdAt;
+    @Column(name = "created_at")
+    private Instant createdAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

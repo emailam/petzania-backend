@@ -49,4 +49,9 @@ public class UserPrincipal implements UserDetails {
     public UUID getUserId() {
         return user.getUserId();
     }
+
+    @Override
+    public boolean isEnabled() {
+        return user.getDeletedAt() == null;
+    }
 }

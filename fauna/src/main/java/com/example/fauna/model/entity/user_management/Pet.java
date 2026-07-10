@@ -7,9 +7,11 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.Period;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,12 +23,11 @@ import java.util.UUID;
 @Table(
         name = "pets",
         indexes = {
-                @Index(name = "idx_pet_user", columnList = "user_id"),
-                @Index(name = "idx_pet_species", columnList = "species"),
-                @Index(name = "idx_pet_breed", columnList = "breed"),
-                @Index(name = "idx_pet_gender", columnList = "gender")
+                @Index(name = "idx_pet_user", columnList = "user_id")
         }
 )
+@SQLDelete(sql = "UPDATE pets SET deleted_at = now() WHERE pet_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class Pet {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
@@ -54,37 +55,18 @@ public class Pet {
     private PetSpecies species;
 
     @ElementCollection(fetch = FetchType.LAZY)
-    @CollectionTable(name = "pets_vaccines_urls", joinColumns = @JoinColumn(name = "pet_id"))
-    @Column(name = "vaccine_url", length = 500)
-    private List<String> myVaccinesURLs;
+    @CollectionTable(name = "pets_vaccines_media_ids", joinColumns = @JoinColumn(name = "pet_id"))
+    @Column(name = "vaccine_media_id")
+    private List<UUID> myVaccinesMediaIds;
 
     @ElementCollection(fetch = FetchType.LAZY)
-    @CollectionTable(name = "pets_pictures_urls", joinColumns = @JoinColumn(name = "pet_id"))
-    @Column(name = "picture_url", length = 500)
-    private List<String> myPicturesURLs;
+    @CollectionTable(name = "pets_pictures_media_ids", joinColumns = @JoinColumn(name = "pet_id"))
+    @Column(name = "picture_media_id")
+    private List<UUID> myPicturesMediaIds;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-    // === Age calculation method ===
-    public int getAgeInMonths() {
-        if (dateOfBirth == null) return -1; // Or throw a custom exception
-        Period period = Period.between(dateOfBirth, LocalDate.now());
-        return period.getYears() * 12 + period.getMonths();
-    }
-
-    public String getFormattedAge() {
-        if (dateOfBirth == null) return "Unknown";
-        Period period = Period.between(dateOfBirth, LocalDate.now());
-        int years = period.getYears();
-        int months = period.getMonths();
-
-        if (years > 0) {
-            return years + " years" + (months > 0 ? " " + months + " months" : "");
-        } else {
-            return months + " months";
-        }
-    }
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }
-

@@ -1,6 +1,7 @@
 package com.example.fauna.model.dto.pet;
 
 import com.example.fauna.model.enumeration.Gender;
+import com.example.fauna.constant.Constants;
 import com.example.fauna.model.enumeration.PetSpecies;
 import com.example.fauna.validator.ValidEnum;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -50,18 +51,22 @@ public class PetDTO {
     private PetSpecies species;
 
     @Builder.Default
-    @Size(max = 50, message = "At most 50 vaccine URLs.")
-    private List<@NotBlank @Pattern(
-            regexp = "https?://.*",
-            message = "Each vaccine URL must be a valid HTTP/HTTPS URL"
-    ) String> myVaccinesURLs = new ArrayList<>();
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Size(max = Constants.MAX_VACCINE_RECORDS, message = "At most {max} vaccine media items.")
+    private List<UUID> myVaccinesMediaIds = new ArrayList<>();
 
     @Builder.Default
-    @Size(max = 150, message = "At most 150 picture URLs.")
-    private List<@NotBlank @Pattern(
-            regexp = "https?://.*",
-            message = "Each picture URL must be a valid HTTP/HTTPS URL"
-    ) String> myPicturesURLs = new ArrayList<>();
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Size(max = Constants.MAX_PET_GALLERY_IMAGES, message = "At most {max} picture media items.")
+    private List<UUID> myPicturesMediaIds = new ArrayList<>();
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Builder.Default
+    private List<String> myVaccinesURLs = new ArrayList<>();
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Builder.Default
+    private List<String> myPicturesURLs = new ArrayList<>();
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private UUID userId;

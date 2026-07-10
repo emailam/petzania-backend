@@ -4,6 +4,7 @@ import com.example.fauna.exception.pet.PetNotFound;
 import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.pet.UpdatePetDTO;
 import com.example.fauna.model.entity.user_management.Pet;
+import com.example.fauna.model.enumeration.MediaPurpose;
 import com.example.fauna.repository.user_management.PetRepository;
 import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.service.user_management.IPetService;
@@ -26,33 +27,29 @@ public class PetService implements IPetService {
 
     private final PetRepository petRepository;
     private final IDTOConversionService dtoConversionService;
+    private final MediaService mediaService;
 
     @Override
     public Pet savePet(Pet pet) {
+        UUID userId = pet.getUserId();
+        mediaService.assertMediaForPurpose(
+                pet.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, userId);
+        mediaService.assertMediaForPurpose(
+                pet.getMyVaccinesMediaIds(), MediaPurpose.VACCINE_RECORD, userId);
         return petRepository.save(pet);
     }
 
     @Override
     @Cacheable(value = PETS_CACHE_NAME, key = "#petId")
-    public PetDTO getPetDtoById(UUID petId) {
+    public PetDTO getPetById(UUID petId) {
         Pet pet = petRepository.findById(petId)
                 .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + petId));
         return dtoConversionService.mapToPetDto(pet);
     }
 
     @Override
-    public Optional<Pet> getPetById(UUID petId) {
-        return petRepository.findById(petId);
-    }
-
-    @Override
     public List<Pet> getPetsByUserId(UUID userId) {
-        return petRepository.findByUser_UserId(userId);
-    }
-
-    @Override
-    public boolean existsById(UUID petId) {
-        return petRepository.existsById(petId);
+        return petRepository.findByUserId(userId);
     }
 
     @Override
@@ -60,16 +57,38 @@ public class PetService implements IPetService {
     public Pet partialUpdatePet(UUID petId, UpdatePetDTO petDto) {
 
         return petRepository.findById(petId).map(existingPet -> {
+            UUID userId = existingPet.getUserId();
+            List<UUID> oldPictures = existingPet.getMyPicturesMediaIds();
+            List<UUID> oldVaccines = existingPet.getMyVaccinesMediaIds();
+
             Optional.ofNullable(petDto.getName()).ifPresent(existingPet::setName);
             Optional.ofNullable(petDto.getDescription()).ifPresent(existingPet::setDescription);
             Optional.ofNullable(petDto.getGender()).ifPresent(existingPet::setGender);
             Optional.ofNullable(petDto.getDateOfBirth()).ifPresent(existingPet::setDateOfBirth);
             Optional.ofNullable(petDto.getBreed()).ifPresent(existingPet::setBreed);
             Optional.ofNullable(petDto.getSpecies()).ifPresent(existingPet::setSpecies);
-            Optional.ofNullable(petDto.getMyVaccinesURLs()).ifPresent(existingPet::setMyVaccinesURLs);
-            Optional.ofNullable(petDto.getMyPicturesURLs()).ifPresent(existingPet::setMyPicturesURLs);
 
-            return petRepository.save(existingPet);
+            if (petDto.getMyPicturesMediaIds() != null) {
+                mediaService.assertMediaForPurpose(
+                        petDto.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, userId);
+                existingPet.setMyPicturesMediaIds(petDto.getMyPicturesMediaIds());
+            }
+            if (petDto.getMyVaccinesMediaIds() != null) {
+                mediaService.assertMediaForPurpose(
+                        petDto.getMyVaccinesMediaIds(), MediaPurpose.VACCINE_RECORD, userId);
+                existingPet.setMyVaccinesMediaIds(petDto.getMyVaccinesMediaIds());
+            }
+
+            Pet saved = petRepository.save(existingPet);
+
+            if (petDto.getMyPicturesMediaIds() != null) {
+                mediaService.cleanupRemovedMedia(oldPictures, saved.getMyPicturesMediaIds(), userId);
+            }
+            if (petDto.getMyVaccinesMediaIds() != null) {
+                mediaService.cleanupRemovedMedia(oldVaccines, saved.getMyVaccinesMediaIds(), userId);
+            }
+
+            return saved;
         }).orElseThrow(() -> new PetNotFound("Pet does not exist"));
     }
 

@@ -1,7 +1,7 @@
 package com.example.fauna.model.enumeration;
 
 public enum PetPostStatus {
-    PENDING,
+    AVAILABLE,
     COMPLETED,
     ALL
 }

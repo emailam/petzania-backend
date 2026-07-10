@@ -1,15 +1,14 @@
 package com.example.fauna.model.entity.friends_and_chats;
 
-import com.example.fauna.model.entity.user_management.User;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -18,24 +17,25 @@ import java.util.UUID;
 @Builder
 @Data
 @Table(name = "blocks", indexes = {
-        // Composite index for blocker + blocked
         @Index(name = "idx_block_blocker_blocked", columnList = "blocker_id, blocked_id"),
-        // Index for finding blocked users
-        @Index(name = "idx_blocked_users", columnList = "blocker_id")})
+        @Index(name = "idx_blocked_users", columnList = "blocker_id")
+})
+@SQLDelete(sql = "UPDATE blocks SET deleted_at = now() WHERE block_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class Block {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID blockId;
 
-    @ManyToOne
-    @JoinColumn(name = "blocker_id", referencedColumnName = "user_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User blocker;
+    @Column(name = "blocker_id", nullable = false)
+    private UUID blockerId;
 
-    @ManyToOne
-    @JoinColumn(name = "blocked_id", referencedColumnName = "user_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User blocked;
+    @Column(name = "blocked_id", nullable = false)
+    private UUID blockedId;
 
-    private Timestamp createdAt;
+    @Column(name = "created_at")
+    private Instant createdAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

@@ -1,14 +1,14 @@
 package com.example.fauna.model.entity.friends_and_chats;
 
-import com.example.fauna.model.entity.user_management.User;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -23,6 +23,8 @@ import java.util.UUID;
         @Index(name = "idx_unread", columnList = "unread"),
         @Index(name = "idx_muted", columnList = "muted")
 })
+@SQLDelete(sql = "UPDATE user_chats SET deleted_at = now() WHERE user_chat_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class UserChat {
 
     @Id
@@ -30,15 +32,11 @@ public class UserChat {
     @Column(name = "user_chat_id", nullable = false)
     private UUID userChatId;
 
-    @ManyToOne
-    @JoinColumn(name = "chat_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Chat chat;
+    @Column(name = "chat_id", nullable = false)
+    private UUID chatId;
 
-    @ManyToOne
-    @JoinColumn(name = "user_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User user;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
     @Column(name = "pinned", nullable = false)
     @Builder.Default
@@ -51,4 +49,7 @@ public class UserChat {
     @Column(name = "muted", nullable = false)
     @Builder.Default
     private Boolean muted = false;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

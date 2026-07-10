@@ -1,10 +1,11 @@
 package com.example.fauna.model.dto.pet;
 
 import com.example.fauna.model.enumeration.Gender;
+import com.example.fauna.constant.Constants;
 import com.example.fauna.model.enumeration.PetSpecies;
 import com.example.fauna.validator.ValidEnum;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,12 +14,14 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 @Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
 public class UpdatePetDTO {
+
     @Size(max = 50, message = "Name must not exceed 50 characters.")
     private String name;
 
@@ -28,24 +31,20 @@ public class UpdatePetDTO {
     @ValidEnum(enumClass = Gender.class, message = "Invalid gender value.")
     private Gender gender;
 
+    @Past(message = "Date of birth must be in the past.")
     private LocalDate dateOfBirth;
 
     @Size(max = 32, message = "Breed must not exceed 32 characters.")
     private String breed;
 
     @ValidEnum(enumClass = PetSpecies.class, message = "Invalid species value.")
-    private PetSpecies species; // cat or dog,..
+    private PetSpecies species;
 
-    @Size(max = 100, message = "At most 50 vaccine URLs.")
-    private List<@NotBlank @Pattern(
-            regexp = "https?://.*",
-            message = "Each vaccine URL must be a valid HTTP/HTTPS URL"
-    ) String> myVaccinesURLs;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Size(max = Constants.MAX_VACCINE_RECORDS, message = "At most {max} vaccine media items.")
+    private List<UUID> myVaccinesMediaIds;
 
-    @Size(max = 100, message = "At most 150 picture URLs.")
-    private List<@NotBlank @Pattern(
-            regexp = "https?://.*",
-            message = "Each picture URL must be a valid HTTP/HTTPS URL"
-    ) String> myPicturesURLs;
-
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Size(max = Constants.MAX_PET_GALLERY_IMAGES, message = "At most {max} picture media items.")
+    private List<UUID> myPicturesMediaIds;
 }

@@ -13,7 +13,6 @@ import com.example.fauna.exception.message.MessageNotFound;
 import com.example.fauna.exception.message.MessageNotUpdatable;
 import com.example.fauna.exception.notification.NotificationNotFound;
 import com.example.fauna.exception.pet.PetNotFound;
-import com.example.fauna.exception.petpost.PetPostInterestNotFound;
 import com.example.fauna.exception.petpost.PetPostNotFound;
 import com.example.fauna.exception.rateLimiting.*;
 import com.example.fauna.exception.user.*;
@@ -262,10 +261,5 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalAccessException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalAccessExceptionException(IllegalAccessException ex) {
         return buildErrorResponse(ex, HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(PetPostInterestNotFound.class)
-    public ResponseEntity<Map<String, Object>> handlePetPostInterestNotFoundException(PetPostInterestNotFound ex) {
-        return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
     }
 }

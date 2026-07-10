@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Repository
@@ -30,8 +31,10 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     void deleteByNotificationId(UUID notificationId);
 
-    void deleteByRecipientId(UUID recipientId);
-
-    void deleteByInitiatorId(UUID initiatorId);
     void deleteByEntityId(UUID entityId);
+
+    // Used by the user-deletion cascade (covers notifications received and triggered by the user).
+    @Modifying
+    @Query("UPDATE Notification n SET n.deletedAt = :now WHERE (n.recipientId = :userId OR n.initiatorId = :userId) AND n.deletedAt IS NULL")
+    void softDeleteByUser(@Param("userId") UUID userId, @Param("now") Instant now);
 }

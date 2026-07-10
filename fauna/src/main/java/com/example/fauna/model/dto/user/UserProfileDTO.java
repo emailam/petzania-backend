@@ -4,7 +4,6 @@ import com.example.fauna.model.dto.pet.PetDTO;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -32,18 +31,12 @@ public class UserProfileDTO {
     @NotBlank(message = "Name is required.")
     @Size(max = 50, message = "Name must not exceed 50 characters.")
     private String name;
-    private Integer loginTimes;
 
     @Size(max = 255, message = "Bio must not exceed 255 characters.")
     private String bio;
 
     @Size(max = 255, message = "Profile picture url must not exceed 255 characters.")
     private String profilePictureURL;
-
-    @Pattern(regexp = "^\\+?[0-9]{7,15}$", message = "Invalid phone number format.")
-    @Size(max = 20, message = "Phone number must not exceed 20 characters.")
-    private String phoneNumber;
-
 
     private List<PetDTO> myPets;
 

@@ -23,5 +23,7 @@ public class SendMessageDTO {
 
     private UUID replyToMessageId;
 
+    private UUID mediaId;
+
     private boolean isFile;
 }

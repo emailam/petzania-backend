@@ -14,7 +14,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -117,15 +116,6 @@ public class MessageController {
         UUID userId = userPrincipal.getUserId();
         messageService.removeReaction(messageId, userId);
         return ResponseEntity.noContent().build();
-    }
-
-    @Operation(summary = "Get all reactions for a message")
-    @GetMapping("/{messageId}/reactions")
-    @RateLimit
-    public ResponseEntity<List<MessageReactionDTO>> getReactionsForMessage(@PathVariable UUID messageId) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        return ResponseEntity.ok(messageService.getReactionsForMessage(messageId, userId));
     }
 
     @Operation(summary = "Delete a message")

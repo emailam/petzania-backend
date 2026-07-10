@@ -6,8 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
-import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
 
 @Data
@@ -20,9 +19,9 @@ public class MessageDTO {
     private UUID senderId;
     private String content;
     private UUID replyToMessageId;
-    private LocalDateTime sentAt;
+    private Instant sentAt;
     private MessageStatus status;
     private boolean isFile;
     private boolean isEdited;
-    private List<MessageReactionDTO> reactions;
+    private MessageReactionDTO reaction;
 }

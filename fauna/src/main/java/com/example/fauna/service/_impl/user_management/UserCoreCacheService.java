@@ -28,10 +28,8 @@ public class UserCoreCacheService {
                 user.getUsername(),
                 user.getEmail().toLowerCase(),
                 user.getName(),
-                user.getLoginTimes(),
                 user.getBio(),
-                user.getProfilePictureURL(),
-                user.getPhoneNumber(),
+                user.getProfilePictureMediaId(),
                 user.isBlocked()
         );
     }

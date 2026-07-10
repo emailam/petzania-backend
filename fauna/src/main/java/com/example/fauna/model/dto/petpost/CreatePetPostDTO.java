@@ -1,9 +1,5 @@
 package com.example.fauna.model.dto.petpost;
 
-import com.example.fauna.model.dto.pet.PetDTO;
-import com.example.fauna.model.enumeration.PetPostType;
-import com.example.fauna.validator.ValidEnum;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
@@ -13,14 +9,15 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.UUID;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class CreatePetPostDTO {
-    @NotNull(message = "Pet DTO is required.")
-    @Valid
-    private PetDTO petDTO;
+    @NotNull(message = "Pet ID is required.")
+    private UUID petId;
 
     @Size(max = 1000, message = "Description must be at most 1000 characters.")
     private String description;
@@ -34,8 +31,4 @@ public class CreatePetPostDTO {
     @DecimalMin(value = "-180.0", message = "Longitude must be ≥ -180.0")
     @DecimalMax(value = "180.0", message = "Longitude must be ≤ 180.0")
     private Double longitude;
-
-    @NotNull(message = "Post type is required.")
-    @ValidEnum(enumClass = PetPostType.class, message = "Invalid post type.")
-    private PetPostType postType;
 }

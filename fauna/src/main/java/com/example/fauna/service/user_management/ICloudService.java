@@ -1,25 +1,16 @@
 package com.example.fauna.service.user_management;
 
-import com.example.fauna.model.entity.user_management.Media;
+import com.example.fauna.model.dto.media.MediaUploadResponseDTO;
+import com.example.fauna.model.enumeration.MediaPurpose;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface ICloudService {
 
-    Media uploadAndSaveMedia(MultipartFile files, boolean validate) throws IOException;
+    List<MediaUploadResponseDTO> uploadFiles(List<MultipartFile> files, UUID userId, MediaPurpose purpose) throws IOException;
 
-    String getMediaUrl(UUID mediaId);
-
-    String generatePresignedUrl(String bucketName, String key);
-
-    Media saveMedia(Media media);
-
-    boolean existsById(UUID mediaId);
-
-    Optional<Media> getMediaByID(UUID mediaId);
-
-    void deleteById(UUID mediaId);
+    void deleteFiles(List<UUID> mediaIds, UUID requesterUserId, boolean isAdmin);
 }

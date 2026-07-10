@@ -1,15 +1,14 @@
 package com.example.fauna.service._impl;
 
+import com.example.fauna.exception.pet.PetNotFound;
 import com.example.fauna.exception.user.UserNotFound;
 import com.example.fauna.model.dto.admin.AdminDTO;
 import com.example.fauna.model.dto.config.AppConfigEntryDTO;
-import com.example.fauna.model.dto.media.MediaDTO;
-import com.example.fauna.model.dto.media.MediaResponseDTO;
 import com.example.fauna.model.dto.notification.NotificationDTO;
 import com.example.fauna.model.dto.pet.PetDTO;
 import com.example.fauna.model.dto.petpost.PetPostDTO;
+import com.example.fauna.model.dto.petpost.PetPostReactionUserDTO;
 import com.example.fauna.model.dto.user.RegisterUserDTO;
-import com.example.fauna.model.dto.user.UpdateUserProfileDto;
 import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.model.dto.user.UserProfileDTO;
 import com.example.fauna.model.dto.chat.ChatDTO;
@@ -24,13 +23,14 @@ import com.example.fauna.model.entity.config.AppConfig;
 import com.example.fauna.model.entity.friends_and_chats.*;
 import com.example.fauna.model.entity.notification.Notification;
 import com.example.fauna.model.entity.user_management.Admin;
-import com.example.fauna.model.entity.user_management.Media;
 import com.example.fauna.model.entity.user_management.Pet;
 import com.example.fauna.model.entity.user_management.User;
 
+import com.example.fauna.repository.friends_and_chats.MessageReactionRepository;
 import com.example.fauna.repository.user_management.PetRepository;
 import com.example.fauna.repository.user_management.UserRepository;
 import com.example.fauna.service.IDTOConversionService;
+import com.example.fauna.service._impl.user_management.MediaService;
 import com.example.fauna.service.user_management.IPresenceService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -39,8 +39,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -51,7 +50,17 @@ public class DTOConversionService implements IDTOConversionService {
 
     private final UserRepository userRepository;
     private final PetRepository petRepository;
+    private final MessageReactionRepository messageReactionRepository;
     private final IPresenceService presenceService;
+    private final MediaService mediaService;
+
+    private String resolveUrl(UUID mediaId) {
+        if (mediaId == null) {
+            return null;
+        }
+        List<String> urls = mediaService.resolveUrls(List.of(mediaId));
+        return urls.isEmpty() ? null : urls.getFirst();
+    }
 
     @Override
     public UserProfileDTO mapToUserProfileDto(User user) {
@@ -64,13 +73,9 @@ public class DTOConversionService implements IDTOConversionService {
                 user.getUsername(),
                 user.getEmail().toLowerCase(),
                 user.getName(),
-                user.getLoginTimes(),
                 user.getBio(),
-                user.getProfilePictureURL(),
-                user.getPhoneNumber(),
-                user.getMyPets() != null ?
-                        user.getMyPets().stream().map(this::mapToPetDto).collect(Collectors.toList())
-                        : new ArrayList<>(),
+                resolveUrl(user.getProfilePictureMediaId()),
+                petRepository.findByUserId(user.getUserId()).stream().map(this::mapToPetDto).collect(Collectors.toList()),
                 user.isBlocked(),
                 presenceService.isOnline(user.getUserId())
         );
@@ -86,26 +91,14 @@ public class DTOConversionService implements IDTOConversionService {
                 core.getUsername(),
                 core.getEmail(),
                 core.getName(),
-                core.getLoginTimes(),
                 core.getBio(),
-                core.getProfilePictureURL(),
-                core.getPhoneNumber(),
-                petRepository.findByUser_UserId(core.getUserId()).stream().map(this::mapToPetDto).toList(),
+                resolveUrl(core.getProfilePictureMediaId()),
+                petRepository.findByUserId(core.getUserId()).stream().map(this::mapToPetDto).toList(),
                 core.isBlocked(),
                 presenceService.isOnline(core.getUserId())
         );
     }
 
-
-    @Override
-    public User mapToUser(UpdateUserProfileDto updateUserProfileDto) {
-        User user = new User();
-        user.setName(updateUserProfileDto.getName());
-        user.setBio(updateUserProfileDto.getBio());
-        user.setProfilePictureURL(updateUserProfileDto.getProfilePictureURL());
-        user.setPhoneNumber(updateUserProfileDto.getPhoneNumber());
-        return user;
-    }
 
     @Override
     public Admin mapToAdmin(AdminDTO adminDTO) {
@@ -135,19 +128,19 @@ public class DTOConversionService implements IDTOConversionService {
         if (pet == null) {
             return null;
         }
-        return new PetDTO(
-                pet.getPetId(),
-                pet.getName(),
-                pet.getDescription(),
-                pet.getGender(),
-                pet.getDateOfBirth(),
-                getPetAge(pet.getDateOfBirth()), // Calculate age
-                pet.getBreed(),
-                pet.getSpecies(),
-                pet.getMyVaccinesURLs() != null ? pet.getMyVaccinesURLs() : new ArrayList<>(),
-                pet.getMyPicturesURLs() != null ? pet.getMyPicturesURLs() : new ArrayList<>(),
-                pet.getUser().getUserId()
-        );
+        return PetDTO.builder()
+                .petId(pet.getPetId())
+                .name(pet.getName())
+                .description(pet.getDescription())
+                .gender(pet.getGender())
+                .dateOfBirth(pet.getDateOfBirth())
+                .age(getPetAge(pet.getDateOfBirth()))
+                .breed(pet.getBreed())
+                .species(pet.getSpecies())
+                .myVaccinesURLs(mediaService.resolveUrls(pet.getMyVaccinesMediaIds()))
+                .myPicturesURLs(mediaService.resolveUrls(pet.getMyPicturesMediaIds()))
+                .userId(pet.getUserId())
+                .build();
     }
 
     @Override
@@ -160,12 +153,13 @@ public class DTOConversionService implements IDTOConversionService {
         pet.setDateOfBirth(petDto.getDateOfBirth());
         pet.setBreed(petDto.getBreed());
         pet.setSpecies(petDto.getSpecies());
-        pet.setMyVaccinesURLs(petDto.getMyVaccinesURLs());
-        pet.setMyPicturesURLs(petDto.getMyPicturesURLs());
+        pet.setMyVaccinesMediaIds(petDto.getMyVaccinesMediaIds());
+        pet.setMyPicturesMediaIds(petDto.getMyPicturesMediaIds());
 
-        User user = userRepository.findById(petDto.getUserId())
-                .orElseThrow(() -> new UserNotFound("User not found"));
-        pet.setUser(user);
+        if (!userRepository.existsById(petDto.getUserId())) {
+            throw new UserNotFound("User not found");
+        }
+        pet.setUserId(petDto.getUserId());
 
         return pet;
     }
@@ -177,27 +171,6 @@ public class DTOConversionService implements IDTOConversionService {
         user.setEmail(registerUserDTO.getEmail().toLowerCase());
         user.setPassword(registerUserDTO.getPassword());
         return user;
-    }
-
-    @Override
-    public Media mapToMedia(MediaDTO mediaDTO) {
-        Media media = new Media();
-        media.setKey(mediaDTO.getKey());
-        media.setFormat(mediaDTO.getFormat());
-        media.setType(mediaDTO.getType());
-        media.setUploadedAt(mediaDTO.getUploadedAt());
-        return media;
-    }
-
-    @Override
-    public MediaResponseDTO mediaToDto(Media media) {
-        return MediaResponseDTO.builder()
-                .mediaId(media.getMediaId())
-                .key(media.getKey())
-                .type(media.getType())
-                .format(media.getFormat())
-                .uploadedAt(media.getUploadedAt())
-                .build();
     }
 
     @Override
@@ -235,29 +208,10 @@ public class DTOConversionService implements IDTOConversionService {
 
         return ChatDTO.builder()
                 .chatId(chat.getChatId())
-                .user1Id(chat.getUser1().getUserId())
-                .user2Id(chat.getUser2().getUserId())
+                .user1Id(chat.getUser1Id())
+                .user2Id(chat.getUser2Id())
                 .createdAt(chat.getCreatedAt())
                 .lastMessageTimestamp(chat.getLastMessageTimestamp())
-                .build();
-    }
-
-    @Override
-    public Chat mapToChat(ChatDTO chatDTO) {
-        if (chatDTO == null) {
-            return null;
-        }
-
-        User user1 = userRepository.findById(chatDTO.getUser1Id())
-                .orElseThrow(() -> new UserNotFound("User1 not found"));
-        User user2 = userRepository.findById(chatDTO.getUser2Id())
-                .orElseThrow(() -> new UserNotFound("User2 not found"));
-
-        return Chat.builder()
-                .user1(user1)
-                .user2(user2)
-                .createdAt(chatDTO.getCreatedAt())
-                .lastMessageTimestamp(chatDTO.getLastMessageTimestamp())
                 .build();
     }
 
@@ -268,8 +222,8 @@ public class DTOConversionService implements IDTOConversionService {
 
         return UserChatDTO.builder()
                 .userChatId(userChat.getUserChatId())
-                .chatId(userChat.getChat().getChatId())
-                .userId(userChat.getUser().getUserId())
+                .chatId(userChat.getChatId())
+                .userId(userChat.getUserId())
                 .pinned(userChat.getPinned())
                 .unread(userChat.getUnread())
                 .muted(userChat.getMuted())
@@ -284,25 +238,17 @@ public class DTOConversionService implements IDTOConversionService {
 
         return MessageDTO.builder()
                 .messageId(message.getMessageId())
-                .chatId(message.getChat().getChatId())
-                .senderId(message.getSender().getUserId())
-                .content(message.getContent())
-                .replyToMessageId(
-                        Optional.ofNullable(message.getReplyTo())
-                                .map(Message::getMessageId)
-                                .orElse(null)
-                )
+                .chatId(message.getChatId())
+                .senderId(message.getSenderId())
+                .content(resolveMessageContent(message))
+                .replyToMessageId(message.getReplyToId())
                 .sentAt(message.getSentAt())
                 .status(message.getStatus())
                 .isFile(message.isFile())
                 .isEdited(message.isEdited())
-                .reactions(
-                        Optional.ofNullable(message.getReactions())
-                                .orElseGet(Collections::emptyList)
-                                .stream()
-                                .map(this::mapToMessageReactionDTO)
-                                .toList()
-                )
+                .reaction(messageReactionRepository.findByMessageId(message.getMessageId())
+                        .map(this::mapToMessageReactionDTO)
+                        .orElse(null))
                 .build();
     }
 
@@ -313,20 +259,9 @@ public class DTOConversionService implements IDTOConversionService {
 
         return FollowDTO.builder()
                 .followId(follow.getId())
-                .follower(mapToUserDTO(follow.getFollower()))
-                .followed(mapToUserDTO(follow.getFollowed()))
+                .follower(mapToUserDTO(getUser(follow.getFollowerId())))
+                .followed(mapToUserDTO(getUser(follow.getFollowedId())))
                 .createdAt(follow.getCreatedAt())
-                .build();
-    }
-
-    @Override
-    public Follow mapToFollow(FollowDTO followDTO) {
-        if (followDTO == null) return null;
-
-        return Follow.builder()
-                .follower(getUser(followDTO.getFollower().getUserId()))
-                .followed(getUser(followDTO.getFollowed().getUserId()))
-                .createdAt(followDTO.getCreatedAt())
                 .build();
     }
 
@@ -336,20 +271,9 @@ public class DTOConversionService implements IDTOConversionService {
 
         return BlockDTO.builder()
                 .blockId(block.getBlockId())
-                .blocker(mapToUserDTO(block.getBlocker()))
-                .blocked(mapToUserDTO(block.getBlocked()))
+                .blocker(mapToUserDTO(getUser(block.getBlockerId())))
+                .blocked(mapToUserDTO(getUser(block.getBlockedId())))
                 .createdAt(block.getCreatedAt())
-                .build();
-    }
-
-    @Override
-    public Block mapToBlock(BlockDTO blockDTO) {
-        if (blockDTO == null) return null;
-
-        return Block.builder()
-                .blocker(getUser(blockDTO.getBlocker().getUserId()))
-                .blocked(getUser(blockDTO.getBlocked().getUserId()))
-                .createdAt(blockDTO.getCreatedAt())
                 .build();
     }
 
@@ -369,37 +293,53 @@ public class DTOConversionService implements IDTOConversionService {
                 .orElseThrow(() -> new UserNotFound("User not found with ID: " + userId));
     }
 
+    private String resolveMessageContent(Message message) {
+        if (message.isFile() && message.getMediaId() != null) {
+            return resolveUrl(message.getMediaId());
+        }
+        return message.getContent();
+    }
+
     public MessageReactionDTO mapToMessageReactionDTO(MessageReaction messageReaction) {
         if(messageReaction == null) return null;
 
         return MessageReactionDTO.builder()
                 .messageReactionId(messageReaction.getMessageReactionId())
-                .messageId(messageReaction.getMessage().getMessageId())
-                .userId(messageReaction.getUser().getUserId())
+                .messageId(messageReaction.getMessageId())
+                .userId(messageReaction.getUserId())
                 .reactionType(messageReaction.getReactionType())
                 .build();
     }
 
     @Override
-    public PetPostDTO mapToPetPostDTO(PetPost post) {
+    public PetPostDTO mapToPetPostDTO(PetPost post, boolean reactedByMe) {
+        Pet pet = petRepository.findById(post.getPetId())
+                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + post.getPetId()));
         return PetPostDTO.builder()
                 .postId(post.getPostId())
-                .ownerId(post.getOwner().getUserId())
-                .petDTO(mapToPetDto(post.getPet()))
+                .ownerId(post.getOwnerId())
+                .petDTO(mapToPetDto(pet))
                 .description(post.getDescription())
                 .latitude(post.getLatitude())
                 .longitude(post.getLongitude())
-                .postType(post.getPostType())
                 .postStatus(post.getPostStatus())
-                .reactedUsersIds(
-                        post.getReactedUsers()
-                                .stream()
-                                .map(User::getUserId)
-                                .collect(Collectors.toSet())
-                )
+                .reactedByMe(reactedByMe)
                 .reacts(post.getReacts())
                 .createdAt(post.getCreatedAt())
                 .updatedAt(post.getUpdatedAt())
+                .build();
+    }
+
+    @Override
+    public PetPostReactionUserDTO mapToPetPostReactionUserDTO(User user, boolean isFollowing) {
+        if (user == null) {
+            return null;
+        }
+        return PetPostReactionUserDTO.builder()
+                .userId(user.getUserId())
+                .username(user.getUsername())
+                .profilePictureURL(resolveUrl(user.getProfilePictureMediaId()))
+                .isFollowing(isFollowing)
                 .build();
     }
 

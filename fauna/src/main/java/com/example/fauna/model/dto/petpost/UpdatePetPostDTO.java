@@ -1,9 +1,7 @@
 package com.example.fauna.model.dto.petpost;
 
-import com.example.fauna.model.dto.pet.UpdatePetDTO;
 import com.example.fauna.model.enumeration.PetPostStatus;
 import com.example.fauna.validator.ValidEnum;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Size;
@@ -17,9 +15,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class UpdatePetPostDTO {
-    @Valid
-    private UpdatePetDTO updatePetDTO;
-
     @Size(max = 1000, message = "Description must be at most 1000 characters.")
     private String description;
 
@@ -32,5 +27,5 @@ public class UpdatePetPostDTO {
     private Double longitude;
 
     @ValidEnum(enumClass = PetPostStatus.class, message = "Invalid post status.")
-    PetPostStatus postStatus;
+    private PetPostStatus postStatus;
 }

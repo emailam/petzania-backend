@@ -74,14 +74,7 @@ spring:
     max-size:
       image: ${SPRING_AWS_MAX_SIZE_IMAGE}
       video: ${SPRING_AWS_MAX_SIZE_VIDEO}
-      text: ${SPRING_AWS_MAX_SIZE_TEXT}
       application-pdf: ${SPRING_AWS_MAX_SIZE_PDF}
-    allowed-types:
-      - image/jpeg
-      - image/png
-      - video/mp4
-      - text/plain
-      - application/pdf
 
 server:
   error:
@@ -104,6 +97,3 @@ logging:
     com.sendgrid: DEBUG
     org.springframework.web.socket: DEBUG
     org.springframework.messaging: DEBUG
-
-post:
-  expiration-days: 30

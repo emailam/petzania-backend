@@ -1,18 +1,15 @@
 package com.example.fauna.model.entity.friends_and_chats;
 
-import com.example.fauna.model.entity.user_management.User;
 import com.example.fauna.model.enumeration.MessageStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -24,6 +21,8 @@ import java.util.UUID;
         @Index(name = "idx_message_chat", columnList = "chat_id"),
         @Index(name = "idx_message_sender", columnList = "sender_id")
 })
+@SQLDelete(sql = "UPDATE messages SET deleted_at = now() WHERE message_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class Message {
 
     @Id
@@ -31,25 +30,23 @@ public class Message {
     @Column(name = "message_id", nullable = false)
     private UUID messageId;
 
-    @ManyToOne
-    @JoinColumn(name = "chat_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Chat chat;
+    @Column(name = "chat_id", nullable = false)
+    private UUID chatId;
 
-    @ManyToOne
-    @JoinColumn(name = "sender_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User sender;
+    @Column(name = "sender_id", nullable = false)
+    private UUID senderId;
 
     @Column(name = "content", columnDefinition = "TEXT")
     private String content;
 
-    @ManyToOne
-    @JoinColumn(name = "reply_to_id")
-    private Message replyTo;
+    @Column(name = "media_id")
+    private UUID mediaId;
+
+    @Column(name = "reply_to_id")
+    private UUID replyToId;
 
     @Column(name = "sent_at", nullable = false)
-    private LocalDateTime sentAt;
+    private Instant sentAt;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
@@ -63,15 +60,13 @@ public class Message {
     @Builder.Default
     private boolean isEdited = false;
 
-    @OneToMany(mappedBy = "message", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<MessageReaction> reactions = new ArrayList<>();
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 
     @PrePersist
     public void onSend() {
         if (this.sentAt == null) {
-            this.sentAt = LocalDateTime.now();
+            this.sentAt = Instant.now();
         }
     }
 }
-

@@ -3,9 +3,8 @@ package com.example.fauna.controller.adoption_and_breeding;
 import com.example.fauna.annotation.RateLimit;
 import com.example.fauna.model.dto.petpost.CreatePetPostDTO;
 import com.example.fauna.model.dto.petpost.PetPostDTO;
-import com.example.fauna.model.dto.petpost.PetPostFilterDTO;
+import com.example.fauna.model.dto.petpost.PetPostReactionUserDTO;
 import com.example.fauna.model.dto.petpost.UpdatePetPostDTO;
-import com.example.fauna.model.enumeration.InterestType;
 import com.example.fauna.model.entity.principal.UserPrincipal;
 import com.example.fauna.service.adoption_and_breeding.IPetPostService;
 import com.example.fauna.util.SecurityUtils;
@@ -53,24 +52,25 @@ public class PetPostController {
     @GetMapping(path = "/{petPostId}")
     @RateLimit
     public ResponseEntity<PetPostDTO> getPetPostById(@PathVariable(name = "petPostId") UUID petPostId) {
-        PetPostDTO petPostDTO = petPostService.getPetPostById(petPostId);
+        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
+        UUID viewerUserId = userPrincipal.getUserId();
+        PetPostDTO petPostDTO = petPostService.getPetPostById(petPostId, viewerUserId);
         return ResponseEntity.ok(petPostDTO);
     }
 
-
-    @Operation(summary = "Get filtered pet posts based on search criteria")
-    @PostMapping(path = "/filtered")
+    @Operation(summary = "Get users who reacted to a pet post")
+    @GetMapping(path = "/{petPostId}/reactions")
     @RateLimit
-    public ResponseEntity<Page<PetPostDTO>> getFilteredPosts(
-            @RequestBody PetPostFilterDTO filter,
+    public ResponseEntity<Page<PetPostReactionUserDTO>> getPostReactions(
+            @PathVariable(name = "petPostId") UUID petPostId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-
+            @RequestParam(defaultValue = "20") int size) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID requesterUserId = userPrincipal.getUserId();
-        Page<PetPostDTO> posts = petPostService.getFilteredPosts(requesterUserId, filter, page, size);
-        return ResponseEntity.ok(posts);
+        UUID viewerUserId = userPrincipal.getUserId();
+        Page<PetPostReactionUserDTO> reactions = petPostService.getPostReactions(petPostId, viewerUserId, page, size);
+        return ResponseEntity.ok(reactions);
     }
+
 
     @Operation(summary = "Update an existing pet post by ID")
     @PatchMapping(path = "/{petPostId}")
@@ -101,32 +101,5 @@ public class PetPostController {
         UUID userId = userPrincipal.getUserId();
         PetPostDTO updatedPost = petPostService.toggleReact(petPostId, userId);
         return ResponseEntity.ok(updatedPost);
-    }
-
-    @Operation(summary = "Mark a pet post as interested")
-    @PutMapping("/{petPostId}/interested")
-    public ResponseEntity<Void> markInterested(@PathVariable(name = "petPostId") UUID petPostId) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        petPostService.markInterest(petPostId, userId, InterestType.INTERESTED);
-        return ResponseEntity.ok().build();
-    }
-
-    @Operation(summary = "Mark a pet post as not interested")
-    @PutMapping("/{petPostId}/not-interested")
-    public ResponseEntity<Void> markNotInterested(@PathVariable(name = "petPostId") UUID petPostId) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        petPostService.markInterest(petPostId, userId, InterestType.NOT_INTERESTED);
-        return ResponseEntity.ok().build();
-    }
-
-    @Operation(summary = "Remove interest mark from a pet post")
-    @DeleteMapping("/{petPostId}/interest")
-    public ResponseEntity<Void> removeInterest(@PathVariable(name = "petPostId") UUID petPostId) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        petPostService.removeInterest(petPostId, userId);
-        return ResponseEntity.noContent().build();
     }
 }

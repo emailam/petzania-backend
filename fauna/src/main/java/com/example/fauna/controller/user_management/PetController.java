@@ -1,7 +1,6 @@
 package com.example.fauna.controller.user_management;
 
 import com.example.fauna.annotation.RateLimit;
-import com.example.fauna.exception.pet.PetNotFound;
 import com.example.fauna.exception.user.UserAccessDenied;
 import com.example.fauna.exception.user.UserNotFound;
 import com.example.fauna.model.dto.pet.PetDTO;
@@ -14,6 +13,7 @@ import com.example.fauna.service.IDTOConversionService;
 import com.example.fauna.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,13 +35,10 @@ public class PetController {
     @Operation(summary = "Create a new pet for the current user")
     @PostMapping(path = "/pet")
     @RateLimit
-    public ResponseEntity<PetDTO> createPet(@RequestBody PetDTO petDto){
+    public ResponseEntity<PetDTO> createPet(@Valid @RequestBody PetDTO petDto){
 
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
-
-        // Ensure the client cannot manually set petId
-        petDto.setPetId(null);
 
         petDto.setUserId(userId);
 
@@ -57,7 +54,7 @@ public class PetController {
     @GetMapping(path = "/pet/{petId}")
     @RateLimit
     public ResponseEntity<PetDTO> getPetById(@PathVariable(name = "petId") UUID petId) {
-        return new ResponseEntity<>(petService.getPetDtoById(petId), HttpStatus.OK);
+        return new ResponseEntity<>(petService.getPetById(petId), HttpStatus.OK);
     }
 
     @Operation(summary = "Get all pets by user ID")
@@ -80,15 +77,12 @@ public class PetController {
     @PatchMapping(path = "/pet/{petId}")
     @RateLimit
     public ResponseEntity<PetDTO> updatePetById(@PathVariable("petId") UUID petId,
-                                                @RequestBody UpdatePetDTO updatePetDto) {
+                                                @Valid @RequestBody UpdatePetDTO updatePetDto) {
 
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
 
-        if (!petService.getPetById(petId)
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + petId))
-                .getUser()
-                .getUserId().equals(userId)) {
+        if (!petService.getPetById(petId).getUserId().equals(userId)) {
             throw new UserAccessDenied("You can only update your pets");
         }
 
@@ -107,10 +101,7 @@ public class PetController {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
 
-        if (!petService.getPetById(petId)
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + petId))
-                .getUser()
-                .getUserId().equals(userId)) {
+        if (!petService.getPetById(petId).getUserId().equals(userId)) {
             throw new UserAccessDenied("You can only delete your pets");
         }
 

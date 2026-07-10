@@ -63,6 +63,11 @@ public class JWTFilter extends OncePerRequestFilter {
                 UserPrincipal userDetails = (UserPrincipal) context.getBean(MyUserDetailsService.class).loadUserByEmail(email);
                 userDetails.setGrantedAuthority(new SimpleGrantedAuthority(role));
 
+                // Defensive: a soft-deleted account must not be able to use an unexpired token.
+                if (!userDetails.isEnabled()) {
+                    throw new InvalidToken("Account is no longer active");
+                }
+
                 log.info("this is the user details " + userDetails.getEmail());
                 if (jwtService.validateTokenForUser(token, userDetails)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());

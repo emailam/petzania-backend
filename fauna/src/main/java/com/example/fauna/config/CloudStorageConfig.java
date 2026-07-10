@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -27,7 +26,6 @@ public class CloudStorageConfig {
     private String bucketName;
     private String cdnUrl;
     private Map<String, Long> maxSize;
-    private List<String> allowedTypes;
     private AmazonS3 amazonS3;
 
     @PostConstruct

@@ -11,8 +11,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
-    Optional<User> findByUsernameIgnoreCase(String username);
-
     Optional<User> findByEmailIgnoreCase(String email);
 
     @Query("SELECT u FROM User u WHERE " +
@@ -39,7 +37,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     void deleteByEmail(String email);
 
-    boolean existsByUsername(String username);
+    // Bypass @SQLRestriction: a soft-deleted account still reserves its username/email,
+    // so re-registration with the same credentials must be blocked.
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(username) = LOWER(:username))", nativeQuery = true)
+    boolean existsByUsernameIncludingDeleted(@Param("username") String username);
 
-    boolean existsByEmail(String email);
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(email) = LOWER(:email))", nativeQuery = true)
+    boolean existsByEmailIncludingDeleted(@Param("email") String email);
+
+    boolean existsByProfilePictureMediaId(UUID profilePictureMediaId);
 }

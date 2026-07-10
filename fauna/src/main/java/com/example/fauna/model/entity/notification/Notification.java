@@ -8,6 +8,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -21,12 +23,17 @@ import java.util.UUID;
 @Table(name = "notifications", indexes = {
         @Index(name = "idx_recipient", columnList = "recipient_id")
 })
+@SQLDelete(sql = "UPDATE notifications SET deleted_at = now() WHERE notification_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class Notification {
 
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     @Column(name = "notification_id")
     private UUID notificationId;
+
+    @Column(name = "initiator_id", nullable = false)
+    private UUID initiatorId;
 
     @Column(name = "recipient_id", nullable = false)
     private UUID recipientId;
@@ -50,8 +57,8 @@ public class Notification {
     @Builder.Default
     private Instant createdAt = Instant.now();
 
-    @Column(name = "initiator_id", nullable = false)
-    private UUID initiatorId;
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 
     @PrePersist
     public void onCreate() {

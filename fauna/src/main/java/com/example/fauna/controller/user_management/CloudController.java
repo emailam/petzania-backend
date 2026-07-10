@@ -1,8 +1,11 @@
 package com.example.fauna.controller.user_management;
 
 import com.example.fauna.annotation.RateLimit;
-import com.example.fauna.model.entity.user_management.Media;
+import com.example.fauna.model.dto.media.MediaUploadResponseDTO;
+import com.example.fauna.model.entity.principal.UserPrincipal;
+import com.example.fauna.model.enumeration.MediaPurpose;
 import com.example.fauna.service.user_management.ICloudService;
+import com.example.fauna.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
@@ -12,13 +15,11 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,48 +30,26 @@ import java.util.UUID;
 public class CloudController {
     private ICloudService cloudService;
 
-    @Operation(summary = "Upload a single file to cloud storage")
-    @PostMapping(path = "/cloud/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @RateLimit
-    public ResponseEntity<String> uploadFile(@RequestPart(name = "file") MultipartFile file) throws IOException {
-        if(!file.isEmpty()) {
-            Media media = cloudService.uploadAndSaveMedia(file, true);
-            return ResponseEntity.ok(cloudService.getMediaUrl(media.getMediaId()));
-        }
-        else {
-            return ResponseEntity.ok("");
-        }
-    }
-
-    @Operation(summary = "Upload multiple files to cloud storage")
+    @Operation(summary = "Upload one or more files to cloud storage")
     @PostMapping(path = "/cloud/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RateLimit
-    public ResponseEntity<List<String>> uploadFiles(@RequestPart(name = "files") List<MultipartFile> files) throws IOException {
-        List<String> urls = new ArrayList<>();
-        for(MultipartFile file : files) {
-            if(file.isEmpty()) continue;
-            Media media = cloudService.uploadAndSaveMedia(file, true);
-            urls.add(cloudService.getMediaUrl(media.getMediaId()));
-        }
-
-        return ResponseEntity.ok(urls);
+    public ResponseEntity<List<MediaUploadResponseDTO>> uploadFiles(
+            @RequestPart(name = "files") List<MultipartFile> files,
+            @RequestPart(name = "purpose") MediaPurpose purpose) throws IOException {
+        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
+        return ResponseEntity.ok(cloudService.uploadFiles(files, userPrincipal.getUserId(), purpose));
     }
 
-    @Operation(summary = "Delete a single file from cloud storage")
-    @DeleteMapping("/cloud/file")
-    @RateLimit
-    public ResponseEntity<Void> deleteFile(@RequestParam("mediaId") UUID mediaId) {
-        cloudService.deleteById(mediaId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @Operation(summary = "Delete multiple files from cloud storage")
+    @Operation(summary = "Delete one or more files from cloud storage")
     @DeleteMapping("/cloud/files")
     @RateLimit
     public ResponseEntity<Void> deleteFiles(@RequestBody List<UUID> mediaIds) {
-        for (UUID mediaId : mediaIds) {
-            cloudService.deleteById(mediaId);
+        boolean isAdmin = SecurityUtils.isAdminActor();
+        UUID requesterUserId = null;
+        if (!isAdmin) {
+            requesterUserId = SecurityUtils.getCurrentUser().getUserId();
         }
+        cloudService.deleteFiles(mediaIds, requesterUserId, isAdmin);
         return ResponseEntity.noContent().build();
     }
 }

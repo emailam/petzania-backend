@@ -11,6 +11,7 @@ import com.example.fauna.model.dto.other.TokenDTO;
 import com.example.fauna.model.dto.password.ChangePasswordDTO;
 import com.example.fauna.model.dto.user.*;
 import com.example.fauna.model.entity.user_management.User;
+import com.example.fauna.model.enumeration.MediaPurpose;
 import com.example.fauna.model.dto.user.UserCoreCache;
 import com.example.fauna.repository.friends_and_chats.BlockRepository;
 import com.example.fauna.repository.user_management.UserRepository;
@@ -32,8 +33,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,6 +54,8 @@ public class UserService implements IUserService {
     private final AuthenticationManager authenticationManager;
     private final IPresenceService presenceService;
     private final UserCoreCacheService userCoreCacheService;
+    private final UserDeletionOrchestrator userDeletionOrchestrator;
+    private final MediaService mediaService;
 
 
     @Value("${spring.email.sender}")
@@ -65,9 +68,9 @@ public class UserService implements IUserService {
         // convert to regular user.
         User user = converter.mapToUser(registerUserDTO);
         log.info("Sending an email to the user...");
-        if (userRepository.findByUsernameIgnoreCase(user.getUsername()).isPresent()) {
+        if (userRepository.existsByUsernameIncludingDeleted(user.getUsername())) {
             throw new UsernameAlreadyExists("Username '" + user.getUsername() + "' already exists");
-        } else if (userRepository.findByEmailIgnoreCase(user.getEmail()).isPresent()) {
+        } else if (userRepository.existsByEmailIncludingDeleted(user.getEmail())) {
             throw new EmailAlreadyExists("Email already registered");
         } else {
             user.setPassword(passwordEncoder.encode(user.getPassword()));
@@ -110,7 +113,7 @@ public class UserService implements IUserService {
 
     @Override
     public UserProfileDTO getUserById(UUID requesterId, UUID userId) {
-        if (blockRepository.existsByBlocker_UserIdAndBlocked_UserId(requesterId, userId) || blockRepository.existsByBlocker_UserIdAndBlocked_UserId(userId, requesterId)) {
+        if (blockRepository.existsByBlockerIdAndBlockedId(requesterId, userId) || blockRepository.existsByBlockerIdAndBlockedId(userId, requesterId)) {
             throw new UserAccessDenied("Cannot Perform This Operation Due To Existence Of Blocking");
         }
         return converter.mapToUserProfileDto(userCoreCacheService.get(userId));
@@ -123,9 +126,11 @@ public class UserService implements IUserService {
         // Send delete email
         sendDeleteConfirmation(user);
 
-        // Delete the user
+        UUID userId = user.getUserId();
+
+        // Soft delete the user row (terminal deactivation), then cascade to all related data.
         userRepository.deleteByEmail(user.getEmail());
-        userCoreCacheService.evict(user.getUserId());
+        userDeletionOrchestrator.softDeleteUserData(userId);
     }
 
     @Override
@@ -170,12 +175,9 @@ public class UserService implements IUserService {
             String message = "Successful login";
             TokenDTO tokenDTO = new TokenDTO(jwtService.generateAccessToken(user.getEmail(), "ROLE_USER"),
                     jwtService.generateRefreshToken(user.getEmail(), "ROLE_USER"));
-            int loginTimes = user.getLoginTimes();
             UUID userId = user.getUserId();
-            user.setLoginTimes(loginTimes + 1);
-            userRepository.save(user);
 
-            return new ResponseLoginDTO(message, tokenDTO, loginTimes + 1, userId);
+            return new ResponseLoginDTO(message, tokenDTO, userId);
         } else {
             log.error("invalid credentials");
             throw new InvalidUserCredentials("Email or password is incorrect");
@@ -218,7 +220,7 @@ public class UserService implements IUserService {
 //        String otp = String.format("%06d", new Random().nextInt(1000000));
         String otp = "607234";
         user.setResetCode(otp);
-        user.setResetCodeExpirationTime(Timestamp.valueOf(LocalDateTime.now().plusMinutes(10)));
+        user.setResetCodeExpirationTime(Instant.now().plus(10, ChronoUnit.MINUTES));
 
         EmailRequestDTO emailRequestDTO = new EmailRequestDTO();
         emailRequestDTO.setTo(user.getEmail());
@@ -247,7 +249,7 @@ public class UserService implements IUserService {
             throw new InvalidOTPCode("Invalid OTP");
         }
 
-        if (user.getResetCodeExpirationTime().before(Timestamp.valueOf(LocalDateTime.now()))) {
+        if (user.getResetCodeExpirationTime().isBefore(Instant.now())) {
             throw new ExpiredOTP("OTP has expired");
         }
 
@@ -313,18 +315,20 @@ public class UserService implements IUserService {
     @Override
     public void deleteAll() {
         List<User> users = userRepository.findAll();
+        users.forEach(user -> userDeletionOrchestrator.softDeleteUserData(user.getUserId()));
         userRepository.deleteAll();
-        users.forEach(user -> userCoreCacheService.evict(user.getUserId()));
     }
 
     @Override
     public ProfilePictureDTO getProfilePictureURLByUserId(UUID requesterId, UUID userId) {
-        if (blockRepository.existsByBlocker_UserIdAndBlocked_UserId(requesterId, userId) || blockRepository.existsByBlocker_UserIdAndBlocked_UserId(userId, requesterId)) {
+        if (blockRepository.existsByBlockerIdAndBlockedId(requesterId, userId) || blockRepository.existsByBlockerIdAndBlockedId(userId, requesterId)) {
             throw new UserAccessDenied("Cannot Perform This Operation Due To Existence Of Blocking");
         }
         UserCoreCache core = userCoreCacheService.get(userId);
         ProfilePictureDTO profilePictureDTO = new ProfilePictureDTO();
-        profilePictureDTO.setProfilePictureURL(core.getProfilePictureURL());
+        UUID profileMediaId = core.getProfilePictureMediaId();
+        profilePictureDTO.setProfilePictureURL(profileMediaId == null ? null
+                : mediaService.resolveUrls(List.of(profileMediaId)).stream().findFirst().orElse(null));
         return profilePictureDTO;
     }
 
@@ -337,7 +341,7 @@ public class UserService implements IUserService {
         if (!user.getVerificationCode().equals(otpValidationDTO.getOtp())) {
             throw new InvalidOTPCode("Invalid verification code");
         }
-        if (user.getExpirationTime().before(new Timestamp(System.currentTimeMillis()))) {
+        if (user.getExpirationTime().isBefore(Instant.now())) {
             throw new ExpiredOTP("Verification code has expired");
         }
 
@@ -374,7 +378,7 @@ public class UserService implements IUserService {
 //        String otp = String.format("%06d", new java.util.Random().nextInt(1000000));
         String otp = "780023";
         user.setVerificationCode(otp);
-        user.setExpirationTime(Timestamp.valueOf(LocalDateTime.now().plusMinutes(10)));
+        user.setExpirationTime(Instant.now().plus(10, ChronoUnit.MINUTES));
 
         EmailRequestDTO emailRequestDTO = new EmailRequestDTO();
         emailRequestDTO.setTo(user.getEmail());
@@ -430,12 +434,20 @@ public class UserService implements IUserService {
             Optional.ofNullable(updateUserProfileDto.getName()).ifPresent(existingUser::setName);
             Optional.ofNullable(updateUserProfileDto.getBio()).ifPresent(existingUser::setBio);
 
-            String profilePictureURL = updateUserProfileDto.getProfilePictureURL();
-            if (profilePictureURL != null) {
-                existingUser.setProfilePictureURL(profilePictureURL.isBlank() ? null : profilePictureURL);
+            UUID profilePictureMediaId = updateUserProfileDto.getProfilePictureMediaId();
+            if (profilePictureMediaId != null) {
+                mediaService.assertMediaForPurpose(
+                        List.of(profilePictureMediaId), MediaPurpose.PROFILE_PICTURE, userId);
+                UUID oldMediaId = existingUser.getProfilePictureMediaId();
+                existingUser.setProfilePictureMediaId(profilePictureMediaId);
+                User updatedUser = userRepository.save(existingUser);
+                userCoreCacheService.evict(userId);
+                mediaService.cleanupRemovedMedia(
+                        oldMediaId == null ? List.of() : List.of(oldMediaId),
+                        List.of(profilePictureMediaId),
+                        userId);
+                return converter.mapToUserProfileDto(updatedUser);
             }
-
-            Optional.ofNullable(updateUserProfileDto.getPhoneNumber()).ifPresent(existingUser::setPhoneNumber);
 
             User updatedUser = userRepository.save(existingUser);
             userCoreCacheService.evict(userId);

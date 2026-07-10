@@ -1,62 +1,47 @@
 package com.example.fauna.model.entity.adoption_and_breeding;
 
 import com.example.fauna.model.enumeration.PetPostStatus;
-import com.example.fauna.model.enumeration.PetPostType;
-import com.example.fauna.model.entity.user_management.Pet;
-import com.example.fauna.model.entity.user_management.User;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
 @Entity
-@Getter @Setter
-@NoArgsConstructor @AllArgsConstructor @Builder
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 @Table(name = "pet_posts", indexes = {
         @Index(name = "idx_post_owner", columnList = "owner_id"),
         @Index(name = "idx_post_pet", columnList = "pet_id"),
-        @Index(name = "idx_post_status", columnList = "post_status"),
-        @Index(name = "idx_post_type", columnList = "post_type"),
-        @Index(name = "idx_post_created", columnList = "created_at")
+        @Index(name = "idx_post_created", columnList = "created_at"),
+        @Index(name = "idx_post_updated", columnList = "updated_at")
 })
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@SQLDelete(sql = "UPDATE pet_posts SET deleted_at = now() WHERE post_id = ?")
+@SQLRestriction("deleted_at IS NULL")
 public class PetPost {
+
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     @EqualsAndHashCode.Include
     @Column(name = "post_id", nullable = false, updatable = false)
     private UUID postId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "owner_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private User owner;
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false, cascade = CascadeType.ALL)
-    @JoinColumn(name = "pet_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Pet pet;
+    @Column(name = "pet_id", nullable = false)
+    private UUID petId;
 
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(name = "post_status", nullable = false, length = 20)
-    PetPostStatus postStatus = PetPostStatus.PENDING;
-
-    @JoinTable(
-            name = "pet_post_reactions",
-            joinColumns = @JoinColumn(name = "post_id"),
-            inverseJoinColumns = @JoinColumn(name = "user_id"),
-            uniqueConstraints = @UniqueConstraint(columnNames = {"post_id", "user_id"})
-    )   
-    @ManyToMany(fetch = FetchType.EAGER)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    @Builder.Default
-    private Set<User> reactedUsers = new HashSet<>();
+    private PetPostStatus postStatus = PetPostStatus.AVAILABLE;
 
     @Builder.Default
     @Column(name = "reacts", nullable = false)
@@ -73,15 +58,14 @@ public class PetPost {
     @Builder.Default
     private Double longitude = 0.0;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "post_type", nullable = false, length = 20)
-    private PetPostType postType;
-
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 
     @PrePersist
     public void onCreate() {

@@ -14,9 +14,7 @@ public class UserCoreCache {
     private String username;
     private String email;
     private String name;
-    private Integer loginTimes;
     private String bio;
-    private String profilePictureURL;
-    private String phoneNumber;
+    private UUID profilePictureMediaId;
     private boolean blocked;
 }
