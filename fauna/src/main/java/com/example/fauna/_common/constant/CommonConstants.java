@@ -1,4 +1,4 @@
-package com.example.fauna._common;
+package com.example.fauna._common.constant;
 
 public final class CommonConstants {
     private CommonConstants() {
@@ -17,12 +17,12 @@ public final class CommonConstants {
     public static final int APP_CONFIG_CACHE_TTL_SECONDS = 30;
     public static final String APP_CONFIG_CACHE_NAME = "appConfig";
     // Entity caches
-    public static final String PET_POSTS_CACHE_NAME = "petPosts";
     public static final String PETS_CACHE_NAME = "pets";
     public static final String USER_CORE_CACHE_NAME = "userCore";
-    public static final int PET_POSTS_CACHE_TTL_SECONDS = 15;
+    public static final String PARTNER_FEED_CACHE_NAME = "partnerFeed";
     public static final int PETS_CACHE_TTL_SECONDS = 300;
     public static final int USER_CORE_CACHE_TTL_SECONDS = 180;
+    public static final int PARTNER_FEED_CACHE_TTL_SECONDS = 900;
     // JWT
     public static final String AUTHORIZATION_HEADER = "Authorization";
     public static final String STARTING_WITH_STRING = "Bearer ";
@@ -31,4 +31,7 @@ public final class CommonConstants {
     public static final String ROLE_SUPER_ADMIN = "ROLE_SUPER_ADMIN";
     public static final String ANONYMOUS = "anonymous";
     public static final int START_INDEX = 7;
+    // Request correlation
+    public static final String REQUEST_ID_HEADER = "X-Request-Id";
+    public static final String REQUEST_ID_MDC_KEY = "requestId";
 }

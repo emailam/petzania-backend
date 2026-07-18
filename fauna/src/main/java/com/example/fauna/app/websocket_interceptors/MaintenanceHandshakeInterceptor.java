@@ -1,7 +1,7 @@
-package com.example.fauna._app.websocket_interceptors;
+package com.example.fauna.app.websocket_interceptors;
 
-import com.example.fauna._app.service.contract.IAppConfigService;
-import com.example.fauna._user.JWTService;
+import com.example.fauna.app.service.contract.IAppConfigService;
+import com.example.fauna._common.service.impl.JWTService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -11,8 +11,8 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import java.util.Map;
 
-import static com.example.fauna._common.Constants.AUTHORIZATION_HEADER;
-import static com.example.fauna._common.Constants.MAINTENANCE_BYPASS_ATTR;
+import static com.example.fauna._common.constant.CommonConstants.AUTHORIZATION_HEADER;
+import static com.example.fauna.app.constant.AppConstants.MAINTENANCE_BYPASS_ATTR;
 
 @Component
 @RequiredArgsConstructor

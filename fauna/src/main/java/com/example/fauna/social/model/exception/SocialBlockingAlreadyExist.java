@@ -1,7 +1,7 @@
 package com.example.fauna.social.model.exception;
 
-public class BlockingAlreadyExist extends RuntimeException {
-    public BlockingAlreadyExist(String message) {
+public class SocialBlockingAlreadyExist extends RuntimeException {
+    public SocialBlockingAlreadyExist(String message) {
         super(message);
     }
 }

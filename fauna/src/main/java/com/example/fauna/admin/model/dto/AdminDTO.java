@@ -1,26 +1,24 @@
-package com.example.fauna.admin.model;
+package com.example.fauna.admin.model.dto;
 
+import com.example.fauna.admin.model.enums.AdminRole;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.UUID;
 
 @Data
-@AllArgsConstructor
 @NoArgsConstructor
 public class AdminDTO {
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) // This prevents clients from sending adminId
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private UUID adminId;
 
     @Size(min = 5, max = 32, message = "Username must be between 5 and 32 characters.")
     private String username;
 
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Size(min = 8, max = 32, message = "Password must be between 8 and 32 characters.")
     @Pattern(
             regexp = "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[!@#$&~%*()\\[\\]]).{8,}$",

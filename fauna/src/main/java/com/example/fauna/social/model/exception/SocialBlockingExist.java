@@ -1,8 +1,8 @@
-package com.example.fauna.user;
+package com.example.fauna.social.model.exception;
 
 // 403
-public class BlockingExist extends RuntimeException {
-    public BlockingExist(String message) {
+public class SocialBlockingExist extends RuntimeException {
+    public SocialBlockingExist(String message) {
         super(message);
     }
 }

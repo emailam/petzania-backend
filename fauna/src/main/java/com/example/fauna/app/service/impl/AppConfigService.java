@@ -1,15 +1,14 @@
-package com.example.fauna._app.service.impl;
+package com.example.fauna.app.service.impl;
 
-import com.example.fauna._app.model.dto.MaintenanceConfigValue;
-import com.example.fauna._app.model.entity.AppConfig;
-import com.example.fauna._app.model.dto.AppConfigEntryDTO;
-import com.example.fauna._app.model.dto.AppStatusDTO;
-import com.example.fauna._app.model.dto.MaintenanceStatusDTO;
-import com.example.fauna._app.model.exception.AppConfigNotFound;
-import com.example.fauna._app.repository.AppConfigRepository;
-import com.example.fauna._app.service.contract.IAppConfigService;
-import com.example.fauna._app.service.contract.IAppConversionService;
-import com.example.fauna._user.IUserConversionService;
+import com.example.fauna.app.model.dto.MaintenanceConfigValue;
+import com.example.fauna.app.model.entity.AppConfig;
+import com.example.fauna.app.model.dto.AppConfigEntryDTO;
+import com.example.fauna.app.model.dto.AppStatusDTO;
+import com.example.fauna.app.model.dto.MaintenanceStatusDTO;
+import com.example.fauna.app.model.exception.AppConfigNotFound;
+import com.example.fauna.app.repository.AppConfigRepository;
+import com.example.fauna.app.service.contract.IAppConfigService;
+import com.example.fauna.app.service.contract.IAppConversionService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
@@ -21,7 +20,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.UUID;
 
-import static com.example.fauna._common.Constants.MAINTENANCE_CONFIG_KEY;
+import static com.example.fauna.app.constant.AppConstants.MAINTENANCE_CONFIG_KEY;
 
 @Service
 @Transactional

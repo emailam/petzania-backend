@@ -1,10 +1,11 @@
-package com.example.fauna.social;
+package com.example.fauna.social.controller;
 
-import com.example.fauna._common.RateLimit;
-import com.example.fauna.social.model.BlockDTO;
-import com.example.fauna.social.model.FollowDTO;
-import com.example.fauna.user.UserPrincipal;
-import com.example.fauna.user.SecurityUtils;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna.social.model.dto.BlockDTO;
+import com.example.fauna.social.model.dto.FollowDTO;
+import com.example.fauna.social.service.contract.ISocialService;
+import com.example.fauna.user.model.misc.UserPrincipal;
+import com.example.fauna._common.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;

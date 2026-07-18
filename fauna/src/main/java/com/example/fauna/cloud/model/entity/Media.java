@@ -1,6 +1,6 @@
-package com.example.fauna._cloud.model.entity;
+package com.example.fauna.cloud.model.entity;
 
-import com.example.fauna._cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -1,13 +1,13 @@
-package com.example.fauna._chat.controller;
+package com.example.fauna.chat.controller;
 
 
-import com.example.fauna._chat.model.dto.ChatDTO;
-import com.example.fauna._chat.service.contract.IChatService;
-import com.example.fauna._chat.model.dto.UpdateUserChatDTO;
-import com.example.fauna._chat.model.dto.UserChatDTO;
-import com.example.fauna._common.RateLimit;
-import com.example.fauna.user.UserPrincipal;
-import com.example.fauna.user.SecurityUtils;
+import com.example.fauna.chat.model.dto.ChatDTO;
+import com.example.fauna.chat.service.contract.IChatService;
+import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
+import com.example.fauna.chat.model.dto.UserChatDTO;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna.user.model.misc.UserPrincipal;
+import com.example.fauna._common.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

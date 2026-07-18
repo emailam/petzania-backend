@@ -1,4 +1,4 @@
-package com.example.fauna.admin.model;
+package com.example.fauna.admin.model.enums;
 
 public enum AdminRole {
     ADMIN,

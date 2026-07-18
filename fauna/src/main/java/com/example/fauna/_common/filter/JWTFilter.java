@@ -1,14 +1,17 @@
-package com.example.fauna._common;
+package com.example.fauna._common.filter;
 
-import com.example.fauna._common.model.InvalidToken;
-import com.example.fauna.admin.model.AdminPrincipal;
+import com.example.fauna._common.model.exception.InvalidToken;
+import com.example.fauna._common.service.contract.IPresenceService;
+import com.example.fauna._common.service.contract.IRefreshTokenService;
+import com.example.fauna._common.service.impl.JWTService;
+import com.example.fauna._common.service.impl.MyUserDetailsService;
+import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -21,11 +24,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Objects;
 
-import static com.example.fauna._common.Constants.*;
+import static com.example.fauna._common.constant.CommonConstants.*;
 
 @AllArgsConstructor
 @Component
-@Slf4j
 public class JWTFilter extends OncePerRequestFilter {
     private final JWTService jwtService;
     private final ApplicationContext context;
@@ -64,7 +66,6 @@ public class JWTFilter extends OncePerRequestFilter {
                     throw new InvalidToken("Account is no longer active");
                 }
 
-                log.info("this is the user details " + userDetails.getEmail());
                 if (jwtService.validateTokenForUser(token, userDetails)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -73,9 +74,7 @@ public class JWTFilter extends OncePerRequestFilter {
             } else if (Objects.equals(role, ROLE_ADMIN) || Objects.equals(role, ROLE_SUPER_ADMIN)) {
                 // Admin authentication
                 AdminPrincipal adminDetails = (AdminPrincipal) context.getBean(MyUserDetailsService.class).loadAdminByUsername(email);
-                adminDetails.setGrantedAuthority(new SimpleGrantedAuthority(role));
 
-                log.info("this is the admin details " + adminDetails.getUsername());
                 if (jwtService.validateTokenForAdmin(token, adminDetails)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(adminDetails, null, adminDetails.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

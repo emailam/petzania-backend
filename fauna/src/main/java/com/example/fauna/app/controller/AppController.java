@@ -1,7 +1,7 @@
-package com.example.fauna._app.controller;
+package com.example.fauna.app.controller;
 
-import com.example.fauna._app.model.dto.AppStatusDTO;
-import com.example.fauna._app.service.contract.IAppConfigService;
+import com.example.fauna.app.model.dto.AppStatusDTO;
+import com.example.fauna.app.service.contract.IAppConfigService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

@@ -1,9 +1,9 @@
-package com.example.fauna.user.service;
+package com.example.fauna.user.service.impl;
 
-import com.example.fauna.user.exception.UserNotFound;
+import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
-import com.example.fauna.user.dto.UserCoreCacheDTO;
-import com.example.fauna.user.entity.User;
+import com.example.fauna.user.model.dto.user.UserCoreCacheDTO;
+import com.example.fauna.user.model.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
-import static com.example.fauna._common.Constants.USER_CORE_CACHE_NAME;
+import static com.example.fauna._common.constant.CommonConstants.USER_CORE_CACHE_NAME;
 
 @Service
 @RequiredArgsConstructor

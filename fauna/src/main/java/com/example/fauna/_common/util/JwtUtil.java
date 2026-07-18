@@ -1,8 +1,11 @@
-package com.example.fauna._common;
+package com.example.fauna._common.util;
 
+import com.example.fauna._common.service.impl.JWTService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import static com.example.fauna._common.constant.CommonConstants.*;
 
 @Component
 @RequiredArgsConstructor

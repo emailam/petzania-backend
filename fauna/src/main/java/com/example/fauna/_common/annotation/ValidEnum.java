@@ -1,4 +1,4 @@
-package com.example.fauna._common;
+package com.example.fauna._common.annotation;
 
 import com.example.fauna._common.util.EnumSubtypeValidator;
 import com.example.fauna._common.util.EnumValidator;

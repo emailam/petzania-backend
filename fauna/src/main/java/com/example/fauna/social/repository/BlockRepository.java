@@ -1,6 +1,6 @@
-package com.example.fauna.social;
+package com.example.fauna.social.repository;
 
-import com.example.fauna.social.model.Block;
+import com.example.fauna.social.model.entity.Block;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,11 +15,17 @@ import java.util.UUID;
 
 public interface BlockRepository extends JpaRepository<Block, UUID> {
     boolean existsByBlockerIdAndBlockedId(UUID blockerId, UUID blockedId);
+
     void deleteByBlockerIdAndBlockedId(UUID blockerId, UUID blockedId);
+
     Optional<Block> findByBlockerIdAndBlockedId(UUID blockerId, UUID blockedId);
+
     List<Block> findByBlockerId(UUID blockerId);
+
     List<Block> findByBlockedId(UUID blockedId);
+
     Page<Block> findByBlockerId(UUID blockerId, Pageable pageable);
+
     int countByBlockerId(UUID blockerId);
 
     @Query(value = "SELECT EXISTS(SELECT 1 FROM blocks WHERE blocker_id = :blockerId AND blocked_id = :blockedId)", nativeQuery = true)

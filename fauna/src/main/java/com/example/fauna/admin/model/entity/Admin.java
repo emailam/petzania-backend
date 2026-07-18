@@ -1,6 +1,7 @@
-package com.example.fauna.admin.model;
+package com.example.fauna.admin.model.entity;
 
 
+import com.example.fauna.admin.model.enums.AdminRole;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

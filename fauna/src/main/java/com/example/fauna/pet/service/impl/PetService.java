@@ -1,4 +1,4 @@
-package com.example.fauna.pet.service;
+package com.example.fauna.pet.service.impl;
 
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
@@ -7,7 +7,8 @@ import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
-import com.example.fauna.user.IUserConversionService;
+import com.example.fauna.pet.service.contract.IPetConversionService;
+import com.example.fauna.pet.service.contract.IPetService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.example.fauna._common.Constants.PETS_CACHE_NAME;
+import static com.example.fauna._common.constant.CommonConstants.PETS_CACHE_NAME;
 
 @Service
 @AllArgsConstructor
@@ -26,7 +27,7 @@ import static com.example.fauna._common.Constants.PETS_CACHE_NAME;
 public class PetService implements IPetService {
 
     private final PetRepository petRepository;
-    private final IUserConversionService dtoConversionService;
+    private final IPetConversionService petConversionService;
     private final MediaService mediaService;
 
     @Override
@@ -44,7 +45,7 @@ public class PetService implements IPetService {
     public PetDTO getPetById(UUID petId) {
         Pet pet = petRepository.findById(petId)
                 .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + petId));
-        return dtoConversionService.mapToPetDto(pet);
+        return petConversionService.mapToPetDTO(pet);
     }
 
     @Override
@@ -54,37 +55,37 @@ public class PetService implements IPetService {
 
     @Override
     @CacheEvict(value = PETS_CACHE_NAME, key = "#petId")
-    public Pet partialUpdatePet(UUID petId, UpdatePetDTO petDto) {
+    public Pet partialUpdatePet(UUID petId, UpdatePetDTO petDTO) {
 
         return petRepository.findById(petId).map(existingPet -> {
             UUID userId = existingPet.getUserId();
             List<UUID> oldPictures = existingPet.getMyPicturesMediaIds();
             List<UUID> oldVaccines = existingPet.getMyVaccinesMediaIds();
 
-            Optional.ofNullable(petDto.getName()).ifPresent(existingPet::setName);
-            Optional.ofNullable(petDto.getDescription()).ifPresent(existingPet::setDescription);
-            Optional.ofNullable(petDto.getGender()).ifPresent(existingPet::setGender);
-            Optional.ofNullable(petDto.getDateOfBirth()).ifPresent(existingPet::setDateOfBirth);
-            Optional.ofNullable(petDto.getBreed()).ifPresent(existingPet::setBreed);
-            Optional.ofNullable(petDto.getSpecies()).ifPresent(existingPet::setSpecies);
+            Optional.ofNullable(petDTO.getName()).ifPresent(existingPet::setName);
+            Optional.ofNullable(petDTO.getDescription()).ifPresent(existingPet::setDescription);
+            Optional.ofNullable(petDTO.getGender()).ifPresent(existingPet::setGender);
+            Optional.ofNullable(petDTO.getDateOfBirth()).ifPresent(existingPet::setDateOfBirth);
+            Optional.ofNullable(petDTO.getBreed()).ifPresent(existingPet::setBreed);
+            Optional.ofNullable(petDTO.getSpecies()).ifPresent(existingPet::setSpecies);
 
-            if (petDto.getMyPicturesMediaIds() != null) {
+            if (petDTO.getMyPicturesMediaIds() != null) {
                 mediaService.assertMediaForPurpose(
-                        petDto.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, userId);
-                existingPet.setMyPicturesMediaIds(petDto.getMyPicturesMediaIds());
+                        petDTO.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, userId);
+                existingPet.setMyPicturesMediaIds(petDTO.getMyPicturesMediaIds());
             }
-            if (petDto.getMyVaccinesMediaIds() != null) {
+            if (petDTO.getMyVaccinesMediaIds() != null) {
                 mediaService.assertMediaForPurpose(
-                        petDto.getMyVaccinesMediaIds(), MediaPurpose.VACCINE_RECORD, userId);
-                existingPet.setMyVaccinesMediaIds(petDto.getMyVaccinesMediaIds());
+                        petDTO.getMyVaccinesMediaIds(), MediaPurpose.VACCINE_RECORD, userId);
+                existingPet.setMyVaccinesMediaIds(petDTO.getMyVaccinesMediaIds());
             }
 
             Pet saved = petRepository.save(existingPet);
 
-            if (petDto.getMyPicturesMediaIds() != null) {
+            if (petDTO.getMyPicturesMediaIds() != null) {
                 mediaService.cleanupRemovedMedia(oldPictures, saved.getMyPicturesMediaIds(), userId);
             }
-            if (petDto.getMyVaccinesMediaIds() != null) {
+            if (petDTO.getMyVaccinesMediaIds() != null) {
                 mediaService.cleanupRemovedMedia(oldVaccines, saved.getMyVaccinesMediaIds(), userId);
             }
 

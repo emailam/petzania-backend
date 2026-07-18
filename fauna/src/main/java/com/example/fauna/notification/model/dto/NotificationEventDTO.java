@@ -1,5 +1,6 @@
-package com.example.fauna.notification;
+package com.example.fauna.notification.model.dto;
 
+import com.example.fauna.notification.model.enums.NotificationType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,7 +13,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class NotificationEvent {
+public class NotificationEventDTO {
     private UUID initiatorId;
     private UUID recipientId;
     private UUID entityId;

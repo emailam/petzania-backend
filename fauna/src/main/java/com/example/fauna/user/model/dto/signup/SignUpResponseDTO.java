@@ -1,5 +1,6 @@
-package com.example.fauna.user.dto;
+package com.example.fauna.user.model.dto.signup;
 
+import com.example.fauna.user.model.dto.user.UserProfileDTO;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 

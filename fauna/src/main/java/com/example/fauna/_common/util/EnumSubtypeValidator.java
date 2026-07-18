@@ -1,11 +1,12 @@
-package com.example.fauna._common;
+package com.example.fauna._common.util;
 
+import com.example.fauna._common.annotation.ValidEnum;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
 /**
  * Companion to {@link EnumValidator}: validates {@link ValidEnum} on Java {@link Enum} fields
- * (e.g. {@code PetPostStatus}), after binding from JSON.
+ * (e.g. {@code Gender}), after binding from JSON.
  */
 public class EnumSubtypeValidator implements ConstraintValidator<ValidEnum, Enum<?>> {
 

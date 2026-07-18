@@ -1,4 +1,4 @@
-package com.example.fauna.user.exception;
+package com.example.fauna.user.model.exception;
 
 // 404 not found
 public class UserNotFound extends RuntimeException {

@@ -1,6 +1,6 @@
-package com.example.fauna._cloud.repository;
+package com.example.fauna.cloud.repository;
 
-import com.example.fauna._cloud.model.entity.Media;
+import com.example.fauna.cloud.model.entity.Media;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

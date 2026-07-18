@@ -1,4 +1,4 @@
-package com.example.fauna.notification.service;
+package com.example.fauna.notification.service.impl;
 
 import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.repository.NotificationRepository;
@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import java.util.Objects;
 import java.util.UUID;
 
-import static com.example.fauna._common.Constants.NOTIF_UNREAD_KEY_PREFIX;
+import static com.example.fauna.notification.constant.NotificationConstants.NOTIF_UNREAD_KEY_PREFIX;
 
 @Service
 @RequiredArgsConstructor

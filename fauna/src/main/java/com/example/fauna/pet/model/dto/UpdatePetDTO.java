@@ -1,8 +1,9 @@
-package com.example.fauna.pet.model;
+package com.example.fauna.pet.model.dto;
 
-import com.example.fauna._common.Constants;
-import com.example.fauna._common.ValidEnum;
+import com.example.fauna.cloud.constant.CloudConstants;
+import com.example.fauna._common.annotation.ValidEnum;
 import com.example.fauna.pet.model.enums.Gender;
+import com.example.fauna.pet.model.enums.PetSpecies;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Size;
@@ -40,10 +41,10 @@ public class UpdatePetDTO {
     private PetSpecies species;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Size(max = Constants.MAX_VACCINE_RECORDS, message = "At most {max} vaccine media items.")
+    @Size(max = CloudConstants.MAX_VACCINE_RECORDS, message = "At most {max} vaccine media items.")
     private List<UUID> myVaccinesMediaIds;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Size(max = Constants.MAX_PET_GALLERY_IMAGES, message = "At most {max} picture media items.")
+    @Size(max = CloudConstants.MAX_PET_GALLERY_IMAGES, message = "At most {max} picture media items.")
     private List<UUID> myPicturesMediaIds;
 }

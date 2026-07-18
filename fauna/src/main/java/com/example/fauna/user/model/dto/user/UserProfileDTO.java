@@ -1,4 +1,4 @@
-package com.example.fauna.user.dto;
+package com.example.fauna.user.model.dto.user;
 
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.fasterxml.jackson.annotation.JsonProperty;

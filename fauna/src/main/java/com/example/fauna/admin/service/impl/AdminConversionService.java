@@ -1,8 +1,11 @@
-package com.example.fauna.admin.service;
+package com.example.fauna.admin.service.impl;
 
-import com.example.fauna.admin.model.Admin;
-import com.example.fauna.admin.model.AdminDTO;
+import com.example.fauna.admin.model.entity.Admin;
+import com.example.fauna.admin.model.dto.AdminDTO;
+import com.example.fauna.admin.service.contract.IAdminConversionService;
+import org.springframework.stereotype.Service;
 
+@Service
 public class AdminConversionService implements IAdminConversionService {
     @Override
     public AdminDTO mapToAdminDTO(Admin admin) {
@@ -10,12 +13,11 @@ public class AdminConversionService implements IAdminConversionService {
             return null;
         }
 
-        return new AdminDTO(
-                admin.getAdminId(),
-                admin.getUsername(),
-                admin.getPassword(),
-                admin.getRole()
-        );
+        AdminDTO dto = new AdminDTO();
+        dto.setAdminId(admin.getAdminId());
+        dto.setUsername(admin.getUsername());
+        dto.setAdminRole(admin.getRole());
+        return dto;
     }
 
 

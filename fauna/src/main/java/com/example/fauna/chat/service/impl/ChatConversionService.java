@@ -1,10 +1,10 @@
-package com.example.fauna._chat.service.impl;
+package com.example.fauna.chat.service.impl;
 
-import com.example.fauna._chat.service.contract.IChatConversionService;
-import com.example.fauna._chat.model.dto.UserChatDTO;
-import com.example.fauna._chat.model.dto.ChatDTO;
-import com.example.fauna._chat.model.entity.Chat;
-import com.example.fauna._chat.model.entity.UserChat;
+import com.example.fauna.chat.service.contract.IChatConversionService;
+import com.example.fauna.chat.model.dto.UserChatDTO;
+import com.example.fauna.chat.model.dto.ChatDTO;
+import com.example.fauna.chat.model.entity.Chat;
+import com.example.fauna.chat.model.entity.UserChat;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;

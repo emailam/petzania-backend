@@ -1,6 +1,6 @@
-package com.example.fauna._app.repository;
+package com.example.fauna.app.repository;
 
-import com.example.fauna._app.model.entity.AppConfig;
+import com.example.fauna.app.model.entity.AppConfig;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

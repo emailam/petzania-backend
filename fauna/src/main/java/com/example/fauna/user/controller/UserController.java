@@ -1,14 +1,26 @@
-package com.example.fauna.user;
+package com.example.fauna.user.controller;
 
-import com.example.fauna._common.RateLimit;
-import com.example.fauna._common.RefreshTokenDTO;
-import com.example.fauna._common.TokenDTO;
-import com.example.fauna.user.dto.*;
-import com.example.fauna.user.service.IUserService;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna._common.model.dto.RefreshTokenDTO;
+import com.example.fauna._common.model.dto.TokenDTO;
+import com.example.fauna.user.model.dto.email.EmailDTO;
+import com.example.fauna.user.model.dto.login.LoginUserDTO;
+import com.example.fauna.user.model.dto.login.LogoutDTO;
+import com.example.fauna.user.model.dto.login.UserResponseLoginDTO;
+import com.example.fauna.user.model.dto.otp.OTPValidationDTO;
+import com.example.fauna.user.model.dto.password.ChangePasswordDTO;
+import com.example.fauna.user.model.dto.password.ResetPasswordDTO;
+import com.example.fauna.user.model.dto.profile_picture.ProfilePictureDTO;
+import com.example.fauna.user.model.dto.signup.SignUpResponseDTO;
+import com.example.fauna.user.model.dto.user.RegisterUserDTO;
+import com.example.fauna.user.model.dto.user.SystemBlockUserDTO;
+import com.example.fauna.user.model.dto.user.UpdateUserProfileDTO;
+import com.example.fauna.user.model.misc.UserPrincipal;
+import com.example.fauna.user.model.dto.user.UserProfileDTO;
+import com.example.fauna.user.service.contract.IUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +35,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/user/auth")
 @RequiredArgsConstructor
-@Slf4j
 @Tag(name = "User Authentication", description = "Operations related to user authentication and account management")
 public class UserController {
     private final IUserService userService;
@@ -35,8 +46,6 @@ public class UserController {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         Object principal = authentication.getPrincipal();
         if (principal instanceof UserPrincipal userPrincipal) {
-            log.info("authenticated user's email= " + ((UserPrincipal) principal).getEmail());
-            log.info("logged out user's email= " + logoutDTO.getEmail());
             if (!userPrincipal.getEmail().equals(logoutDTO.getEmail())) {
                 throw new AccessDeniedException("Undoable operation");
             }
@@ -72,8 +81,8 @@ public class UserController {
 
     @Operation(summary = "Login user")
     @PostMapping("/login")
-    public ResponseEntity<ResponseLoginDTO> login(@RequestBody @Valid LoginUserDTO loginUserDTO) {
-        ResponseLoginDTO token = userService.login(loginUserDTO);
+    public ResponseEntity<UserResponseLoginDTO> login(@RequestBody @Valid LoginUserDTO loginUserDTO) {
+        UserResponseLoginDTO token = userService.login(loginUserDTO);
         return ResponseEntity.status(HttpStatus.OK).body(token);
     }
 
@@ -100,8 +109,6 @@ public class UserController {
         Object principal = authentication.getPrincipal();
 
         if (principal instanceof UserPrincipal userPrincipal) {
-            log.info(String.valueOf(((UserPrincipal) principal).getUserId()));
-            log.info(String.valueOf(userId));
             if (!userPrincipal.getUserId().equals(userId)) {
                 throw new AccessDeniedException("You can only update your own profile");
             }

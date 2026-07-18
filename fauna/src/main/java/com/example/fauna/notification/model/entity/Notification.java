@@ -1,6 +1,8 @@
-package com.example.fauna.notification;
+package com.example.fauna.notification.model.entity;
 
 
+import com.example.fauna.notification.model.enums.NotificationStatus;
+import com.example.fauna.notification.model.enums.NotificationType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -39,7 +41,7 @@ public class Notification {
     @Column(name = "entity_id")
     private UUID entityId;
 
-    @Column(name = "message", nullable = false, length = 255)
+    @Column(name = "message", nullable = false)
     private String message;
 
     @Enumerated(EnumType.STRING)

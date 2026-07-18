@@ -1,6 +1,6 @@
-package com.example.fauna._chat.repository;
+package com.example.fauna.chat.repository;
 
-import com.example.fauna._chat.model.entity.UserChat;
+import com.example.fauna.chat.model.entity.UserChat;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

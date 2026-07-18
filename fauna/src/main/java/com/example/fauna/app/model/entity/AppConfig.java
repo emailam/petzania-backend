@@ -1,4 +1,4 @@
-package com.example.fauna._app.model.entity;
+package com.example.fauna.app.model.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;

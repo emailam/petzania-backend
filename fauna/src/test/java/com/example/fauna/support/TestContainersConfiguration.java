@@ -1,9 +1,15 @@
 package com.example.fauna.support;
 
+import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.cloud.service.impl.MediaService;
+import com.example.fauna.cloud.service.noop.NoopCloudService;
+import com.example.fauna.cloud.service.contract.ICloudService;
 import com.redis.testcontainers.RedisContainer;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
@@ -15,6 +21,13 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestContainersConfiguration {
+
+    @Bean
+    @Primary
+    ICloudService testCloudService(MediaRepository mediaRepository,
+                                   @Lazy MediaService mediaService) {
+        return new NoopCloudService(mediaRepository, mediaService);
+    }
 
     @Bean
     @ServiceConnection

@@ -1,8 +1,11 @@
-package com.example.fauna.pet.service;
+package com.example.fauna.pet.service.impl;
 
+import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.dto.PetDTO;
-import com.example.fauna.user.UserNotFound;
+import com.example.fauna.pet.service.contract.IPetConversionService;
+import com.example.fauna.user.model.exception.UserNotFound;
+import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -14,8 +17,11 @@ import java.time.Period;
 @AllArgsConstructor
 @Transactional
 public class PetConversionService implements IPetConversionService {
+    private final UserRepository userRepository;
+    private final MediaService mediaService;
+
     @Override
-    public PetDTO mapToPetDto(Pet pet) {
+    public PetDTO mapToPetDTO(Pet pet) {
         if (pet == null) {
             return null;
         }
@@ -35,22 +41,22 @@ public class PetConversionService implements IPetConversionService {
     }
 
     @Override
-    public Pet mapToPet(PetDTO petDto) {
+    public Pet mapToPet(PetDTO petDTO) {
         Pet pet = new Pet();
 
-        pet.setName(petDto.getName());
-        pet.setDescription(petDto.getDescription());
-        pet.setGender(petDto.getGender());
-        pet.setDateOfBirth(petDto.getDateOfBirth());
-        pet.setBreed(petDto.getBreed());
-        pet.setSpecies(petDto.getSpecies());
-        pet.setMyVaccinesMediaIds(petDto.getMyVaccinesMediaIds());
-        pet.setMyPicturesMediaIds(petDto.getMyPicturesMediaIds());
+        pet.setName(petDTO.getName());
+        pet.setDescription(petDTO.getDescription());
+        pet.setGender(petDTO.getGender());
+        pet.setDateOfBirth(petDTO.getDateOfBirth());
+        pet.setBreed(petDTO.getBreed());
+        pet.setSpecies(petDTO.getSpecies());
+        pet.setMyVaccinesMediaIds(petDTO.getMyVaccinesMediaIds());
+        pet.setMyPicturesMediaIds(petDTO.getMyPicturesMediaIds());
 
-        if (!userRepository.existsById(petDto.getUserId())) {
+        if (!userRepository.existsById(petDTO.getUserId())) {
             throw new UserNotFound("User not found");
         }
-        pet.setUserId(petDto.getUserId());
+        pet.setUserId(petDTO.getUserId());
 
         return pet;
     }

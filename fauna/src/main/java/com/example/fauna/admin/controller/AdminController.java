@@ -1,20 +1,24 @@
-package com.example.fauna.admin;
+package com.example.fauna.admin.controller;
 
-import com.example.fauna._common.RateLimit;
-import com.example.fauna._common.RefreshTokenDTO;
-import com.example.fauna._common.TokenDTO;
-import com.example.fauna.admin.model.*;
-import com.example.fauna.admin.service.IAdminService;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna._common.model.dto.RefreshTokenDTO;
+import com.example.fauna._common.model.dto.TokenDTO;
+import com.example.fauna.admin.model.dto.AdminDTO;
+import com.example.fauna.admin.model.dto.AdminLogoutDTO;
+import com.example.fauna.admin.model.dto.AdminResponseLoginDTO;
+import com.example.fauna.admin.model.dto.LoginAdminDTO;
+import com.example.fauna.admin.model.entity.Admin;
+import com.example.fauna.admin.model.exception.AdminNotFound;
+import com.example.fauna.admin.model.misc.AdminPrincipal;
+import com.example.fauna.admin.service.contract.IAdminConversionService;
+import com.example.fauna.admin.service.contract.IAdminService;
 import com.example.fauna.app.model.dto.AppConfigEntryDTO;
 import com.example.fauna.app.service.contract.IAppConfigService;
-import com.example.fauna.user.model.dto.login.ResponseLoginDTO;
-import com.example.fauna.user.service.contract.IUserConversionService;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -28,25 +32,18 @@ import java.util.UUID;
 @RestController
 @RequestMapping("api")
 @Tag(name = "Admin", description = "Endpoints for admin management and authentication")
-@Slf4j
 public class AdminController {
     private final IAdminService adminService;
-    private final IUserConversionService dtoConversionService;
+    private final IAdminConversionService adminConversionService;
     private final IAppConfigService appConfigService;
-
-
-    @Operation(summary = "Refresh access token using a refresh token")
-    @PostMapping("/admin/refresh-token")
-    public ResponseEntity<TokenDTO> refreshToken(@RequestBody RefreshTokenDTO refreshTokenDTO){
-        return ResponseEntity.status(HttpStatus.OK).body(adminService.refreshToken(refreshTokenDTO.getRefreshToken()));
-    }
 
     @Operation(summary = "Admin login and generate tokens")
     @PostMapping("/admin/login")
-    public ResponseEntity<ResponseLoginDTO> login(@RequestBody @Valid LoginAdminDTO loginAdminDTO) {
-        ResponseLoginDTO token = adminService.login(loginAdminDTO);
+    public ResponseEntity<AdminResponseLoginDTO> login(@RequestBody @Valid LoginAdminDTO loginAdminDTO) {
+        AdminResponseLoginDTO token = adminService.login(loginAdminDTO);
         return ResponseEntity.status(HttpStatus.OK).body(token);
     }
+
 
     @Operation(summary = "Admin logout and invalidate refresh token")
     @PostMapping("/admin/logout")
@@ -56,18 +53,6 @@ public class AdminController {
         return ResponseEntity.ok("Admin logged out successfully");
     }
 
-    @Operation(summary = "Create a new admin account")
-    @PostMapping(path = "/admin/create")
-    @RateLimit
-    public ResponseEntity<AdminDTO> createAdmin(@RequestBody @Valid AdminDTO adminDto) {
-        Admin admin = dtoConversionService.mapToAdmin(adminDto);
-        Admin createdAdmin = adminService.saveAdmin(admin);
-        log.info("Admin: {}", admin);
-        return new ResponseEntity<>(
-                dtoConversionService.mapToAdminDTO(createdAdmin),
-                HttpStatus.CREATED
-        );
-    }
 
     @Operation(summary = "Get an admin by ID")
     @GetMapping(path = "/admin/{id}")
@@ -75,9 +60,10 @@ public class AdminController {
     public ResponseEntity<AdminDTO> getAdminById(@PathVariable("id") UUID adminId) {
         Admin admin = adminService.getAdminById(adminId)
                 .orElseThrow(() -> new AdminNotFound("Admin not found with ID: " + adminId));
-        AdminDTO adminDto = dtoConversionService.mapToAdminDTO(admin);
+        AdminDTO adminDto = adminConversionService.mapToAdminDTO(admin);
         return new ResponseEntity<>(adminDto, HttpStatus.OK);
     }
+
 
     @Operation(summary = "Retrieve all admins")
     @GetMapping(path = "/admin/get-all")
@@ -86,16 +72,35 @@ public class AdminController {
         return ResponseEntity.ok(adminService.getAllAdmins());
     }
 
+
+    @Operation(summary = "Create a new admin account")
+    @PostMapping(path = "/admin/create")
+    @RateLimit
+    public ResponseEntity<AdminDTO> createAdmin(@RequestBody @Valid AdminDTO adminDto) {
+        Admin admin = adminConversionService.mapToAdmin(adminDto);
+        Admin createdAdmin = adminService.saveAdmin(admin);
+        return new ResponseEntity<>(
+                adminConversionService.mapToAdminDTO(createdAdmin),
+                HttpStatus.CREATED
+        );
+    }
+
+
     @Operation(summary = "Delete an admin by ID")
     @DeleteMapping("/admin/delete/{id}")
     @RateLimit
     public ResponseEntity<Void> deleteAdminById(@PathVariable("id") UUID adminId) {
-        if (!adminService.existsById(adminId)) {
-            throw new AdminNotFound("Admin not found with ID: " + adminId);
-        }
         adminService.deleteById(adminId);
         return ResponseEntity.noContent().build();
     }
+
+
+    @Operation(summary = "Refresh access token using a refresh token")
+    @PostMapping("/admin/refresh-token")
+    public ResponseEntity<TokenDTO> refreshToken(@RequestBody RefreshTokenDTO refreshTokenDTO){
+        return ResponseEntity.status(HttpStatus.OK).body(adminService.refreshToken(refreshTokenDTO.getRefreshToken()));
+    }
+
 
     @Operation(
             summary = "Get app config by key",
@@ -106,6 +111,7 @@ public class AdminController {
     public ResponseEntity<AppConfigEntryDTO> getAppConfig(@PathVariable("key") String key) {
         return ResponseEntity.ok(appConfigService.getConfig(key));
     }
+
 
     @Operation(
             summary = "Update app config by key",

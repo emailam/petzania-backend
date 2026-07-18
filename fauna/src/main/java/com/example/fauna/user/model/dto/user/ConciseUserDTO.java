@@ -1,4 +1,4 @@
-package com.example.fauna.user.dto;
+package com.example.fauna.user.model.dto.user;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

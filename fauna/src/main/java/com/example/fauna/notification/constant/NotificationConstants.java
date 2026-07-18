@@ -1,4 +1,4 @@
-package com.example.fauna.notification;
+package com.example.fauna.notification.constant;
 
 public final class NotificationConstants {
     private NotificationConstants(){

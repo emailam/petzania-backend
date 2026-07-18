@@ -1,5 +1,7 @@
-package com.example.fauna.notification;
+package com.example.fauna.notification.model.dto;
 
+import com.example.fauna.notification.model.enums.NotificationStatus;
+import com.example.fauna.notification.model.enums.NotificationType;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

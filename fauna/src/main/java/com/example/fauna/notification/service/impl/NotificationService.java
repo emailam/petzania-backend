@@ -1,4 +1,4 @@
-package com.example.fauna.notification.service;
+package com.example.fauna.notification.service.impl;
 
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.dto.NotificationDTO;
@@ -8,11 +8,9 @@ import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.notification.service.contract.INotificationConversionService;
 import com.example.fauna.notification.service.contract.INotificationService;
 import com.example.fauna.notification.service.contract.INotificationWebSocketService;
-import com.example.fauna.user.UserNotFound;
-import com.example.fauna.user.UserRepository;
-import com.example.fauna.user.IUserConversionService;
+import com.example.fauna.user.model.exception.UserNotFound;
+import com.example.fauna.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -25,7 +23,6 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Transactional
-@Slf4j
 public class NotificationService implements INotificationService {
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
@@ -43,7 +40,6 @@ public class NotificationService implements INotificationService {
 
     @Override
     public Page<NotificationDTO> getNotificationsByRecipient(UUID recipientId, int page, int size, String sortBy, String direction) {
-        log.info("Getting notifications for recipient: {}", recipientId);
         isUserExists(recipientId);
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
@@ -52,7 +48,6 @@ public class NotificationService implements INotificationService {
 
     @Override
     public int getUnreadNotificationCount(UUID recipientId) {
-        log.info("Getting unread notification count for recipient: {}", recipientId);
         isUserExists(recipientId);
         return unreadCounter.getCount(recipientId);
     }
@@ -60,7 +55,6 @@ public class NotificationService implements INotificationService {
     @Override
     @Transactional
     public boolean markAsRead(UUID ownerId, UUID notificationId) {
-        log.info("Marking notification as read: {}", notificationId);
         isUserExists(ownerId);
         Notification notification = notificationRepository.findById(notificationId).orElseThrow(() -> new NotificationNotFound("Notification does not exist"));
         if (notification.getRecipientId().equals(ownerId)) {
@@ -80,7 +74,6 @@ public class NotificationService implements INotificationService {
 
     @Override
     public boolean markAllRead(UUID ownerId) {
-        log.info("Marking all notifications as read for userId: {}", ownerId);
         isUserExists(ownerId);
         int updatedRows = notificationRepository.markAllAsRead(ownerId);
         if (updatedRows > 0) {
@@ -95,7 +88,6 @@ public class NotificationService implements INotificationService {
 
     @Override
     public boolean deleteNotification(UUID ownerId, UUID notificationId) {
-        log.info("Deleting notification: {}", notificationId);
         isUserExists(ownerId);
         Notification notification = notificationRepository.findById(notificationId).orElseThrow(() -> new NotificationNotFound("Notification does not exist"));
         if (notification.getRecipientId().equals(ownerId)) {

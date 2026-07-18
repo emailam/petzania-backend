@@ -1,10 +1,13 @@
-package com.example.fauna.social.service;
+package com.example.fauna.social.service.impl;
 
 
 import com.example.fauna.social.model.entity.Block;
 import com.example.fauna.social.model.dto.BlockDTO;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.model.dto.FollowDTO;
+import com.example.fauna.social.service.contract.ISocialConversionService;
+import com.example.fauna.user.service.contract.IUserConversionService;
+import com.example.fauna.user.service.contract.IUserService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -12,15 +15,17 @@ import org.springframework.stereotype.Service;
 @Service
 @AllArgsConstructor
 @Transactional
-public class SocialConversionService implements ISocialConversionService{
+public class SocialConversionService implements ISocialConversionService {
+    private final IUserConversionService userConversionService;
+    private final IUserService userService;
     @Override
     public FollowDTO mapToFollowDTO(Follow follow) {
         if (follow == null) return null;
 
         return FollowDTO.builder()
                 .followId(follow.getId())
-                .follower(mapToUserDTO(getUser(follow.getFollowerId())))
-                .followed(mapToUserDTO(getUser(follow.getFollowedId())))
+                .follower(userConversionService.mapToUserDTO(userService.getUser(follow.getFollowerId())))
+                .followed(userConversionService.mapToUserDTO(userService.getUser(follow.getFollowedId())))
                 .createdAt(follow.getCreatedAt())
                 .build();
     }
@@ -32,8 +37,8 @@ public class SocialConversionService implements ISocialConversionService{
 
         return BlockDTO.builder()
                 .blockId(block.getBlockId())
-                .blocker(mapToUserDTO(getUser(block.getBlockerId())))
-                .blocked(mapToUserDTO(getUser(block.getBlockedId())))
+                .blocker(userConversionService.mapToUserDTO(userService.getUser(block.getBlockerId())))
+                .blocked(userConversionService.mapToUserDTO(userService.getUser(block.getBlockedId())))
                 .createdAt(block.getCreatedAt())
                 .build();
     }

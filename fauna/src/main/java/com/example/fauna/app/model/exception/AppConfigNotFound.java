@@ -1,4 +1,4 @@
-package com.example.fauna._app.model.exception;
+package com.example.fauna.app.model.exception;
 
 public class AppConfigNotFound extends RuntimeException {
     public AppConfigNotFound(String message) {

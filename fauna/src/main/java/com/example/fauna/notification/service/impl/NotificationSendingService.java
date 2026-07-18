@@ -1,4 +1,4 @@
-package com.example.fauna.notification.service;
+package com.example.fauna.notification.service.impl;
 
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.dto.NotificationEventDTO;
@@ -6,8 +6,7 @@ import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.notification.service.contract.INotificationConversionService;
 import com.example.fauna.notification.service.contract.INotificationWebSocketService;
-import com.example.fauna.user.UserRepository;
-import com.example.fauna.user.IUserConversionService;
+import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,11 +26,6 @@ public class NotificationSendingService {
     @Transactional
     public void sendNotification(NotificationEventDTO event) {
         try {
-            if (event.getType() == NotificationType.PET_POST_DELETED) {
-                notificationRepository.deleteByEntityId(event.getEntityId());
-                log.info("Deleted notifications for event {}", event);
-                return;
-            }
             if (event.getInitiatorId() == event.getRecipientId()) {
                 return;
             }
@@ -49,12 +43,9 @@ public class NotificationSendingService {
                 unreadCounter.increment(event.getRecipientId());
 
                 webSocketService.sendNotificationToUser(event.getRecipientId(), notificationConversionService.toNotificationDTO(savedNotification));
-
-                log.info("Received new notification: {}", savedNotification);
-                log.info("Notification processed successfully with ID: {}", savedNotification.getNotificationId());
             }
         } catch (Exception ex) {
-            log.error("Error processing notification event: {}", event, ex);
+            log.error("notification failed", ex);
         }
     }
 }

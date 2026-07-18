@@ -1,5 +1,6 @@
-package com.example.fauna._common;
+package com.example.fauna._common.util;
 
+import com.example.fauna._common.annotation.ValidEnum;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 

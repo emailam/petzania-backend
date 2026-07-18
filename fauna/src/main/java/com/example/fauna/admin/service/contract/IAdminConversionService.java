@@ -1,7 +1,7 @@
-package com.example.fauna.admin.service;
+package com.example.fauna.admin.service.contract;
 
-import com.example.fauna.admin.model.Admin;
-import com.example.fauna.admin.model.AdminDTO;
+import com.example.fauna.admin.model.entity.Admin;
+import com.example.fauna.admin.model.dto.AdminDTO;
 
 public interface IAdminConversionService {
     public AdminDTO mapToAdminDTO(Admin admin);

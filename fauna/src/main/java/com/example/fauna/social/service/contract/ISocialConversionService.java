@@ -1,4 +1,4 @@
-package com.example.fauna.social.service;
+package com.example.fauna.social.service.contract;
 
 
 import com.example.fauna.social.model.entity.Block;

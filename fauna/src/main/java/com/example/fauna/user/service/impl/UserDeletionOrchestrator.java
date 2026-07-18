@@ -1,12 +1,11 @@
-package com.example.fauna.user.service;
+package com.example.fauna.user.service.impl;
 
-import com.example.fauna.pet_post.repository.PetPostReactionRepository;
-import com.example.fauna.pet_post.repository.PetPostRepository;
+import com.example.fauna._common.service.contract.IPresenceService;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.social.repository.FollowRepository;
-import com.example.fauna.message.repository.MessageReactionRepository;
-import com.example.fauna.message.repository.MessageRepository;
+import com.example.fauna.chat.repository.MessageReactionRepository;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.cloud.repository.MediaRepository;
@@ -30,8 +29,6 @@ public class UserDeletionOrchestrator {
 
     private final PetRepository petRepository;
     private final MediaRepository mediaRepository;
-    private final PetPostRepository petPostRepository;
-    private final PetPostReactionRepository petPostReactionRepository;
     private final ChatRepository chatRepository;
     private final UserChatRepository userChatRepository;
     private final MessageRepository messageRepository;
@@ -54,9 +51,7 @@ public class UserDeletionOrchestrator {
         userChatRepository.softDeleteByChatParticipant(userId, now);
         chatRepository.softDeleteByParticipant(userId, now);
 
-        // Pets and pet posts.
-        petPostRepository.softDeleteByOwner(userId, now);
-        petPostReactionRepository.softDeleteByUser(userId, now);
+        // Pets and media.
         petRepository.softDeleteByUser(userId, now);
         mediaRepository.softDeleteByUser(userId, now);
 
@@ -72,4 +67,6 @@ public class UserDeletionOrchestrator {
         notificationUnreadCounterService.reset(userId);
         userCoreCacheService.evict(userId);
 
-        log.info("Soft deleted all data for user 
+        log.info("user soft-deleted");
+    }
+}

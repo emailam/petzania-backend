@@ -1,6 +1,6 @@
-package com.example.fauna._common.service;
+package com.example.fauna._common.service.impl;
 
-import com.example.fauna.admin.model.AdminPrincipal;
+import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -17,10 +17,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
-import static com.example.fauna._common.Constants.ROLE_ADMIN;
-import static com.example.fauna._common.Constants.ROLE_SUPER_ADMIN;
-import static com.example.fauna._common.Constants.STARTING_WITH_STRING;
-import static com.example.fauna._common.Constants.START_INDEX;
+import static com.example.fauna._common.constant.CommonConstants.ROLE_ADMIN;
+import static com.example.fauna._common.constant.CommonConstants.ROLE_SUPER_ADMIN;
+import static com.example.fauna._common.constant.CommonConstants.STARTING_WITH_STRING;
+import static com.example.fauna._common.constant.CommonConstants.START_INDEX;
 
 @Service
 @Slf4j
@@ -108,7 +108,7 @@ public class JWTService {
             return extractExpiration(token).before(new Date());
         } catch (io.jsonwebtoken.ExpiredJwtException ex) {
             // If the JWT is expired
-            log.error("This token {} is expired", token);
+            log.warn("token expired");
             return true;
         }
     }
@@ -132,7 +132,7 @@ public class JWTService {
             }
             return !isTokenExpired(token);
         } catch (Exception e) {
-            log.debug("Invalid admin access token", e);
+            log.debug("invalid admin token", e);
             return false;
         }
     }

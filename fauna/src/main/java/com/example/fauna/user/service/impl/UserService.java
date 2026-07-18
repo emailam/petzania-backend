@@ -1,17 +1,29 @@
-package com.example.fauna.user.service;
+package com.example.fauna.user.service.impl;
 
-import com.example.fauna._common.*;
+import com.example.fauna._common.model.exception.RefreshTokenNotValid;
+import com.example.fauna._common.model.dto.TokenDTO;
+import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna._common.service.contract.IPresenceService;
+import com.example.fauna._common.service.impl.JWTService;
+import com.example.fauna._common.service.impl.RefreshTokenService;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.cloud.service.impl.MediaService;
-import com.example.fauna.user.dto.*;
-import com.example.fauna.user.dto.login.LoginUserDTO;
-import com.example.fauna.user.dto.login.LogoutDTO;
-import com.example.fauna.user.dto.login.ResponseLoginDTO;
-import com.example.fauna.user.dto.password.ChangePasswordDTO;
-import com.example.fauna.user.entity.User;
-import com.example.fauna.user.exception.*;
+import com.example.fauna.user.model.dto.email.EmailDTO;
+import com.example.fauna.user.model.dto.email.EmailRequestDTO;
+import com.example.fauna.user.model.dto.login.LoginUserDTO;
+import com.example.fauna.user.model.dto.login.LogoutDTO;
+import com.example.fauna.user.model.dto.login.UserResponseLoginDTO;
+import com.example.fauna.user.model.dto.otp.OTPValidationDTO;
+import com.example.fauna.user.model.dto.password.ChangePasswordDTO;
+import com.example.fauna.user.model.dto.profile_picture.ProfilePictureDTO;
+import com.example.fauna.user.model.dto.user.*;
+import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.model.exception.*;
 import com.example.fauna.user.repository.UserRepository;
+import com.example.fauna.user.service.contract.IEmailService;
+import com.example.fauna.user.service.contract.IUserConversionService;
+import com.example.fauna.user.service.contract.IUserService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,7 +72,6 @@ public class UserService implements IUserService {
     public UserProfileDTO registerUser(RegisterUserDTO registerUserDTO) {
         // convert to regular user.
         User user = converter.mapToUser(registerUserDTO);
-        log.info("Sending an email to the user...");
         if (userRepository.existsByUsernameIncludingDeleted(user.getUsername())) {
             throw new UserUsernameAlreadyExists("Username '" + user.getUsername() + "' already exists");
         } else if (userRepository.existsByEmailIncludingDeleted(user.getEmail())) {
@@ -73,13 +84,10 @@ public class UserService implements IUserService {
 
         // send verification code.
         try {
-            log.info("About to send verification code to: {}", user.getEmail());
             sendVerificationCode(user.getEmail());
-            log.info("Verification code sent successfully");
         } catch (Exception e) {
-            log.error("Failed to send verification code: " + e.getMessage());
-            e.printStackTrace();
-            // Don't throw the exception here to avoid breaking the regist#ration flow
+            log.error("verification email failed", e);
+            // Don't throw the exception here to avoid breaking the registration flow
             // The user is already saved, we just couldn't send the email
         }
 
@@ -151,12 +159,11 @@ public class UserService implements IUserService {
     }
 
     @Override
-    public ResponseLoginDTO login(LoginUserDTO loginUserDTO) {
+    public UserResponseLoginDTO login(LoginUserDTO loginUserDTO) {
         User user = userRepository.findByEmailIgnoreCase(loginUserDTO.getEmail()).orElseThrow(() -> new InvalidUserCredentials("Email is incorrect"));
 
         Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(user.getEmail(), loginUserDTO.getPassword()));
         if (authentication.isAuthenticated()) {
-            log.info("valid credentials");
             if (!user.isVerified()) {
                 throw new UserNotVerified("User is not verified");
             }
@@ -170,9 +177,9 @@ public class UserService implements IUserService {
                     jwtService.generateRefreshToken(user.getEmail(), "ROLE_USER"));
             UUID userId = user.getUserId();
 
-            return new ResponseLoginDTO(message, tokenDTO, userId);
+            return new UserResponseLoginDTO(message, tokenDTO, userId);
         } else {
-            log.error("invalid credentials");
+            log.warn("invalid credentials");
             throw new InvalidUserCredentials("Email or password is incorrect");
         }
     }
@@ -367,7 +374,6 @@ public class UserService implements IUserService {
         if (user.isBlocked()) {
             throw new UserIsSystematicallyBlocked("User is blocked");
         }
-        log.info("User email is: {}", email);
 //        String otp = String.format("%06d", new java.util.Random().nextInt(1000000));
         String otp = "780023";
         user.setVerificationCode(otp);
@@ -386,15 +392,11 @@ public class UserService implements IUserService {
                         "Petzania Team."
         );
 
-        log.info("Email sender configured as: {}", emailSender);
-        log.info("About to send email with OTP: {}", otp);
-
         // send the email.
         emailService.sendEmail(emailRequestDTO);
 
         // save the user in the database.
         userRepository.save(user);
-        log.info("User saved with verification code");
     }
 
     @Override
@@ -426,6 +428,8 @@ public class UserService implements IUserService {
         return userRepository.findById(userId).map(existingUser -> {
             Optional.ofNullable(updateUserProfileDto.getName()).ifPresent(existingUser::setName);
             Optional.ofNullable(updateUserProfileDto.getBio()).ifPresent(existingUser::setBio);
+            Optional.ofNullable(updateUserProfileDto.getLatitude()).ifPresent(existingUser::setLatitude);
+            Optional.ofNullable(updateUserProfileDto.getLongitude()).ifPresent(existingUser::setLongitude);
 
             UUID profilePictureMediaId = updateUserProfileDto.getProfilePictureMediaId();
             if (profilePictureMediaId != null) {

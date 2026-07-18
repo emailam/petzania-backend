@@ -1,18 +1,23 @@
-package com.example.fauna.admin.service;
+package com.example.fauna.admin.service.impl;
 
 import com.example.fauna._common.service.impl.JWTService;
 import com.example.fauna._common.model.exception.RefreshTokenNotValid;
 import com.example.fauna._common.service.impl.RefreshTokenService;
 import com.example.fauna._common.model.dto.TokenDTO;
-import com.example.fauna.admin.model.*;
+import com.example.fauna.admin.model.dto.AdminDTO;
+import com.example.fauna.admin.model.entity.*;
+import com.example.fauna.admin.model.misc.*;
+import com.example.fauna.admin.model.exception.*;
+import com.example.fauna.admin.model.dto.AdminLogoutDTO;
 import com.example.fauna.admin.model.dto.AdminResponseLoginDTO;
+import com.example.fauna.admin.model.dto.LoginAdminDTO;
 import com.example.fauna.admin.repository.AdminRepository;
-import com.example.fauna.user.model.dto.login.UserResponseLoginDTO;
-import com.example.fauna.user.model.exception.UserUsernameAlreadyExists;
+import com.example.fauna.admin.service.contract.IAdminConversionService;
+import com.example.fauna.admin.service.contract.IAdminService;
+import com.example.fauna.admin.model.exception.AdminNotFound;
 import io.jsonwebtoken.JwtException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -27,7 +32,6 @@ import java.util.stream.Collectors;
 @Service
 @AllArgsConstructor
 @Transactional
-@Slf4j
 public class AdminService implements IAdminService {
     private final AdminRepository adminRepository;
     private final AuthenticationManager authenticationManager;
@@ -41,22 +45,11 @@ public class AdminService implements IAdminService {
         Authentication authentication = authenticationManager
                 .authenticate(new UsernamePasswordAuthenticationToken(loginAdminDTO.getUsername(), loginAdminDTO.getPassword()));
         AdminPrincipal adminPrincipal = (AdminPrincipal) authentication.getPrincipal();
-        AdminRole adminRole = adminPrincipal.getRole();
-        if (authentication.isAuthenticated()) {
-            String role;
-            if (adminRole == AdminRole.SUPER_ADMIN) {
-                role = "ROLE_SUPER_ADMIN";
-            } else {
-                role = "ROLE_ADMIN";
-            }
-            String message = "Successful login";
-            TokenDTO tokenDTO = new TokenDTO(jwtService.generateAccessToken(loginAdminDTO.getUsername(), role),
-                    jwtService.generateRefreshToken(loginAdminDTO.getUsername(), role));
-            UUID adminId = adminPrincipal.getAdminId();
-            return new AdminResponseLoginDTO(message, tokenDTO, adminId);
-        } else {
-            throw new AdminNotFound("Email or password is incorrect");
-        }
+        String role = "ROLE_" + adminPrincipal.getRole().name();
+        String username = adminPrincipal.getUsername();
+        TokenDTO tokenDTO = new TokenDTO(jwtService.generateAccessToken(username, role),
+                jwtService.generateRefreshToken(username, role));
+        return new AdminResponseLoginDTO("Successful login", tokenDTO, adminPrincipal.getAdminId());
     }
 
     @Override
@@ -71,17 +64,14 @@ public class AdminService implements IAdminService {
         try{
             role = jwtService.extractRole(refreshToken);
         } catch(JwtException e){
-            log.info("Admin logout skipped: invalid/expired token, user={}", username);
             return; // expired / malformed token, bad signature - nothing to revoke
         }
 
         if (role == null || (!role.equals("ROLE_ADMIN") && !role.equals("ROLE_SUPER_ADMIN"))) {
-            log.info("Admin logout skipped: non-admin role={} user={}", role, username);
-            return; // not an admin refresh token - nothing to revoke bro
+            return; // not an admin refresh token - nothing to revoke
         }
 
         if (refreshTokenService.isTokenRevoked(refreshToken)) {
-            log.info("Admin logout skipped: already revoked user={}", username);
             return; // idempotent
         }
 
@@ -110,7 +100,7 @@ public class AdminService implements IAdminService {
     @Override
     public Admin saveAdmin(Admin admin) {
         if (adminRepository.findByUsernameIgnoreCase(admin.getUsername()).isPresent()) {
-            throw new UserUsernameAlreadyExists("Username already exists");
+            throw new AdminUsernameAlreadyExists("Username already exists");
         }
         admin.setPassword(passwordEncoder.encode(admin.getPassword()));
         return adminRepository.save(admin);
@@ -134,11 +124,16 @@ public class AdminService implements IAdminService {
             throw new RefreshTokenNotValid("The refresh token is invalid");
         }
 
-        String username = jwtService.extractEmail(refreshToken);
-        String role = jwtService.extractRole(refreshToken);
-        boolean isExpired = jwtService.isTokenExpired(refreshToken);
+        String username;
+        String role;
+        try {
+            username = jwtService.extractEmail(refreshToken);
+            role = jwtService.extractRole(refreshToken);
+        } catch (JwtException e) {
+            throw new RefreshTokenNotValid("Invalid or expired refresh token");
+        }
 
-        if (username == null || role == null || isExpired) {
+        if (username == null || role == null || jwtService.isTokenExpired(refreshToken)) {
             throw new RefreshTokenNotValid("Invalid or expired refresh token");
         }
 

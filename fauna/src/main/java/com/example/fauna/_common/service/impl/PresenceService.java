@@ -1,4 +1,4 @@
-package com.example.fauna._common.service;
+package com.example.fauna._common.service.impl;
 
 import com.example.fauna._common.service.contract.IPresenceService;
 import lombok.RequiredArgsConstructor;
@@ -9,10 +9,10 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.UUID;
 
-import static com.example.fauna._common.Constants.PRESENCE_TOUCH_KEY_PREFIX;
-import static com.example.fauna._common.Constants.PRESENCE_TOUCH_THROTTLE_SECONDS;
-import static com.example.fauna._common.Constants.PRESENCE_TTL_SECONDS;
-import static com.example.fauna._common.Constants.PRESENCE_USER_KEY_PREFIX;
+import static com.example.fauna._common.constant.CommonConstants.PRESENCE_TOUCH_KEY_PREFIX;
+import static com.example.fauna._common.constant.CommonConstants.PRESENCE_TOUCH_THROTTLE_SECONDS;
+import static com.example.fauna._common.constant.CommonConstants.PRESENCE_TTL_SECONDS;
+import static com.example.fauna._common.constant.CommonConstants.PRESENCE_USER_KEY_PREFIX;
 
 @Service
 @Slf4j

@@ -1,5 +1,6 @@
-package com.example.fauna.admin;
+package com.example.fauna.admin.repository;
 
+import com.example.fauna.admin.model.entity.Admin;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

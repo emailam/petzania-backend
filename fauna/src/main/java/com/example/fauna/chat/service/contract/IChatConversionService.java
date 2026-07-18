@@ -1,9 +1,9 @@
-package com.example.fauna._chat.service.contract;
+package com.example.fauna.chat.service.contract;
 
-import com.example.fauna._chat.model.dto.UserChatDTO;
-import com.example.fauna._chat.model.dto.ChatDTO;
-import com.example.fauna._chat.model.entity.Chat;
-import com.example.fauna._chat.model.entity.UserChat;
+import com.example.fauna.chat.model.dto.UserChatDTO;
+import com.example.fauna.chat.model.dto.ChatDTO;
+import com.example.fauna.chat.model.entity.Chat;
+import com.example.fauna.chat.model.entity.UserChat;
 
 public interface IChatConversionService {
     ChatDTO mapToChatDTO(Chat chat);

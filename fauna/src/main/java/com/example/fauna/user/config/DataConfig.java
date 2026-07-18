@@ -1,7 +1,7 @@
-package com.example.fauna._common;
+package com.example.fauna.user.config;
 
-import com.example.fauna.admin.model.Admin;
-import com.example.fauna.admin.model.AdminRole;
+import com.example.fauna.admin.model.entity.Admin;
+import com.example.fauna.admin.model.enums.AdminRole;
 import com.example.fauna.admin.repository.AdminRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;

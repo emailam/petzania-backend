@@ -1,8 +1,10 @@
-package com.example.fauna.notification;
+package com.example.fauna.notification.controller;
 
-import com.example.fauna._common.RateLimit;
-import com.example.fauna.user.UserPrincipal;
-import com.example.fauna.user.SecurityUtils;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna.notification.service.contract.INotificationService;
+import com.example.fauna.notification.model.dto.NotificationDTO;
+import com.example.fauna.user.model.misc.UserPrincipal;
+import com.example.fauna._common.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

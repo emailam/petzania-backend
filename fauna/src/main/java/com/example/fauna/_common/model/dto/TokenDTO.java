@@ -1,4 +1,4 @@
-package com.example.fauna._common.model;
+package com.example.fauna._common.model.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

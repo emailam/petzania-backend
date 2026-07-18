@@ -1,11 +1,11 @@
-package com.example.fauna._cloud.controller;
+package com.example.fauna.cloud.controller;
 
-import com.example.fauna._cloud.service.contract.ICloudService;
-import com.example.fauna._cloud.model.enums.MediaPurpose;
-import com.example.fauna._cloud.model.dto.MediaUploadResponseDTO;
-import com.example.fauna._common.RateLimit;
-import com.example.fauna.user.UserPrincipal;
-import com.example.fauna.user.SecurityUtils;
+import com.example.fauna._common.util.SecurityUtils;
+import com.example.fauna.cloud.service.contract.ICloudService;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.dto.MediaUploadResponseDTO;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna.user.model.misc.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
@@ -53,3 +53,4 @@ public class CloudController {
         return ResponseEntity.noContent().build();
     }
 }
+  

@@ -1,7 +1,7 @@
-package com.example.fauna._common;
+package com.example.fauna._common.util;
 
-import com.example.fauna._common.model.AuthenticatedUserNotFound;
-import com.example.fauna.admin.model.AdminPrincipal;
+import com.example.fauna._common.model.exception.AuthenticatedUserNotFound;
+import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,4 +21,3 @@ public class SecurityUtils {
         return authentication != null && authentication.getPrincipal() instanceof AdminPrincipal;
     }
 }
-

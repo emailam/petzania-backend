@@ -1,6 +1,6 @@
-package com.example.fauna.user;
+package com.example.fauna.user.repository;
 
-import com.example.fauna.user.entity.User;
+import com.example.fauna.user.model.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,8 +16,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u WHERE " +
             "NOT EXISTS (" +
             "    SELECT b FROM Block b WHERE " +
-            "    (b.blocker.userId = :currentUserId AND b.blocked.userId = u.userId) " +
-            "    OR (b.blocker.userId = u.userId AND b.blocked.userId = :currentUserId)" +
+            "    (b.blockerId = :currentUserId AND b.blockedId = u.userId) " +
+            "    OR (b.blockerId = u.userId AND b.blockedId = :currentUserId)" +
             ")")
     Page<User> findAllExcludingBlocked(@Param("currentUserId") UUID currentUserId, Pageable pageable);
 
@@ -26,8 +26,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             "LOWER(u.username) LIKE LOWER(CONCAT(:prefix, '%')) " +
             "AND NOT EXISTS (" +
             "    SELECT b FROM Block b WHERE " +
-            "    (b.blocker.userId = :currentUserId AND b.blocked.userId = u.userId) " +
-            "    OR (b.blocker.userId = u.userId AND b.blocked.userId = :currentUserId)" +
+            "    (b.blockerId = :currentUserId AND b.blockedId = u.userId) " +
+            "    OR (b.blockerId = u.userId AND b.blockedId = :currentUserId)" +
             ")")
     Page<User> findByUsernameStartingWithIgnoreCaseExcludingBlocked(
             @Param("prefix") String prefix,

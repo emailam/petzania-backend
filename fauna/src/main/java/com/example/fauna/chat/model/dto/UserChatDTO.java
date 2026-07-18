@@ -1,4 +1,4 @@
-package com.example.fauna._chat.model.dto;
+package com.example.fauna.chat.model.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

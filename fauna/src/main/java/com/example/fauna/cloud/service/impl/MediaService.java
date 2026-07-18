@@ -1,17 +1,17 @@
-package com.example.fauna._cloud.service.impl;
+package com.example.fauna.cloud.service.impl;
 
-import com.example.fauna._cloud.repository.MediaRepository;
-import com.example.fauna._cloud.model.entity.Media;
-import com.example.fauna._cloud.model.enums.MediaPurpose;
-import com.example.fauna._cloud.model.exception.InvalidMediaFile;
-import com.example.fauna._cloud.model.exception.MediaNotFound;
-import com.example.fauna._cloud.service.contract.ICloudService;
-import com.example.fauna._cloud.config.CloudStorageConfig;
-import com.example.fauna._common.Constants;
-import com.example.fauna.user.UserAccessDenied;
-import com.example.fauna.message.MessageRepository;
-import com.example.fauna.pet.PetRepository;
-import com.example.fauna.user.UserRepository;
+import com.example.fauna.cloud.constant.CloudConstants;
+import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.cloud.model.entity.Media;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.exception.InvalidMediaFile;
+import com.example.fauna.cloud.model.exception.MediaNotFound;
+import com.example.fauna.cloud.service.contract.ICloudService;
+import com.example.fauna.cloud.config.CloudStorageConfig;
+import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna.chat.repository.MessageRepository;
+import com.example.fauna.pet.repository.PetRepository;
+import com.example.fauna.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -28,8 +28,8 @@ public class MediaService {
 
     private static final Map<MediaPurpose, Integer> MAX_ATTACH_COUNT = Map.of(
             MediaPurpose.PROFILE_PICTURE, 1,
-            MediaPurpose.PET_GALLERY, Constants.MAX_PET_GALLERY_IMAGES,
-            MediaPurpose.VACCINE_RECORD, Constants.MAX_VACCINE_RECORDS,
+            MediaPurpose.PET_GALLERY, CloudConstants.MAX_PET_GALLERY_IMAGES,
+            MediaPurpose.VACCINE_RECORD, CloudConstants.MAX_VACCINE_RECORDS,
             MediaPurpose.CHAT_ATTACHMENT, 1
     );
 

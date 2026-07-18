@@ -1,4 +1,4 @@
-package com.example.fauna._app.model.dto;
+package com.example.fauna.app.model.dto;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.AllArgsConstructor;

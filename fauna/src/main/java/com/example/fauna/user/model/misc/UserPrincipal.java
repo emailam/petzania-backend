@@ -1,6 +1,6 @@
-package com.example.fauna.user.misc;
+package com.example.fauna.user.model.misc;
 
-import com.example.fauna.user.entity.User;
+import com.example.fauna.user.model.entity.User;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;

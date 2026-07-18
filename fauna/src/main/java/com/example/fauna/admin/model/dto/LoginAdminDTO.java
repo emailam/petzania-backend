@@ -1,4 +1,4 @@
-package com.example.fauna.admin.model;
+package com.example.fauna.admin.model.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

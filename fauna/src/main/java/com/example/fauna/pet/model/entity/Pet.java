@@ -1,5 +1,7 @@
-package com.example.fauna.pet.model;
+package com.example.fauna.pet.model.entity;
 
+import com.example.fauna.pet.model.enums.PetSpecies;
+import com.example.fauna.pet.model.enums.Gender;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

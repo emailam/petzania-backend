@@ -1,7 +1,7 @@
-package com.example.fauna._cloud.service.contract;
+package com.example.fauna.cloud.service.contract;
 
-import com.example.fauna._cloud.model.enums.MediaPurpose;
-import com.example.fauna._cloud.model.dto.MediaUploadResponseDTO;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.dto.MediaUploadResponseDTO;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;

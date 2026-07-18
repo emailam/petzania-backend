@@ -1,14 +1,12 @@
-package com.example.fauna._common.service;
+package com.example.fauna._common.service.impl;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class RateLimitService {
     private final RedisTemplate<String, String> redisTemplate;
@@ -28,7 +26,6 @@ public class RateLimitService {
             return false; // Rate limit exceeded
         }
 
-        log.info(key);
         // Increment counter
         redisTemplate.opsForValue().increment(key);
         return true;

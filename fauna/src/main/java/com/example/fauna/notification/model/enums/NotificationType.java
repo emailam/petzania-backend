@@ -1,7 +1,6 @@
-package com.example.fauna.notification;
+package com.example.fauna.notification.model.enums;
 
 public enum NotificationType {
     NEW_FOLLOWER,
-    PET_POST_LIKED,
-    PET_POST_DELETED,
+    PET_PARTNER_MATCH,
 }

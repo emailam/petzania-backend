@@ -1,15 +1,16 @@
-package com.example.fauna.notification.service;
+package com.example.fauna.notification.service.impl;
 
 import com.example.fauna.notification.model.dto.NotificationEventDTO;
 import com.example.fauna.notification.model.enums.NotificationType;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
 import java.util.UUID;
+
 @Service
-@Slf4j
 public class NotificationPublisher {
     private final NotificationSendingService notificationSendingService;
+
     @Autowired
     public NotificationPublisher(NotificationSendingService notificationSendingService) {
         this.notificationSendingService = notificationSendingService;
@@ -23,31 +24,17 @@ public class NotificationPublisher {
                 .type(NotificationType.NEW_FOLLOWER)
                 .message(followerUsername + " started following you")
                 .build();
-
-        log.info("Sent new follower notification from {} to recipient: {}", followerId, followedId);
-        log.info("Event: {}", event);
         notificationSendingService.sendNotification(event);
     }
 
-    public void sendPetPostLikedNotification(UUID postOwnerId, UUID likerId, UUID postId, String initiatorUsername) {
-
+    public void sendPartnerMatchNotification(UUID recipientOwnerId, UUID initiatorOwnerId, UUID matchId, String petName) {
         NotificationEventDTO event = NotificationEventDTO.builder()
-                .initiatorId(likerId)
-                .recipientId(postOwnerId)
-                .entityId(postId)
-                .type(NotificationType.PET_POST_LIKED)
-                .message(initiatorUsername + " liked your post")
+                .initiatorId(initiatorOwnerId)
+                .recipientId(recipientOwnerId)
+                .entityId(matchId)
+                .type(NotificationType.PET_PARTNER_MATCH)
+                .message(petName + " is a new match for your pet")
                 .build();
-        log.info("Sending a notification: " + event);
-        notificationSendingService.sendNotification(event);
-    }
-
-    public void sendPetPostDeleted(UUID postId) {
-        NotificationEventDTO event = NotificationEventDTO.builder()
-                .entityId(postId)
-                .type(NotificationType.PET_POST_DELETED)
-                .build();
-        log.info("Sending an event, post with id: " + postId + " is deleted");
         notificationSendingService.sendNotification(event);
     }
 }

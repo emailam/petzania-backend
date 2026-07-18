@@ -1,6 +1,7 @@
-package com.example.fauna._common;
+package com.example.fauna._common.config;
 
 import com.example.fauna._common.filter.JWTFilter;
+import com.example.fauna._common.filter.RequestIdFilter;
 import com.example.fauna.app.filter.MaintenanceFilter;
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +32,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final UserDetailsService userDetailsService;
+    private final RequestIdFilter requestIdFilter;
     private final JWTFilter jwtFilter;
     private final MaintenanceFilter maintenanceFilter;
 
@@ -68,6 +70,7 @@ public class SecurityConfig {
                                 "/api/user/auth/delete-all").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
                         .requestMatchers("/api/user/auth/delete", "/api/user/auth/users").hasAnyRole("ADMIN", "USER", "SUPER_ADMIN")
+                        .requestMatchers("/api/partner/**").hasRole("USER")
                         .requestMatchers("/api/payment/**").authenticated()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/user/auth/**").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN").anyRequest().authenticated());
@@ -78,8 +81,8 @@ public class SecurityConfig {
         // This makes the session Stateless so we no longer need the CSRF token.
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
-        // we will add a filter before the UserPasswordAuthentication filter and another one after jwt filter for maintenance check.
-        http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(requestIdFilter, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterAfter(jwtFilter, RequestIdFilter.class);
         http.addFilterAfter(maintenanceFilter, JWTFilter.class);
 
         return http.build();

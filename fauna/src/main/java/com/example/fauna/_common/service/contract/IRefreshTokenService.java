@@ -1,4 +1,4 @@
-package com.example.fauna._common.service;
+package com.example.fauna._common.service.contract;
 
 public interface IRefreshTokenService {
     boolean saveToken(String token);

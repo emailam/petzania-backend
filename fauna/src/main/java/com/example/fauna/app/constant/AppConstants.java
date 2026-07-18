@@ -1,4 +1,4 @@
-package com.example.fauna.app;
+package com.example.fauna.app.constant;
 
 public final class AppConstants {
     private AppConstants() {

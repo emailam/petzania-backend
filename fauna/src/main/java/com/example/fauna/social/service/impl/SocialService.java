@@ -1,13 +1,20 @@
-package com.example.fauna.social.service;
+package com.example.fauna.social.service.impl;
 
+import com.example.fauna._common.model.exception.InvalidOperation;
 import com.example.fauna.social.model.entity.Block;
 import com.example.fauna.social.model.dto.BlockDTO;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.model.dto.FollowDTO;
+import com.example.fauna.social.model.exception.*;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
-import com.example.fauna.user.*;
+import com.example.fauna.social.service.contract.ISocialConversionService;
+import com.example.fauna.social.service.contract.ISocialService;
 import com.example.fauna.notification.service.impl.NotificationPublisher;
+import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.model.exception.UserNotFound;
+import com.example.fauna.user.repository.UserRepository;
+import com.example.fauna.user.service.contract.IUserService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -26,8 +33,9 @@ public class SocialService implements ISocialService {
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
     private final FollowRepository followRepository;
-    private final IUserConversionService dtoConversionService;
+    private final ISocialConversionService socialConversionService;
     private final NotificationPublisher notificationPublisher;
+    private final IUserService userService;
 
     public void validateSelfOperation(UUID senderId, UUID receiverId) {
         if (senderId.equals(receiverId)) {
@@ -38,13 +46,8 @@ public class SocialService implements ISocialService {
     public void validateBlockRelationship(UUID userId1, UUID userId2) {
         if (blockRepository.existsByBlockerIdAndBlockedId(userId1, userId2) ||
                 blockRepository.existsByBlockerIdAndBlockedId(userId2, userId1)) {
-            throw new BlockingExist("Operation blocked due to existing block relationship");
+            throw new SocialBlockingExist("Operation blocked due to existing block relationship");
         }
-    }
-
-    public User getUser(UUID userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFound("User not found with ID: " + userId));
     }
 
     @Override
@@ -83,7 +86,7 @@ public class SocialService implements ISocialService {
         if (!userRepository.existsById(userId)) {
             throw new UserNotFound("User not found with ID: " + userId);
         }
-        return followRepository.findByFollowerId(userId, pageable).map(dtoConversionService::mapToFollowDTO);
+        return followRepository.findByFollowerId(userId, pageable).map(socialConversionService::mapToFollowDTO);
     }
 
     @Override
@@ -93,21 +96,21 @@ public class SocialService implements ISocialService {
         if (!userRepository.existsById(userId)) {
             throw new UserNotFound("User not found with ID: " + userId);
         }
-        return followRepository.findByFollowedId(userId, pageable).map(dtoConversionService::mapToFollowDTO);
+        return followRepository.findByFollowedId(userId, pageable).map(socialConversionService::mapToFollowDTO);
     }
 
     @Override
     public Page<BlockDTO> getBlockedUsers(UUID userId, int page, int size, String sortBy, String direction) {
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
-        return blockRepository.findByBlockerId(userId, pageable).map(dtoConversionService::mapToBlockDTO);
+        return blockRepository.findByBlockerId(userId, pageable).map(socialConversionService::mapToBlockDTO);
     }
 
     @Override
     public FollowDTO followUser(UUID followerId, UUID followedId) {
         validateSelfOperation(followerId, followedId);
-        User follower = getUser(followerId);
-        getUser(followedId);
+        User follower = userService.getUser(followerId);
+        User followed = userService.getUser(followedId);
 
         validateBlockRelationship(followerId, followedId);
         validateExistingFollow(followerId, followedId);
@@ -127,7 +130,7 @@ public class SocialService implements ISocialService {
         }
 
         notificationPublisher.sendNewFollowerNotification(followerId, followedId, newFollow.getId(), follower.getUsername());
-        return dtoConversionService.mapToFollowDTO(newFollow);
+        return socialConversionService.mapToFollowDTO(newFollow);
     }
 
     @Override
@@ -140,11 +143,11 @@ public class SocialService implements ISocialService {
     @Override
     public BlockDTO blockUser(UUID blockerId, UUID blockedId) {
         validateSelfOperation(blockerId, blockedId);
-        getUser(blockerId);
-        getUser(blockedId);
+        User blocker = userService.getUser(blockerId);
+        User blocked = userService.getUser(blockedId);
 
         if (blockRepository.existsByBlockerIdAndBlockedId(blockerId, blockedId)) {
-            throw new BlockingAlreadyExist("Blocking Already Exist");
+            throw new SocialBlockingAlreadyExist("Blocking Already Exist");
         }
         cleanupRelationships(blockerId, blockedId);
 
@@ -152,7 +155,7 @@ public class SocialService implements ISocialService {
         if (blockRepository.existsIncludingDeleted(blockerId, blockedId)) {
             blockRepository.restore(blockerId, blockedId);
             block = blockRepository.findByBlockerIdAndBlockedId(blockerId, blockedId)
-                    .orElseThrow(() -> new BlockingDoesNotExist("Block could not be restored"));
+                    .orElseThrow(() -> new SocialBlockingDoesNotExist("Block could not be restored"));
             block.setCreatedAt(Instant.now());
         } else {
             block = blockRepository.save(Block.builder()
@@ -162,7 +165,7 @@ public class SocialService implements ISocialService {
                     .build());
         }
 
-        BlockDTO blockDTO = dtoConversionService.mapToBlockDTO(block);
+        BlockDTO blockDTO = socialConversionService.mapToBlockDTO(block);
 
         return blockDTO;
     }
@@ -170,7 +173,7 @@ public class SocialService implements ISocialService {
     @Override
     public void unblockUser(UUID blockerId, UUID blockedId) {
         Block block = blockRepository.findByBlockerIdAndBlockedId(blockerId, blockedId)
-                .orElseThrow(() -> new BlockingDoesNotExist("Block relationship not found"));
+                .orElseThrow(() -> new SocialBlockingDoesNotExist("Block relationship not found"));
 
         blockRepository.delete(block);
     }

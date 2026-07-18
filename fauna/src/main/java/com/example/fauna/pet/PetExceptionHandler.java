@@ -1,0 +1,19 @@
+package com.example.fauna.pet;
+
+import com.example.fauna._common.handler.ApiExceptionHandler;
+import com.example.fauna.pet.model.exception.PetNotFound;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.Map;
+
+@RestControllerAdvice
+public class PetExceptionHandler extends ApiExceptionHandler {
+
+    @ExceptionHandler(PetNotFound.class)
+    public ResponseEntity<Map<String, Object>> handlePetNotFound(PetNotFound ex) {
+        return buildErrorResponse(ex, HttpStatus.NOT_FOUND);
+    }
+}

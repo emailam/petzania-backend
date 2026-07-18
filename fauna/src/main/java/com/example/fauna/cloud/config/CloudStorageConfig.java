@@ -1,4 +1,4 @@
-package com.example.fauna._cloud.config;
+package com.example.fauna.cloud.config;
 
 import com.amazonaws.auth.AWSStaticCredentialsProvider;
 import com.amazonaws.auth.BasicAWSCredentials;

@@ -1,4 +1,4 @@
-package com.example.fauna._chat.model.entity;
+package com.example.fauna.chat.model.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;

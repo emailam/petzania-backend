@@ -1,8 +1,8 @@
-package com.example.fauna._common.service;
+package com.example.fauna._common.service.impl;
 
-import com.example.fauna.admin.model.Admin;
-import com.example.fauna.admin.model.AdminNotFound;
-import com.example.fauna.admin.model.AdminPrincipal;
+import com.example.fauna.admin.model.entity.Admin;
+import com.example.fauna.admin.model.exception.AdminNotFound;
+import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.admin.repository.AdminRepository;
 import com.example.fauna.user.model.entity.User;
 import com.example.fauna.user.model.exception.UserNotFound;

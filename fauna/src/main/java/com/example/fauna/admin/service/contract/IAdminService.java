@@ -1,10 +1,10 @@
-package com.example.fauna.admin.service;
+package com.example.fauna.admin.service.contract;
 
 import com.example.fauna._common.model.dto.TokenDTO;
-import com.example.fauna.admin.model.Admin;
-import com.example.fauna.admin.model.AdminDTO;
-import com.example.fauna.admin.model.AdminLogoutDTO;
-import com.example.fauna.admin.model.LoginAdminDTO;
+import com.example.fauna.admin.model.entity.Admin;
+import com.example.fauna.admin.model.dto.AdminDTO;
+import com.example.fauna.admin.model.dto.AdminLogoutDTO;
+import com.example.fauna.admin.model.dto.LoginAdminDTO;
 import com.example.fauna.admin.model.dto.AdminResponseLoginDTO;
 
 import java.util.List;

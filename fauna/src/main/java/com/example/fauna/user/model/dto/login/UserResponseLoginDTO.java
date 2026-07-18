@@ -8,7 +8,7 @@ import java.util.UUID;
 
 @Data
 @AllArgsConstructor
-public class ResponseLoginDTO {
+public class UserResponseLoginDTO {
     private String message;
     private TokenDTO tokenDTO;
     private UUID userId;

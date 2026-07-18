@@ -1,12 +1,18 @@
-package com.example.fauna.user.service;
+package com.example.fauna.user.service.contract;
 
-import com.example.fauna._common.TokenDTO;
-import com.example.fauna.user.dto.*;
-import com.example.fauna.user.dto.login.LoginUserDTO;
-import com.example.fauna.user.dto.login.LogoutDTO;
-import com.example.fauna.user.dto.login.ResponseLoginDTO;
-import com.example.fauna.user.dto.password.ChangePasswordDTO;
-import com.example.fauna.user.entity.User;
+import com.example.fauna._common.model.dto.TokenDTO;
+import com.example.fauna.user.model.dto.email.EmailDTO;
+import com.example.fauna.user.model.dto.login.LoginUserDTO;
+import com.example.fauna.user.model.dto.login.LogoutDTO;
+import com.example.fauna.user.model.dto.login.UserResponseLoginDTO;
+import com.example.fauna.user.model.dto.otp.OTPValidationDTO;
+import com.example.fauna.user.model.dto.password.ChangePasswordDTO;
+import com.example.fauna.user.model.dto.profile_picture.ProfilePictureDTO;
+import com.example.fauna.user.model.dto.user.RegisterUserDTO;
+import com.example.fauna.user.model.dto.user.SystemBlockUserDTO;
+import com.example.fauna.user.model.dto.user.UpdateUserProfileDTO;
+import com.example.fauna.user.model.dto.user.UserProfileDTO;
+import com.example.fauna.user.model.entity.User;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 
@@ -41,7 +47,7 @@ public interface IUserService {
 
     User saveUser(User user);
 
-    ResponseLoginDTO login(LoginUserDTO loginUserDTO);
+    UserResponseLoginDTO login(LoginUserDTO loginUserDTO);
 
     TokenDTO refreshToken(String refreshToken);
 

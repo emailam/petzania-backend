@@ -1,12 +1,16 @@
-package com.example.fauna.pet;
+package com.example.fauna.pet.controller;
 
-import com.example.fauna._common.RateLimit;
-import com.example.fauna.user.UserAccessDenied;
-import com.example.fauna.user.UserNotFound;
-import com.example.fauna.user.UserPrincipal;
-import com.example.fauna.user.IUserService;
-import com.example.fauna.user.IUserConversionService;
-import com.example.fauna.user.SecurityUtils;
+import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna.pet.model.entity.Pet;
+import com.example.fauna.pet.model.dto.PetDTO;
+import com.example.fauna.pet.model.dto.UpdatePetDTO;
+import com.example.fauna.pet.service.contract.IPetConversionService;
+import com.example.fauna.pet.service.contract.IPetService;
+import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna.user.model.exception.UserNotFound;
+import com.example.fauna.user.model.misc.UserPrincipal;
+import com.example.fauna.user.service.contract.IUserService;
+import com.example.fauna._common.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -26,7 +30,7 @@ public class PetController {
 
     private final IUserService userService;
     private final IPetService petService;
-    private final IUserConversionService dtoConversionService;
+    private final IPetConversionService petConversionService;
 
     @Operation(summary = "Create a new pet for the current user")
     @PostMapping(path = "/pet")
@@ -38,10 +42,10 @@ public class PetController {
 
         petDto.setUserId(userId);
 
-        Pet pet = dtoConversionService.mapToPet(petDto);
+        Pet pet = petConversionService.mapToPet(petDto);
         Pet createdPet = petService.savePet(pet);
         return new ResponseEntity<>(
-                dtoConversionService.mapToPetDto(createdPet),
+                petConversionService.mapToPetDTO(createdPet),
                 HttpStatus.CREATED
         );
     }
@@ -64,7 +68,7 @@ public class PetController {
         List<Pet> pets = petService.getPetsByUserId(userId);
         return new ResponseEntity<>(
                 pets.stream()
-                .map(dtoConversionService::mapToPetDto)
+                .map(petConversionService::mapToPetDTO)
                 .collect(Collectors.toList()),
                 HttpStatus.OK);
     }
@@ -85,7 +89,7 @@ public class PetController {
         Pet updatedPet = petService.partialUpdatePet(petId, updatePetDto);
 
         return new ResponseEntity<>(
-                dtoConversionService.mapToPetDto(updatedPet),
+                petConversionService.mapToPetDTO(updatedPet),
                 HttpStatus.OK
         );
     }
@@ -105,5 +109,3 @@ public class PetController {
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 }
-
-

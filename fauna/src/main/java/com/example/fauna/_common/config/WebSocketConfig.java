@@ -1,4 +1,4 @@
-package com.example.fauna._common;
+package com.example.fauna._common.config;
 
 import com.example.fauna.app.websocket_interceptors.MaintenanceChannelInterceptor;
 import com.example.fauna.app.websocket_interceptors.MaintenanceHandshakeInterceptor;

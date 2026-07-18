@@ -1,6 +1,6 @@
-package com.example.fauna._app.websocket_interceptors;
+package com.example.fauna.app.websocket_interceptors;
 
-import com.example.fauna._app.service.contract.IAppConfigService;
+import com.example.fauna.app.service.contract.IAppConfigService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
-import static com.example.fauna._common.Constants.MAINTENANCE_BYPASS_ATTR;
+import static com.example.fauna.app.constant.AppConstants.MAINTENANCE_BYPASS_ATTR;
 
 @Component
 @RequiredArgsConstructor

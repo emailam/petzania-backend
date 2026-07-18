@@ -1,6 +1,6 @@
-package com.example.fauna.social;
+package com.example.fauna.social.repository;
 
-import com.example.fauna.social.model.Follow;
+import com.example.fauna.social.model.entity.Follow;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;

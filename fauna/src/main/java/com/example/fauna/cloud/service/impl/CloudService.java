@@ -1,16 +1,16 @@
-package com.example.fauna._cloud.service.impl;
+package com.example.fauna.cloud.service.impl;
 
 import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.model.ObjectMetadata;
-import com.example.fauna._cloud.model.dto.MediaUploadResponseDTO;
-import com.example.fauna._cloud.model.entity.Media;
-import com.example.fauna._cloud.model.enums.MediaPurpose;
-import com.example.fauna._cloud.model.exception.InvalidMediaFile;
-import com.example.fauna._cloud.model.exception.MediaNotFound;
-import com.example.fauna._cloud.repository.MediaRepository;
-import com.example.fauna._cloud.service.contract.ICloudService;
-import com.example.fauna._cloud.config.CloudStorageConfig;
-import com.example.fauna.user.UserAccessDenied;
+import com.example.fauna.cloud.model.dto.MediaUploadResponseDTO;
+import com.example.fauna.cloud.model.entity.Media;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.exception.InvalidMediaFile;
+import com.example.fauna.cloud.model.exception.MediaNotFound;
+import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.cloud.service.contract.ICloudService;
+import com.example.fauna.cloud.config.CloudStorageConfig;
+import com.example.fauna._common.model.exception.UserAccessDenied;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

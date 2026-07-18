@@ -1,4 +1,4 @@
-package com.example.fauna.cloud;
+package com.example.fauna.cloud.constant;
 
 public final class CloudConstants {
     private CloudConstants() {

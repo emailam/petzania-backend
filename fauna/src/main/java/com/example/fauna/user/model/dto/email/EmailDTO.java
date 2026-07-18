@@ -1,4 +1,4 @@
-package com.example.fauna.user.dto;
+package com.example.fauna.user.model.dto.email;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

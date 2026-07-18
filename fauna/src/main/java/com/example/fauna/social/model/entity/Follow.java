@@ -1,4 +1,4 @@
-package com.example.fauna.social.model;
+package com.example.fauna.social.model.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;

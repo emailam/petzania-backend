@@ -1,4 +1,4 @@
-package com.example.fauna._cloud.model.enums;
+package com.example.fauna.cloud.model.enums;
 
 public enum MediaPurpose {
     PROFILE_PICTURE,

@@ -1,7 +1,7 @@
-package com.example.fauna._app.filter;
+package com.example.fauna.app.filter;
 
-import com.example.fauna._app.service.contract.IAppConfigService;
-import com.example.fauna._user.AdminPrincipal;
+import com.example.fauna.app.service.contract.IAppConfigService;
+import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

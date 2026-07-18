@@ -1,14 +1,14 @@
-package com.example.fauna._cloud.service.noop;
+package com.example.fauna.cloud.service.noop;
 
-import com.example.fauna._cloud.repository.MediaRepository;
-import com.example.fauna._cloud.model.dto.MediaUploadResponseDTO;
-import com.example.fauna._cloud.model.entity.Media;
-import com.example.fauna._cloud.model.enums.MediaPurpose;
-import com.example.fauna._cloud.model.exception.InvalidMediaFile;
-import com.example.fauna._cloud.model.exception.MediaNotFound;
-import com.example.fauna._cloud.service.contract.ICloudService;
-import com.example.fauna._cloud.service.impl.MediaService;
-import com.example.fauna.user.UserAccessDenied;
+import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.cloud.model.dto.MediaUploadResponseDTO;
+import com.example.fauna.cloud.model.entity.Media;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.exception.InvalidMediaFile;
+import com.example.fauna.cloud.model.exception.MediaNotFound;
+import com.example.fauna.cloud.service.contract.ICloudService;
+import com.example.fauna.cloud.service.impl.MediaService;
+import com.example.fauna._common.model.exception.UserAccessDenied;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,7 +61,7 @@ public class NoopCloudService implements ICloudService {
                 throw new UserAccessDenied("You can only delete your own media");
             }
             mediaRepository.delete(media);
-            log.info("[NOOP CLOUD] Soft deleted media with id: {}", mediaId);
+            log.debug("noop delete mediaId={}", mediaId);
         }
     }
 
@@ -72,8 +72,7 @@ public class NoopCloudService implements ICloudService {
         } catch (IOException e) {
             throw new InvalidMediaFile("Unable to read uploaded file.");
         }
-        log.info("[NOOP CLOUD] Pretending to upload file: '{}' (size: {}) for {}",
-                file.getOriginalFilename(), file.getSize(), purpose);
+        log.debug("noop upload purpose={}", purpose);
         Media media = Media.builder()
                 .userId(userId)
                 .format("noop")

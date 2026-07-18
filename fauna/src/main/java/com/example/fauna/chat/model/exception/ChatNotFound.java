@@ -1,4 +1,4 @@
-package com.example.fauna._chat.model.exception;
+package com.example.fauna.chat.model.exception;
 
 // 404 not found
 public class ChatNotFound extends RuntimeException {

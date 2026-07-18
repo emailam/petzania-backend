@@ -1,8 +1,8 @@
-package com.example.fauna._app.service.impl;
+package com.example.fauna.app.service.impl;
 
-import com.example.fauna._app.model.dto.AppConfigEntryDTO;
-import com.example.fauna._app.model.entity.AppConfig;
-import com.example.fauna._app.service.contract.IAppConversionService;
+import com.example.fauna.app.model.dto.AppConfigEntryDTO;
+import com.example.fauna.app.model.entity.AppConfig;
+import com.example.fauna.app.service.contract.IAppConversionService;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;

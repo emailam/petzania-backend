@@ -1,4 +1,4 @@
-package com.example.fauna._common.model;
+package com.example.fauna._common.model.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;

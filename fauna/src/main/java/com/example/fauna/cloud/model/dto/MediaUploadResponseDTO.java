@@ -1,4 +1,4 @@
-package com.example.fauna._cloud.model.dto;
+package com.example.fauna.cloud.model.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -1,4 +1,4 @@
-package com.example.fauna.notification.service;
+package com.example.fauna.notification.service.contract;
 
 import com.example.fauna.notification.model.dto.NotificationDTO;
 import org.springframework.data.domain.Page;

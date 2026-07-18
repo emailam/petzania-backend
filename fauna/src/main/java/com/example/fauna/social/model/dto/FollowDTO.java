@@ -1,6 +1,6 @@
-package com.example.fauna.social.model;
+package com.example.fauna.social.model.dto;
 
-import com.example.fauna.user.UserDTO;
+import com.example.fauna.user.model.dto.user.ConciseUserDTO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,7 +15,7 @@ import java.util.UUID;
 @Builder
 public class FollowDTO {
     private UUID followId;
-    private UserDTO follower;
-    private UserDTO followed;
+    private ConciseUserDTO follower;
+    private ConciseUserDTO followed;
     private Instant createdAt;
 }
