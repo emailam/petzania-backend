@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Data
@@ -17,4 +18,6 @@ public class UserCoreCacheDTO {
     private String bio;
     private UUID profilePictureMediaId;
     private boolean blocked;
+    private Instant createdAt;
+    private Instant updatedAt;
 }

@@ -31,7 +31,9 @@ public class UserCoreCacheService {
                 user.getName(),
                 user.getBio(),
                 user.getProfilePictureMediaId(),
-                user.isBlocked()
+                user.isBlocked(),
+                user.getCreatedAt(),
+                user.getUpdatedAt()
         );
     }
 

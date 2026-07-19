@@ -37,6 +37,8 @@ public class PetConversionService implements IPetConversionService {
                 .myVaccinesURLs(mediaService.resolveUrls(pet.getMyVaccinesMediaIds()))
                 .myPicturesURLs(mediaService.resolveUrls(pet.getMyPicturesMediaIds()))
                 .userId(pet.getUserId())
+                .createdAt(pet.getCreatedAt())
+                .updatedAt(pet.getUpdatedAt())
                 .build();
     }
 

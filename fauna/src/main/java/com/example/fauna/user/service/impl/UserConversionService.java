@@ -39,7 +39,9 @@ public class UserConversionService implements IUserConversionService {
                 mediaService.resolveUrl(user.getProfilePictureMediaId()),
                 petRepository.findByUserId(user.getUserId()).stream().map(petConversionService::mapToPetDTO).collect(Collectors.toList()),
                 user.isBlocked(),
-                presenceService.isOnline(user.getUserId())
+                presenceService.isOnline(user.getUserId()),
+                user.getCreatedAt(),
+                user.getUpdatedAt()
         );
     }
 
@@ -57,7 +59,9 @@ public class UserConversionService implements IUserConversionService {
                 mediaService.resolveUrl(core.getProfilePictureMediaId()),
                 petRepository.findByUserId(core.getUserId()).stream().map(petConversionService::mapToPetDTO).toList(),
                 core.isBlocked(),
-                presenceService.isOnline(core.getUserId())
+                presenceService.isOnline(core.getUserId()),
+                core.getCreatedAt(),
+                core.getUpdatedAt()
         );
     }
 

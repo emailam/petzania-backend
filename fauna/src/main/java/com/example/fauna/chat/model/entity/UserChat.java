@@ -50,6 +50,16 @@ public class UserChat {
     @Builder.Default
     private Boolean muted = false;
 
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
+    }
 }
