@@ -1,11 +1,13 @@
 package com.example.fauna.pet.service.impl;
 
 import com.example.fauna.cloud.service.impl.MediaService;
+import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
+import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.pet.service.contract.IPetConversionService;
@@ -37,8 +39,18 @@ class PetServiceTest {
     @Test
     void savePet_success() {
         Pet pet = buildPet();
+        when(petRepository.countByUserId(pet.getUserId())).thenReturn(0L);
         when(petRepository.save(pet)).thenReturn(pet);
         assertEquals(pet, petService.savePet(pet));
+    }
+
+    @Test
+    void savePet_whenAtLimit_throws() {
+        Pet pet = buildPet();
+        when(petRepository.countByUserId(pet.getUserId()))
+                .thenReturn((long) PetConstants.MAX_PETS_PER_USER);
+        assertThrows(PetLimitExceeded.class, () -> petService.savePet(pet));
+        verify(petRepository, never()).save(any());
     }
 
     @Test

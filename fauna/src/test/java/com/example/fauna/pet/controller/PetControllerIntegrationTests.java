@@ -1,5 +1,6 @@
 package com.example.fauna.pet.controller;
 
+import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
@@ -75,6 +76,20 @@ public class PetControllerIntegrationTests extends IntegrationTestBase {
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.userId").value(userA.getUserId().toString()));
+    }
+
+    @Test
+    void createPet_whenAtLimit_returnsConflict() throws Exception {
+        for (int i = 0; i < PetConstants.MAX_PETS_PER_USER; i++) {
+            petService.savePet(TestDataUtil.createTestPet(
+                    userA.getUserId(), "Pet" + i, PetSpecies.DOG, Gender.MALE, 12));
+        }
+
+        mockMvc.perform(post("/api/pet")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(newPetDto("Overflow"))))
+                .andExpect(status().isConflict());
     }
 
     @Test

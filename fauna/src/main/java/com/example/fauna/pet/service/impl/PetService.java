@@ -2,9 +2,11 @@ package com.example.fauna.pet.service.impl;
 
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
+import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.pet.service.contract.IPetConversionService;
@@ -33,6 +35,10 @@ public class PetService implements IPetService {
     @Override
     public Pet savePet(Pet pet) {
         UUID userId = pet.getUserId();
+        if (petRepository.countByUserId(userId) >= PetConstants.MAX_PETS_PER_USER) {
+            throw new PetLimitExceeded(
+                    "A user can have at most " + PetConstants.MAX_PETS_PER_USER + " pets.");
+        }
         mediaService.assertMediaForPurpose(
                 pet.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, userId);
         mediaService.assertMediaForPurpose(
