@@ -2,11 +2,11 @@ package com.example.fauna.partner.controller;
 
 import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna._common.util.SecurityUtils;
+import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PartnerCandidateDTO;
 import com.example.fauna.partner.model.dto.PartnerProfileDTO;
+import com.example.fauna.partner.model.dto.PartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PetMatchDTO;
-import com.example.fauna.partner.model.dto.SwipeRequestDTO;
-import com.example.fauna.partner.model.dto.SwipeResultDTO;
 import com.example.fauna.partner.model.dto.UpsertPartnerProfileDTO;
 import com.example.fauna.partner.service.contract.IMatchmakingService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,7 +24,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @RestController
 @RequestMapping("api/partner")
-@Tag(name = "Partner", description = "Endpoints for finding a partner for your pet (matchmaking)")
+@Tag(name = "Partner", description = "Endpoints for finding a partner for your pet")
 public class PartnerController {
 
     private final IMatchmakingService matchmakingService;
@@ -46,7 +46,7 @@ public class PartnerController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Ranked feed of candidate partners for one of your pets")
+    @Operation(summary = "Ranked suggestions of candidate partners for one of your pets")
     @GetMapping("/feed")
     @RateLimit
     public ResponseEntity<Page<PartnerCandidateDTO>> getFeed(
@@ -58,19 +58,68 @@ public class PartnerController {
         return ResponseEntity.ok(matchmakingService.getFeed(userId, petId, page, size, refresh));
     }
 
-    @Operation(summary = "Like or pass a candidate pet; a mutual like creates a match and opens a chat")
-    @PostMapping("/swipe")
+    @Operation(summary = "Send a partner request from one of your pets to another pet")
+    @PostMapping("/requests")
     @RateLimit
-    public ResponseEntity<SwipeResultDTO> swipe(@Valid @RequestBody SwipeRequestDTO dto) {
+    public ResponseEntity<PartnerRequestDTO> createRequest(@Valid @RequestBody CreatePartnerRequestDTO dto) {
         UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        return ResponseEntity.ok(matchmakingService.swipe(userId, dto));
+        return ResponseEntity.status(HttpStatus.CREATED).body(matchmakingService.createRequest(userId, dto));
     }
 
-    @Operation(summary = "List a pet's matches")
+    @Operation(summary = "Accept an incoming partner request")
+    @PostMapping("/requests/{id}/accept")
+    @RateLimit
+    public ResponseEntity<PartnerRequestDTO> acceptRequest(@PathVariable("id") UUID id) {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        return ResponseEntity.ok(matchmakingService.acceptRequest(userId, id));
+    }
+
+    @Operation(summary = "Reject an incoming partner request")
+    @PostMapping("/requests/{id}/reject")
+    @RateLimit
+    public ResponseEntity<PartnerRequestDTO> rejectRequest(@PathVariable("id") UUID id) {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        return ResponseEntity.ok(matchmakingService.rejectRequest(userId, id));
+    }
+
+    @Operation(summary = "Cancel an outgoing partner request")
+    @DeleteMapping("/requests/{id}")
+    @RateLimit
+    public ResponseEntity<Void> cancelRequest(@PathVariable("id") UUID id) {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        matchmakingService.cancelRequest(userId, id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "List pending incoming partner requests")
+    @GetMapping("/requests/incoming")
+    @RateLimit
+    public ResponseEntity<List<PartnerRequestDTO>> getIncomingRequests() {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        return ResponseEntity.ok(matchmakingService.getIncomingRequests(userId));
+    }
+
+    @Operation(summary = "List pending outgoing partner requests")
+    @GetMapping("/requests/outgoing")
+    @RateLimit
+    public ResponseEntity<List<PartnerRequestDTO>> getOutgoingRequests() {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        return ResponseEntity.ok(matchmakingService.getOutgoingRequests(userId));
+    }
+
+    @Operation(summary = "List a pet's active matches")
     @GetMapping("/matches")
     @RateLimit
     public ResponseEntity<List<PetMatchDTO>> getMatches(@RequestParam("petId") UUID petId) {
         UUID userId = SecurityUtils.getCurrentUser().getUserId();
         return ResponseEntity.ok(matchmakingService.getMatches(userId, petId));
+    }
+
+    @Operation(summary = "End an active pet partnership")
+    @PostMapping("/matches/{id}/end")
+    @RateLimit
+    public ResponseEntity<PetMatchDTO> endMatch(@PathVariable("id") UUID id) {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        return ResponseEntity.ok(matchmakingService.endMatch(userId, id));
     }
 }

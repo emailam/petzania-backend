@@ -4,7 +4,9 @@ import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna.social.model.dto.BlockDTO;
 import com.example.fauna.social.model.dto.FollowDTO;
 import com.example.fauna.social.service.contract.ISocialService;
+import com.example.fauna.user.model.dto.user.UserProfileDTO;
 import com.example.fauna.user.model.misc.UserPrincipal;
+import com.example.fauna.user.service.contract.IUserService;
 import com.example.fauna._common.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +24,7 @@ import java.util.UUID;
 @Tag(name = "Friend", description = "Operations related to follows and blocks")
 public class SocialController {
     private final ISocialService friendService;
+    private final IUserService userService;
 
     @Operation(summary = "Follow user", description = "Follow another user by their ID")
     @PostMapping("/follow/{userId}")
@@ -143,5 +146,16 @@ public class SocialController {
         UUID follower = userPrincipal.getUserId();
         boolean result = friendService.isFollowingExists(follower, followed);
         return ResponseEntity.ok().body(result);
+    }
+
+    @Operation(summary = "Suggested users sorted by follower count (cold-start / empty search)")
+    @GetMapping("/suggested")
+    @RateLimit
+    public ResponseEntity<Page<UserProfileDTO>> getSuggestedUsers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
+        Page<UserProfileDTO> users = userService.getSuggestedUsers(userPrincipal.getUserId(), page, size);
+        return users.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(users);
     }
 }

@@ -13,6 +13,7 @@ import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.social.service.contract.ISocialConversionService;
+import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.notification.service.impl.NotificationPublisher;
 import com.example.fauna.user.model.entity.User;
 import com.example.fauna.user.repository.UserRepository;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,6 +50,8 @@ class SocialServiceTest {
     private BlockRepository blockRepository;
     @Mock
     private FollowRepository followRepository;
+    @Mock
+    private BlockGuard blockGuard;
     @Mock
     private ISocialConversionService socialConversionService;
     @Mock
@@ -79,7 +83,7 @@ class SocialServiceTest {
 
         when(userService.getUser(followerId)).thenReturn(follower);
         when(userService.getUser(followedId)).thenReturn(followed);
-        when(blockRepository.existsByBlockerIdAndBlockedId(any(), any())).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(any(), any());
         when(followRepository.existsByFollowerIdAndFollowedId(followerId, followedId)).thenReturn(false);
         when(followRepository.existsIncludingDeleted(followerId, followedId)).thenReturn(false);
         when(followRepository.save(any())).thenReturn(follow);
@@ -106,7 +110,7 @@ class SocialServiceTest {
 
         when(userService.getUser(followerId)).thenReturn(userWithId(followerId));
         when(userService.getUser(followedId)).thenReturn(userWithId(followedId));
-        when(blockRepository.existsByBlockerIdAndBlockedId(any(), any())).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(any(), any());
         when(followRepository.existsByFollowerIdAndFollowedId(followerId, followedId)).thenReturn(true);
 
         assertThrows(FollowingAlreadyExists.class, () -> socialService.followUser(followerId, followedId));
@@ -119,7 +123,7 @@ class SocialServiceTest {
 
         when(userService.getUser(followerId)).thenReturn(userWithId(followerId));
         when(userService.getUser(followedId)).thenReturn(userWithId(followedId));
-        when(blockRepository.existsByBlockerIdAndBlockedId(any(), any())).thenReturn(true);
+        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(any(), any());
 
         assertThrows(SocialBlockingExist.class, () -> socialService.followUser(followerId, followedId));
     }

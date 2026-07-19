@@ -207,6 +207,23 @@ public class UserController {
         return users.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(users);
     }
 
+    @Operation(summary = "Suggested users sorted by follower count")
+    @GetMapping("/suggested")
+    @RateLimit
+    public ResponseEntity<Page<UserProfileDTO>> getSuggestedUsers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Object principal = authentication.getPrincipal();
+        UUID requesterId = UUID.randomUUID();
+        if (principal instanceof UserPrincipal userPrincipal) {
+            requesterId = userPrincipal.getUserId();
+        }
+        Page<UserProfileDTO> users = userService.getSuggestedUsers(requesterId, page, size);
+        return users.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(users);
+    }
+
     @Operation(summary = "Get users by username prefix")
     @GetMapping("/users/{prefix}")
     @RateLimit

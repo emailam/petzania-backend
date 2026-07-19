@@ -33,6 +33,8 @@ public interface IUserService {
 
     Page<UserProfileDTO> getUsersByPrefixUsername(UUID requesterId, int page, int size, String sortBy, String direction, String prefix);
 
+    Page<UserProfileDTO> getSuggestedUsers(UUID requesterId, int page, int size);
+
     void sendResetPasswordOTP(EmailDTO emailDTO);
 
     void verifyResetOTP(String email, String otp);

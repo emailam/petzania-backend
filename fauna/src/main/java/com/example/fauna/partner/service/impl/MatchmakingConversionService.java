@@ -3,9 +3,11 @@ package com.example.fauna.partner.service.impl;
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.partner.model.dto.PartnerCandidateDTO;
 import com.example.fauna.partner.model.dto.PartnerProfileDTO;
+import com.example.fauna.partner.model.dto.PartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PetMatchDTO;
 import com.example.fauna.partner.model.entity.PetMatch;
 import com.example.fauna.partner.model.entity.PetPartnerProfile;
+import com.example.fauna.partner.model.entity.PetPartnerRequest;
 import com.example.fauna.partner.service.contract.IMatchmakingConversionService;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.service.contract.IPetConversionService;
@@ -58,8 +60,21 @@ public class MatchmakingConversionService implements IMatchmakingConversionServi
                 .matchId(match.getId())
                 .myPetId(viewerPetId)
                 .partnerPet(petConversionService.mapToPetDTO(partnerPet))
-                .chatId(match.getChatId())
+                .partnerOwnerId(partnerPet != null ? partnerPet.getUserId() : null)
                 .createdAt(match.getCreatedAt())
+                .build();
+    }
+
+    @Override
+    public PartnerRequestDTO mapToRequestDTO(PetPartnerRequest request, Pet fromPet, Pet toPet) {
+        return PartnerRequestDTO.builder()
+                .requestId(request.getId())
+                .fromPet(petConversionService.mapToPetDTO(fromPet))
+                .toPet(petConversionService.mapToPetDTO(toPet))
+                .fromOwnerId(request.getFromOwnerId())
+                .toOwnerId(request.getToOwnerId())
+                .status(request.getStatus())
+                .createdAt(request.getCreatedAt())
                 .build();
     }
 

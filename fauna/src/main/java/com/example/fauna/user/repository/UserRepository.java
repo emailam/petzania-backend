@@ -35,6 +35,34 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             Pageable pageable
     );
 
+    @Query(
+            value = """
+                    SELECT u FROM User u
+                    WHERE u.userId <> :currentUserId
+                      AND NOT EXISTS (
+                            SELECT b FROM Block b WHERE
+                            (b.blockerId = :currentUserId AND b.blockedId = u.userId)
+                            OR (b.blockerId = u.userId AND b.blockedId = :currentUserId)
+                      )
+                    ORDER BY (
+                        SELECT COUNT(f) FROM Follow f WHERE f.followedId = u.userId
+                    ) DESC, u.username ASC
+                    """,
+            countQuery = """
+                    SELECT COUNT(u) FROM User u
+                    WHERE u.userId <> :currentUserId
+                      AND NOT EXISTS (
+                            SELECT b FROM Block b WHERE
+                            (b.blockerId = :currentUserId AND b.blockedId = u.userId)
+                            OR (b.blockerId = u.userId AND b.blockedId = :currentUserId)
+                      )
+                    """
+    )
+    Page<User> findSuggestedByFollowerCount(
+            @Param("currentUserId") UUID currentUserId,
+            Pageable pageable
+    );
+
     void deleteByEmail(String email);
 
     // Bypass @SQLRestriction: a soft-deleted account still reserves its username/email,

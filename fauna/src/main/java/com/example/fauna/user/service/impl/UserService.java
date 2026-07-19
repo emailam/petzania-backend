@@ -113,6 +113,13 @@ public class UserService implements IUserService {
     }
 
     @Override
+    public Page<UserProfileDTO> getSuggestedUsers(UUID requesterId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        return userRepository.findSuggestedByFollowerCount(requesterId, pageable)
+                .map(converter::mapToUserProfileDto);
+    }
+
+    @Override
     public UserProfileDTO getUserById(UUID requesterId, UUID userId) {
         if (blockRepository.existsByBlockerIdAndBlockedId(requesterId, userId) || blockRepository.existsByBlockerIdAndBlockedId(userId, requesterId)) {
             throw new UserAccessDenied("Cannot Perform This Operation Due To Existence Of Blocking");

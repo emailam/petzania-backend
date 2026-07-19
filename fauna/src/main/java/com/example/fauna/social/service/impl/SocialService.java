@@ -10,6 +10,7 @@ import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.social.service.contract.ISocialConversionService;
 import com.example.fauna.social.service.contract.ISocialService;
+import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.notification.service.impl.NotificationPublisher;
 import com.example.fauna.user.model.entity.User;
 import com.example.fauna.user.model.exception.UserNotFound;
@@ -33,6 +34,7 @@ public class SocialService implements ISocialService {
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
     private final FollowRepository followRepository;
+    private final BlockGuard blockGuard;
     private final ISocialConversionService socialConversionService;
     private final NotificationPublisher notificationPublisher;
     private final IUserService userService;
@@ -44,10 +46,7 @@ public class SocialService implements ISocialService {
     }
 
     public void validateBlockRelationship(UUID userId1, UUID userId2) {
-        if (blockRepository.existsByBlockerIdAndBlockedId(userId1, userId2) ||
-                blockRepository.existsByBlockerIdAndBlockedId(userId2, userId1)) {
-            throw new SocialBlockingExist("Operation blocked due to existing block relationship");
-        }
+        blockGuard.assertNotBlocked(userId1, userId2);
     }
 
     @Override
@@ -75,8 +74,7 @@ public class SocialService implements ISocialService {
 
     @Override
     public boolean isBlockingExists(UUID userId1, UUID userId2) {
-        return blockRepository.existsByBlockerIdAndBlockedId(userId1, userId2) ||
-                blockRepository.existsByBlockerIdAndBlockedId(userId2, userId1);
+        return blockGuard.isBlockedEitherWay(userId1, userId2);
     }
 
     @Override

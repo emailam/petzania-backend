@@ -11,8 +11,24 @@ import java.util.UUID;
 
 public interface PetMatchRepository extends JpaRepository<PetMatch, UUID> {
 
-    Optional<PetMatch> findByPetAIdAndPetBId(UUID petAId, UUID petBId);
+    @Query("""
+            SELECT m FROM PetMatch m
+            WHERE m.endedAt IS NULL
+              AND (m.petAId = :petId OR m.petBId = :petId)
+            """)
+    List<PetMatch> findActiveByPet(@Param("petId") UUID petId);
 
-    @Query("SELECT m FROM PetMatch m WHERE m.petAId = :petId OR m.petBId = :petId")
-    List<PetMatch> findByPet(@Param("petId") UUID petId);
+    @Query("""
+            SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM PetMatch m
+            WHERE m.endedAt IS NULL
+              AND (m.petAId = :petId OR m.petBId = :petId)
+            """)
+    boolean existsActiveByPet(@Param("petId") UUID petId);
+
+    @Query("""
+            SELECT m FROM PetMatch m
+            WHERE m.endedAt IS NULL
+              AND m.petAId = :petAId AND m.petBId = :petBId
+            """)
+    Optional<PetMatch> findActiveByPetAIdAndPetBId(@Param("petAId") UUID petAId, @Param("petBId") UUID petBId);
 }

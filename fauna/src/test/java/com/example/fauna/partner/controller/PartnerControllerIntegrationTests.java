@@ -1,10 +1,10 @@
 package com.example.fauna.partner.controller;
 
-import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.partner.model.dto.SwipeRequestDTO;
+import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
 import com.example.fauna.partner.model.entity.PetPartnerProfile;
 import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.partner.repository.PetPartnerProfileRepository;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
@@ -23,7 +23,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.LocalDate;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,7 +35,7 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     @Autowired private PetRepository petRepository;
     @Autowired private PetPartnerProfileRepository partnerProfileRepository;
     @Autowired private PetMatchRepository petMatchRepository;
-    @Autowired private ChatRepository chatRepository;
+    @Autowired private PetPartnerRequestRepository requestRepository;
 
     private User createUser(String name, double lat, double lng) {
         return userRepository.save(User.builder()
@@ -81,13 +81,11 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
         Pet femaleDog = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
         optIn(femaleDog.getPetId());
 
-        // Should NOT appear: same gender, wrong species, and not opted in.
-        // Usernames must be 5–32 chars (DB check constraint).
         Pet maleDog = createPet(createUser("user3", 30.0, 31.0).getUserId(), PetSpecies.DOG, Gender.MALE, "Poodle");
         optIn(maleDog.getPetId());
         Pet femaleCat = createPet(createUser("user4", 30.0, 31.0).getUserId(), PetSpecies.CAT, Gender.FEMALE, "Persian");
         optIn(femaleCat.getPetId());
-        createPet(createUser("user5", 30.0, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle"); // no profile
+        createPet(createUser("user5", 30.0, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle");
 
         authAs(owner);
         mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
@@ -107,27 +105,106 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void swipe_likeWithoutReciprocal_noMatch() throws Exception {
-        User owner = createUser("owner", 30.0, 31.0);
-        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
-        optIn(myPet.getPetId());
-        User u2 = createUser("candidate", 30.1, 31.1);
-        Pet target = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
-        optIn(target.getPetId());
+    void request_accept_createsMatch_andCancelsOtherPending() throws Exception {
+        User u1 = createUser("owner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
 
-        authAs(owner);
-        SwipeRequestDTO req = new SwipeRequestDTO(myPet.getPetId(), target.getPetId(), true);
-        mockMvc.perform(post("/api/partner/swipe")
+        User u2 = createUser("owner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+
+        User u3 = createUser("owner3", 30.2, 31.2);
+        Pet p3 = createPet(u3.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle");
+        optIn(p3.getPetId());
+
+        authAs(u1);
+        String reqB = mockMvc.perform(post("/api/partner/requests")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.matched").value(false));
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.toOwnerId").value(u2.getUserId().toString()))
+                .andReturn().getResponse().getContentAsString();
+        UUID requestBId = UUID.fromString(objectMapper.readTree(reqB).get("requestId").asText());
 
-        assertEquals(0, petMatchRepository.count());
+        mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p3.getPetId()))))
+                .andExpect(status().isCreated());
+
+        authAs(u2);
+        mockMvc.perform(post("/api/partner/requests/" + requestBId + "/accept"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+        assertEquals(1, petMatchRepository.count());
+        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+
+        authAs(u1);
+        mockMvc.perform(get("/api/partner/matches").param("petId", p1.getPetId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].partnerOwnerId").value(u2.getUserId().toString()));
+
+        authAs(u1);
+        mockMvc.perform(get("/api/partner/feed").param("petId", p1.getPetId().toString()).param("refresh", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test
-    void swipe_mutualLike_createsMatchAndChat() throws Exception {
+    void accept_whenAlreadyMatched_returnsConflict() throws Exception {
+        User u1 = createUser("owner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("owner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+        User u3 = createUser("owner3", 30.2, 31.2);
+        Pet p3 = createPet(u3.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle");
+        optIn(p3.getPetId());
+
+        authAs(u1);
+        String req2 = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID request2Id = UUID.fromString(objectMapper.readTree(req2).get("requestId").asText());
+
+        // Directly create an active match for p1 with p3 to simulate race/prior match.
+        UUID a = p1.getPetId().compareTo(p3.getPetId()) <= 0 ? p1.getPetId() : p3.getPetId();
+        UUID b = p1.getPetId().compareTo(p3.getPetId()) <= 0 ? p3.getPetId() : p1.getPetId();
+        petMatchRepository.save(com.example.fauna.partner.model.entity.PetMatch.builder()
+                .petAId(a).petBId(b).build());
+
+        authAs(u2);
+        mockMvc.perform(post("/api/partner/requests/" + request2Id + "/accept"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void request_ownPet_rejected() throws Exception {
+        User owner = createUser("owner", 30.0, 31.0);
+        Pet p1 = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        Pet p2 = createPet(owner.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p1.getPetId());
+        optIn(p2.getPetId());
+
+        authAs(owner);
+        mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void endMatch_byEitherOwner() throws Exception {
         User u1 = createUser("owner1", 30.0, 31.0);
         Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
         optIn(p1.getPetId());
@@ -135,41 +212,30 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
         Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
         optIn(p2.getPetId());
 
-        // u2's pet likes u1's pet first.
-        authAs(u2);
-        mockMvc.perform(post("/api/partner/swipe")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new SwipeRequestDTO(p2.getPetId(), p1.getPetId(), true))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.matched").value(false));
-
-        // u1's pet likes back -> match.
         authAs(u1);
-        mockMvc.perform(post("/api/partner/swipe")
+        String req = mockMvc.perform(post("/api/partner/requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new SwipeRequestDTO(p1.getPetId(), p2.getPetId(), true))))
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(req).get("requestId").asText());
+
+        authAs(u2);
+        mockMvc.perform(post("/api/partner/requests/" + requestId + "/accept"))
+                .andExpect(status().isOk());
+
+        String matches = mockMvc.perform(get("/api/partner/matches").param("petId", p2.getPetId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.matched").value(true))
-                .andExpect(jsonPath("$.match.chatId").exists());
+                .andReturn().getResponse().getContentAsString();
+        UUID matchId = UUID.fromString(objectMapper.readTree(matches).get(0).get("matchId").asText());
 
-        assertEquals(1, petMatchRepository.count());
-        assertTrue(chatRepository.findByUsers(u1.getUserId(), u2.getUserId()).isPresent());
-    }
+        mockMvc.perform(post("/api/partner/matches/" + matchId + "/end"))
+                .andExpect(status().isOk());
 
-    @Test
-    void swipe_ownPet_rejected() throws Exception {
-        User owner = createUser("owner", 30.0, 31.0);
-        Pet p1 = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
-        Pet p2 = createPet(owner.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
-        optIn(p2.getPetId());
-
-        authAs(owner);
-        mockMvc.perform(post("/api/partner/swipe")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new SwipeRequestDTO(p1.getPetId(), p2.getPetId(), true))))
-                .andExpect(status().isBadRequest());
+        authAs(u1);
+        mockMvc.perform(get("/api/partner/matches").param("petId", p1.getPetId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 }

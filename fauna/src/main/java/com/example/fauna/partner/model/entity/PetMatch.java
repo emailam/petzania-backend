@@ -16,7 +16,6 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "pet_matches",
-        uniqueConstraints = @UniqueConstraint(name = "uc_pet_match_pair", columnNames = {"pet_a_id", "pet_b_id"}),
         indexes = {
                 @Index(name = "idx_pet_match_a", columnList = "pet_a_id"),
                 @Index(name = "idx_pet_match_b", columnList = "pet_b_id")
@@ -34,17 +33,23 @@ public class PetMatch {
     @Column(name = "pet_b_id", nullable = false)
     private UUID petBId;
 
-    @Column(name = "chat_id")
-    private UUID chatId;
-
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
     @PrePersist
     void onCreate() {
-        this.createdAt = Instant.now();
+        if (createdAt == null) {
+            this.createdAt = Instant.now();
+        }
+    }
+
+    public boolean isActive() {
+        return endedAt == null;
     }
 }

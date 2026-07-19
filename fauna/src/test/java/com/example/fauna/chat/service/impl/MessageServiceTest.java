@@ -1,8 +1,8 @@
 package com.example.fauna.chat.service.impl;
 
-import com.example.fauna._common.model.exception.ForbiddenOperation;
 import com.example.fauna._common.model.exception.InvalidOperation;
 import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.chat.model.dto.MessageDTO;
 import com.example.fauna.chat.model.dto.MessageReactionDTO;
 import com.example.fauna.chat.model.dto.SendMessageDTO;
@@ -21,7 +21,7 @@ import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.chat.service.contract.IMessageConversionService;
 import com.example.fauna.cloud.service.impl.MediaService;
-import com.example.fauna.social.repository.BlockRepository;
+import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -55,7 +56,7 @@ class MessageServiceTest {
     @Mock private ChatRepository chatRepository;
     @Mock private UserChatRepository userChatRepository;
     @Mock private MessageRepository messageRepository;
-    @Mock private BlockRepository blockRepository;
+    @Mock private BlockGuard blockGuard;
     @Mock private MessageReactionRepository messageReactionRepository;
     @Mock private IMessageConversionService messageConversionService;
     @Mock private MediaService mediaService;
@@ -72,7 +73,7 @@ class MessageServiceTest {
                 chatRepository,
                 userChatRepository,
                 messageRepository,
-                blockRepository,
+                blockGuard,
                 messageReactionRepository,
                 messageConversionService,
                 messagingTemplate,
@@ -106,7 +107,7 @@ class MessageServiceTest {
 
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(userRepository.existsById(senderId)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(any(), any())).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(any(), any());
         when(chatRepository.save(any(Chat.class))).thenReturn(chat);
         UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(senderId).userChatId(UUID.randomUUID()).build();
         when(userChatRepository.findByChatIdAndUserId(chatId, senderId)).thenReturn(Optional.of(senderUserChat));
@@ -164,8 +165,8 @@ class MessageServiceTest {
         sendMessageDTO.setChatId(chatId);
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(userRepository.existsById(senderId)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(any(), any())).thenReturn(true);
-        assertThrows(ForbiddenOperation.class, () -> messageService.sendMessage(sendMessageDTO, senderId));
+        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(any(), any());
+        assertThrows(SocialBlockingExist.class, () -> messageService.sendMessage(sendMessageDTO, senderId));
     }
 
     @Test
@@ -186,7 +187,7 @@ class MessageServiceTest {
         sendMessageDTO.setReplyToMessageId(UUID.randomUUID());
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(userRepository.existsById(senderId)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(any(), any())).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(any(), any());
         when(messageRepository.findById(sendMessageDTO.getReplyToMessageId())).thenReturn(Optional.of(replyTo));
 
         assertThrows(InvalidOperation.class, () -> messageService.sendMessage(sendMessageDTO, senderId));

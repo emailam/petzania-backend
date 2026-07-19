@@ -16,17 +16,11 @@ public interface PetPartnerProfileRepository extends JpaRepository<PetPartnerPro
     boolean existsByPetIdAndActiveTrue(UUID petId);
 
     /**
-     * Ranked matchmaking feed for a viewer pet. Returns candidate pet ids ordered by a
-     * composite score (highest first, pet_id as stable tiebreak).
+     * Ranked suggestions for a viewer pet. Hard filters: active partner profile, same species,
+     * opposite gender, different owner, no active match on either pet, no pending request either
+     * direction involving the viewer pet, no block either direction.
      *
-     * Hard filters: candidate has an active partner profile, same species, opposite gender,
-     * different owner, not already swiped by the viewer pet, not already matched, no block
-     * either direction.
-     *
-     * Score weights (tunable knobs):
-     *   proximity cap = 100 (km), same-breed bonus = 20, age weight = 15, likes-you boost = 50.
-     * Proximity uses the Haversine great-circle distance; owners with an unset location (0,0)
-     * naturally score ~0 on proximity and fall back to breed/age.
+     * Score: proximity (cap 100km) + same-breed (20) + age closeness (15).
      */
     @Query(value = """
             SELECT p.pet_id
@@ -39,13 +33,15 @@ public interface PetPartnerProfileRepository extends JpaRepository<PetPartnerPro
               AND p.gender <> :gender
               AND p.user_id <> :viewerUserId
               AND NOT EXISTS (
-                    SELECT 1 FROM pet_swipes s
-                    WHERE s.from_pet_id = :viewerPetId AND s.to_pet_id = p.pet_id)
-              AND NOT EXISTS (
                     SELECT 1 FROM pet_matches m
-                    WHERE m.deleted_at IS NULL
-                      AND ((m.pet_a_id = :viewerPetId AND m.pet_b_id = p.pet_id)
-                        OR (m.pet_a_id = p.pet_id AND m.pet_b_id = :viewerPetId)))
+                    WHERE m.ended_at IS NULL
+                      AND (m.pet_a_id = :viewerPetId OR m.pet_b_id = :viewerPetId
+                        OR m.pet_a_id = p.pet_id OR m.pet_b_id = p.pet_id))
+              AND NOT EXISTS (
+                    SELECT 1 FROM pet_partner_requests r
+                    WHERE r.status = 'PENDING'
+                      AND ((r.from_pet_id = :viewerPetId AND r.to_pet_id = p.pet_id)
+                        OR (r.from_pet_id = p.pet_id AND r.to_pet_id = :viewerPetId)))
               AND NOT EXISTS (
                     SELECT 1 FROM blocks b
                     WHERE b.deleted_at IS NULL
@@ -63,10 +59,6 @@ public interface PetPartnerProfileRepository extends JpaRepository<PetPartnerPro
                 ))
                 + CASE WHEN lower(p.breed) = lower(:breed) THEN 20 ELSE 0 END
                 + GREATEST(0, 15 - ABS(EXTRACT(YEAR FROM age(p.date_of_birth)) - :viewerAgeYears))
-                + CASE WHEN EXISTS (
-                        SELECT 1 FROM pet_swipes s2
-                        WHERE s2.from_pet_id = p.pet_id AND s2.to_pet_id = :viewerPetId AND s2.liked = TRUE)
-                    THEN 50 ELSE 0 END
             ) DESC, p.pet_id
             """, nativeQuery = true)
     List<UUID> findRankedCandidateIds(

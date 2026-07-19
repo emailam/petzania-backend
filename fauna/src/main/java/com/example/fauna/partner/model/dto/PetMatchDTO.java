@@ -17,6 +17,6 @@ public class PetMatchDTO {
     private UUID matchId;
     private UUID myPetId;
     private PetDTO partnerPet;
-    private UUID chatId;
+    private UUID partnerOwnerId;
     private Instant createdAt;
 }

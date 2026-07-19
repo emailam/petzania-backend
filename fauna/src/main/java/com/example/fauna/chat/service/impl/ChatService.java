@@ -11,11 +11,10 @@ import com.example.fauna.chat.model.exception.ChatNotFound;
 import com.example.fauna.chat.model.exception.UserChatNotFound;
 import com.example.fauna.chat.service.contract.IChatConversionService;
 import com.example.fauna.chat.service.contract.IChatService;
-import com.example.fauna._common.model.exception.ForbiddenOperation;
 import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.chat.model.dto.UnreadCountUpdateDTO;
-import com.example.fauna.social.repository.BlockRepository;
+import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -36,7 +35,7 @@ import java.util.stream.Collectors;
 public class ChatService implements IChatService {
     private final ChatRepository chatRepository;
     private final UserChatRepository userChatRepository;
-    private final BlockRepository blockRepository;
+    private final BlockGuard blockGuard;
     private final UserRepository userRepository;
     private final IChatConversionService chatConversionService;
     private final SimpMessagingTemplate messagingTemplate;
@@ -54,10 +53,7 @@ public class ChatService implements IChatService {
             throw new UserNotFound("User 2 not found");
         }
 
-        if (blockRepository.existsByBlockerIdAndBlockedId(user1Id, user2Id)
-                || blockRepository.existsByBlockerIdAndBlockedId(user2Id, user1Id)) {
-            throw new ForbiddenOperation("Operation Cannot be performed due to an existing block relationship");
-        }
+        blockGuard.assertNotBlocked(user1Id, user2Id);
 
         Chat chat = chatRepository.findByUsers(user1Id, user2Id).orElseGet(() -> {
             try {

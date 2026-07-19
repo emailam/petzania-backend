@@ -70,7 +70,7 @@ public class SecurityConfig {
                                 "/api/user/auth/delete-all").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
                         .requestMatchers("/api/user/auth/delete", "/api/user/auth/users").hasAnyRole("ADMIN", "USER", "SUPER_ADMIN")
-                        .requestMatchers("/api/partner/**").hasRole("USER")
+                        .requestMatchers("/api/partner/**", "/api/activities/**").hasRole("USER")
                         .requestMatchers("/api/payment/**").authenticated()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/user/auth/**").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN").anyRequest().authenticated());

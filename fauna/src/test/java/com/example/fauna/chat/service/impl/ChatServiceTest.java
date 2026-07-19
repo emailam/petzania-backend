@@ -1,7 +1,7 @@
 package com.example.fauna.chat.service.impl;
 
-import com.example.fauna._common.model.exception.ForbiddenOperation;
 import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.chat.model.dto.ChatDTO;
 import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
 import com.example.fauna.chat.model.dto.UserChatDTO;
@@ -12,7 +12,7 @@ import com.example.fauna.chat.model.exception.UserChatNotFound;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.chat.service.contract.IChatConversionService;
-import com.example.fauna.social.repository.BlockRepository;
+import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +29,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -39,7 +41,7 @@ class ChatServiceTest {
 
     @Mock private ChatRepository chatRepository;
     @Mock private UserChatRepository userChatRepository;
-    @Mock private BlockRepository blockRepository;
+    @Mock private BlockGuard blockGuard;
     @Mock private UserRepository userRepository;
     @Mock private IChatConversionService chatConversionService;
     @Mock private SimpMessagingTemplate messagingTemplate;
@@ -61,8 +63,7 @@ class ChatServiceTest {
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user1Id, user2Id)).thenReturn(false);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user2Id, user1Id)).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
         when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.empty());
         when(chatRepository.save(any())).thenReturn(chat);
         when(userChatRepository.existsByChatIdAndUserId(any(), any())).thenReturn(false);
@@ -94,8 +95,8 @@ class ChatServiceTest {
         UUID user2Id = UUID.randomUUID();
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user1Id, user2Id)).thenReturn(true);
-        assertThrows(ForbiddenOperation.class, () -> chatService.createChatIfNotExists(user1Id, user2Id));
+        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(user1Id, user2Id);
+        assertThrows(SocialBlockingExist.class, () -> chatService.createChatIfNotExists(user1Id, user2Id));
     }
 
     @Test
@@ -107,8 +108,7 @@ class ChatServiceTest {
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user1Id, user2Id)).thenReturn(false);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user2Id, user1Id)).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
         when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
         when(userChatRepository.existsByChatIdAndUserId(any(), any())).thenReturn(true);
         when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
@@ -128,8 +128,7 @@ class ChatServiceTest {
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user1Id, user2Id)).thenReturn(false);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user2Id, user1Id)).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
         when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
         when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
         when(userChatRepository.existsByChatIdAndUserId(any(), eq(user1Id))).thenReturn(true);
@@ -150,8 +149,7 @@ class ChatServiceTest {
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user1Id, user2Id)).thenReturn(false);
-        when(blockRepository.existsByBlockerIdAndBlockedId(user2Id, user1Id)).thenReturn(false);
+        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
         when(chatRepository.findByUsers(user1Id, user2Id))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(existingChat));

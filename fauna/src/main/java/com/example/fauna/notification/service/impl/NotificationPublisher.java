@@ -27,13 +27,35 @@ public class NotificationPublisher {
         notificationSendingService.sendNotification(event);
     }
 
-    public void sendPartnerMatchNotification(UUID recipientOwnerId, UUID initiatorOwnerId, UUID matchId, String petName) {
+    public void sendPartnerRequestNotification(UUID recipientOwnerId, UUID initiatorOwnerId, UUID fromPetId, String fromPetName) {
         NotificationEventDTO event = NotificationEventDTO.builder()
                 .initiatorId(initiatorOwnerId)
                 .recipientId(recipientOwnerId)
-                .entityId(matchId)
+                .entityId(fromPetId)
+                .type(NotificationType.PET_PARTNER_REQUEST)
+                .message(fromPetName + " wants to be partners with your pet")
+                .build();
+        notificationSendingService.sendNotification(event);
+    }
+
+    public void sendPartnerMatchNotification(UUID recipientOwnerId, UUID initiatorOwnerId, UUID partnerPetId, String partnerPetName) {
+        NotificationEventDTO event = NotificationEventDTO.builder()
+                .initiatorId(initiatorOwnerId)
+                .recipientId(recipientOwnerId)
+                .entityId(partnerPetId)
                 .type(NotificationType.PET_PARTNER_MATCH)
-                .message(petName + " is a new match for your pet")
+                .message(partnerPetName + " is now partners with your pet")
+                .build();
+        notificationSendingService.sendNotification(event);
+    }
+
+    public void sendPartnerEndedNotification(UUID recipientOwnerId, UUID initiatorOwnerId, UUID initiatorPetId, String initiatorPetName) {
+        NotificationEventDTO event = NotificationEventDTO.builder()
+                .initiatorId(initiatorOwnerId)
+                .recipientId(recipientOwnerId)
+                .entityId(initiatorPetId)
+                .type(NotificationType.PET_PARTNER_ENDED)
+                .message(initiatorPetName + "'s partnership has ended")
                 .build();
         notificationSendingService.sendNotification(event);
     }

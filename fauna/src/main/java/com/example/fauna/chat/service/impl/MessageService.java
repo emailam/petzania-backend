@@ -15,8 +15,7 @@ import com.example.fauna.chat.repository.MessageReactionRepository;
 import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.service.contract.IMessageConversionService;
 import com.example.fauna.chat.service.contract.IMessageService;
-import com.example.fauna.social.repository.BlockRepository;
-import com.example.fauna._common.model.exception.ForbiddenOperation;
+import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna._common.model.exception.InvalidOperation;
 import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.user.model.exception.UserNotFound;
@@ -48,7 +47,7 @@ public class MessageService implements IMessageService {
     private final ChatRepository chatRepository;
     private final UserChatRepository userChatRepository;
     private final MessageRepository messageRepository;
-    private final BlockRepository blockRepository;
+    private final BlockGuard blockGuard;
     private final MessageReactionRepository messageReactionRepository;
     private final IMessageConversionService messageConversionService;
     private final SimpMessagingTemplate messagingTemplate;
@@ -108,11 +107,7 @@ public class MessageService implements IMessageService {
         }
 
         UUID receiverId = getOtherParticipantId(chat, senderId);
-
-        if (blockRepository.existsByBlockerIdAndBlockedId(senderId, receiverId)
-                || blockRepository.existsByBlockerIdAndBlockedId(receiverId, senderId)) {
-            throw new ForbiddenOperation("Cannot Perform this Operation due to existing block relationship");
-        }
+        blockGuard.assertNotBlocked(senderId, receiverId);
 
         UUID replyToId = null;
         if (sendMessageDTO.getReplyToMessageId() != null) {
@@ -305,6 +300,8 @@ public class MessageService implements IMessageService {
             throw new UserAccessDenied("You cannot react to your own message");
         }
 
+        blockGuard.assertNotBlocked(userId, message.getSenderId());
+
         MessageReaction messageReaction;
         Optional<MessageReaction> existingReaction = messageReactionRepository.findByMessageId(messageId);
         if (existingReaction.isPresent()) {
@@ -353,6 +350,8 @@ public class MessageService implements IMessageService {
         if (!messageReaction.getUserId().equals(userId)) {
             throw new UserAccessDenied("You can only remove your own reaction");
         }
+
+        blockGuard.assertNotBlocked(userId, message.getSenderId());
 
         MessageReactionDTO messageReactionDTO = messageConversionService.mapToMessageReactionDTO(messageReaction);
         messageReactionRepository.delete(messageReaction);
