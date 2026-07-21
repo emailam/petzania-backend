@@ -220,7 +220,8 @@ REST polling only → any instance can serve any user (no sticky WS needed).
   - Mix in some send-message / login  
 - [ ] Record: when pool pending climbs, when p95 breaks (e.g. >300ms), when errors start  
 
-**Exit:** a measured “max comfortable online users” on current hardware.
+**Exit:** a measured “max comfortable online users” on current hardware.  
+**How:** see **§6 How to load test**.
 
 ---
 
@@ -294,7 +295,168 @@ Revisit after load test — **raise pool only if metrics show connection wait, n
 
 ---
 
-## 6. Success criteria
+## 6. How to load test (assume already deployed)
+
+Goal: prove how many **foreground users** / **concurrent APIs** your **deployed** stack can handle before latency or errors break.
+
+### 6.1 What you need ready
+
+| Item | Why |
+|------|-----|
+| Base URL of API (staging preferred, not blind prod) | Safe place to hammer |
+| Auth: way to get JWTs for many test users | Almost all routes need auth |
+| Seeded data: users, chats, messages, notifications | Empty DB under-tests indexes/data size |
+| Metrics: app CPU, Hikari active/pending, Postgres connections/CPU, Redis, p95 latency, 4xx/5xx | Know *what* broke |
+| Rate limits understood | Default `@RateLimit` is **50 req/60s per user per method** — polling at 4s is fine (15/min); aggressive scripts per single user will 429 |
+
+**Prefer staging** that mirrors prod size (same instance count, similar DB). Load-testing prod risks real user impact.
+
+### 6.2 Tools (pick one)
+
+| Tool | Good for |
+|------|----------|
+| **k6** | Scripted scenarios, thresholds, easy CI later |
+| **Grafana k6 Cloud / Locust** | Same idea; Locust is Python |
+| **hey / ab** | Quick single-endpoint smoke only — not enough for full app |
+
+Recommended: **k6**.
+
+### 6.3 Scenarios to run (in order)
+
+**A — Smoke (sanity)**  
+1–5 VUs (virtual users), 1–2 minutes.  
+Login + 1 poll + 1 send message.  
+Must be green before scaling up.
+
+**B — Polling realism (main test)**  
+Each VU = one foreground mobile user:
+
+1. Login (or use pre-issued token)  
+2. Loop until test ends:  
+   - every **4s**: chat sync/list + unread (whatever mobile will call)  
+   - every **10s**: notification sync/unread  
+3. Optional: ~5–10% of VUs also `POST /api/messages/send` occasionally  
+
+Ramp:
+
+| Stage | VUs | Duration |
+|-------|-----|----------|
+| Warmup | 50 | 2 min |
+| Step | 100 | 3 min |
+| Step | 250 | 5 min |
+| Step | 500 | 5 min |
+| Step | 1000 | 5 min |
+| Cool | 0 | 2 min |
+
+Stop early if error rate spikes or p95 collapses.
+
+**C — Spike concurrent APIs**  
+Many requests at once (less about poll intervals, more about in-flight):
+
+- Sudden jump 0 → 200 → 500 → 1000 concurrent requests hitting a cheap GET (e.g. unread-count)  
+- Shows Tomcat/pool behavior under burst  
+
+**D — Write-heavy (shorter)**  
+Mixed send-message + polls at 100–300 VUs.  
+Finds DB write/lock issues polling alone misses.
+
+### 6.4 Example k6 shape (sketch)
+
+```javascript
+import http from 'k6/http';
+import { sleep, check } from 'k6';
+
+export const options = {
+  stages: [
+    { duration: '2m', target: 50 },
+    { duration: '3m', target: 100 },
+    { duration: '5m', target: 250 },
+    { duration: '5m', target: 500 },
+    { duration: '5m', target: 1000 },
+    { duration: '2m', target: 0 },
+  ],
+  thresholds: {
+    http_req_failed: ['rate<0.01'],           // <1% errors
+    http_req_duration: ['p(95)<500'],         // p95 < 500ms (tune to your SLO)
+  },
+};
+
+const BASE = __ENV.BASE_URL; // e.g. https://api.staging.example.com
+
+export default function () {
+  const token = __ENV.TOKEN; // or login per VU once in setup()
+  const headers = { Authorization: `Bearer ${token}` };
+
+  // chat poll (~every 4s iteration)
+  let res = http.get(`${BASE}/api/messages/unread-count`, { headers });
+  check(res, { 'unread 200': (r) => r.status === 200 });
+
+  res = http.get(`${BASE}/api/chats?page=0&size=20`, { headers });
+  check(res, { 'chats 200': (r) => r.status === 200 });
+
+  // notification poll less often: only some iterations
+  if (__ITER % 3 === 0) {
+    res = http.get(`${BASE}/api/notifications/unread-count`, { headers });
+    check(res, { 'notif 200': (r) => r.status === 200 });
+  }
+
+  sleep(4);
+}
+```
+
+**Better than one shared token:** `setup()` creates/logs in **N distinct users** (or reads a token file). One user + 1000 VUs will hit **rate limits** and lie about capacity.
+
+Replace list URLs with **sync endpoints** once they exist (`REST_POLLING_MIGRATION_PLAN.md`).
+
+### 6.5 What to watch while the test runs
+
+| Signal | Healthy | Broken |
+|--------|---------|--------|
+| HTTP p95 | Under your SLO (e.g. 300–500ms) | Climbing with VU count |
+| Error rate | &lt; 1% | 5xx, pool timeouts, 429 floods |
+| Hikari active | &lt; max pool most of the time | Stuck at max |
+| Hikari pending/waiting | ~0 | Sustained &gt; 0 → need pool/instances/faster SQL |
+| Postgres connections | &lt; `max_connections` | Approaching max |
+| Postgres CPU | Not pegged 100% | DB is the wall — bigger DB or less/cheaper queries |
+| App CPU | Not pegged while DB idle | App/thread issue |
+| Redis | Stable memory/CPU | Unlikely first failure at MVP scale |
+
+### 6.6 How to read the result
+
+Find the **largest VU level** where:
+
+- p95 still OK  
+- errors &lt; 1%  
+- pool pending not sustained  
+
+That VU count ≈ **max comfortable simultaneous foreground users** on this deployment.
+
+Example:
+- OK at 250 VUs, fails at 500 → capacity band **~250 online** on this setup  
+- Then apply Phase 1/2 (cheaper polls, pool 20–30, more instances) and **re-test**
+
+### 6.7 Safety checklist
+
+- [ ] Use staging (or prod only with approval + off-peak)  
+- [ ] Many test users/tokens (avoid one-user rate-limit false fail)  
+- [ ] Don’t upload huge S3 files in the main poll test (separate upload test)  
+- [ ] Cap max VUs; have a kill switch  
+- [ ] Save k6 summary + metric screenshots per run  
+- [ ] Re-run after each scaling change (pool, instances, sync APIs)
+
+### 6.8 Minimal pass/fail for “ready for ~1000 online”
+
+- Scenario **B** holds **1000 VUs** for 5 minutes  
+- `http_req_failed < 1%`  
+- p95 &lt; agreed SLO  
+- Hikari pending not stuck high  
+- Postgres connections stable  
+
+If it fails, note **which signal broke first** (pool vs CPU vs 429 vs DB) — that tells you the next fix.
+
+---
+
+## 7. Success criteria
 
 1. Load test: **1,000 foreground users** polling + light chat, p95 API under your SLO (define e.g. 300–500ms), error rate &lt; 1%  
 2. Hikari **pending** not sustained near max during that test  
@@ -304,23 +466,24 @@ Revisit after load test — **raise pool only if metrics show connection wait, n
 
 ---
 
-## 7. Order of work (shortest path)
+## 8. Order of work (shortest path)
 
-1. Measure (Phase 0)  
+1. Measure (Phase 0) — run **§6 load test**  
 2. Cheap sync polls + smarter poll intervals (Phase 1)  
 3. Set Hikari + Postgres connection limits deliberately (Phase 1)  
 4. Add instances behind LB (Phase 2)  
 5. Harden limits/alerts (Phase 3)  
+6. **Re-run §6** after each change  
 
 **Do not** start by setting pool size to hundreds — that often makes Postgres slower and burns `max_connections`.
 
 ---
 
-## 8. Bottom line
+## 9. Bottom line
 
 - **Pool** = reusable DB lanes; you have **10/instance** by Boot default.  
 - **API concurrency today:** ~**200** HTTP in-flight / instance, but only ~**10** DB ops at once.  
 - Thousands of **accounts** ≠ thousands **online** ≠ thousands **DB queries at the same ms**.  
 - Path to thousands of simultaneous API requests: **faster queries → pool ~20–30 → more instances behind LB → sized Postgres** (see §0.1).  
 - Path to thousands online: same, plus **cheap polls** and smarter intervals.  
-- Prove every step with a load test; don’t scale blind.
+- Prove every step with a **deployed load test** (§6); don’t scale blind.
