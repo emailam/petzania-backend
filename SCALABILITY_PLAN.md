@@ -18,6 +18,62 @@ This plan focuses on **simultaneous online** capacity. Registered-user growth is
 
 ---
 
+## 0.1 Simultaneous API requests — current limits
+
+“Thousands of **users**” and “thousands of **API requests at the same moment**” are related but not identical.  
+Polling users generate steady RPS; this section is about **concurrency** (how many requests in flight together).
+
+### What one instance can do today (defaults)
+
+| Limit | Value | Meaning |
+|-------|-------|---------|
+| Tomcat threads | **~200** | Max HTTP requests **in flight** per instance (no override in YAML → Tomcat default) |
+| Hikari pool | **10** | Max of those that can **use Postgres at once** |
+| Realistic healthy concurrent DB-backed APIs | **~20–50** | Extra requests wait briefly on the pool; OK if queries finish in ~5–20ms |
+| Pain zone | many DB APIs piled on 10 busy connections | Latency spikes / pool timeouts |
+
+**Summary today (1 instance):**
+- Can **accept** up to ~**200** API requests simultaneously  
+- Only ~**10** can run SQL at the same moment  
+- The rest wait for a free DB connection (or don’t need DB)
+
+### How to reach thousands of simultaneous API requests
+
+You do **not** set Hikari to 2000. You combine faster work + more lanes + more instances.
+
+| Step | What to do | Effect on concurrent APIs |
+|------|------------|---------------------------|
+| 1 | Cheap sync/`304` polls; short transactions | Each request holds a pool slot for less time → same 10–30 slots serve more concurrency |
+| 2 | Set Hikari to **20–30**/instance (not 10, not hundreds) | More true concurrent DB ops per instance |
+| 3 | Raise Tomcat threads only if metrics show thread exhaustion (often not first) | Raises HTTP in-flight ceiling above 200 if needed |
+| 4 | Run **K** instances behind a load balancer | ≈ \(K ×\) HTTP capacity and \(K ×\) pool DB capacity |
+| 5 | Size Postgres: `max_connections ≥ K × pool + 20`; enough CPU | Stops DB from collapsing when you add instances |
+| 6 | Optional: PgBouncer if many instances need many connections | Multiplexes app pools into fewer real Postgres backends |
+
+**Example math (planning only — measure to confirm):**
+
+| Setup | Approx max HTTP in-flight | Approx concurrent DB ops |
+|-------|---------------------------|---------------------------|
+| 1 instance, defaults | ~200 | ~10 |
+| 1 instance, pool 25, threads 200 | ~200 | ~25 |
+| 5 instances, pool 25 each | ~1000 | ~125 |
+| 10 instances, pool 25 each | ~2000 | ~250 |
+
+So **thousands of simultaneous HTTP requests** ≈ several instances × ~200 threads (and a load balancer).  
+**Thousands of simultaneous DB queries** is much harder and usually **unnecessary** — you want fast queries so fewer concurrent DB ops still clear a huge request rate.
+
+**RPS vs simultaneous (don’t confuse them):**  
+1,000 users polling chat every 4s ≈ **250 req/s**, but only a **fraction** are in flight at the exact same millisecond if each poll takes ~20–50ms.  
+Capacity planning needs both: steady RPS **and** pool size.
+
+**Exit criteria for “thousands of concurrent requests”:**
+- Load test with target concurrent in-flight requests (e.g. 1k–2k)  
+- p95 under SLO, error rate low  
+- Hikari pending not stuck high  
+- Postgres CPU/connections healthy  
+
+---
+
 ## 1. Database connection pool — explained
 
 ### What it is
@@ -263,6 +319,8 @@ Revisit after load test — **raise pool only if metrics show connection wait, n
 ## 8. Bottom line
 
 - **Pool** = reusable DB lanes; you have **10/instance** by Boot default.  
-- Thousands of **accounts** ≠ thousands **online**.  
-- Path to thousands online: **faster polls → right-sized pool → more instances → watch Postgres**.  
+- **API concurrency today:** ~**200** HTTP in-flight / instance, but only ~**10** DB ops at once.  
+- Thousands of **accounts** ≠ thousands **online** ≠ thousands **DB queries at the same ms**.  
+- Path to thousands of simultaneous API requests: **faster queries → pool ~20–30 → more instances behind LB → sized Postgres** (see §0.1).  
+- Path to thousands online: same, plus **cheap polls** and smarter intervals.  
 - Prove every step with a load test; don’t scale blind.
