@@ -23,6 +23,8 @@ public final class CommonConstants {
     public static final int PETS_CACHE_TTL_SECONDS = 300;
     public static final int USER_CORE_CACHE_TTL_SECONDS = 180;
     public static final int PARTNER_FEED_CACHE_TTL_SECONDS = 900;
+    // Matchmaking
+    public static final int MAX_MATCH_DISTANCE_KM = 100;
     // JWT
     public static final String AUTHORIZATION_HEADER = "Authorization";
     public static final String STARTING_WITH_STRING = "Bearer ";

@@ -9,13 +9,17 @@ import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.repository.PetRepository;
+import com.example.fauna.partner.repository.PetMatchRepository;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.notification.service.impl.NotificationUnreadCounterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -28,6 +32,8 @@ import java.util.UUID;
 public class UserDeletionOrchestrator {
 
     private final PetRepository petRepository;
+    private final PetMatchRepository petMatchRepository;
+    private final PetPartnerRequestRepository petPartnerRequestRepository;
     private final MediaRepository mediaRepository;
     private final ChatRepository chatRepository;
     private final UserChatRepository userChatRepository;
@@ -50,6 +56,14 @@ public class UserDeletionOrchestrator {
         messageRepository.softDeleteByChatParticipant(userId, now);
         userChatRepository.softDeleteByChatParticipant(userId, now);
         chatRepository.softDeleteByParticipant(userId, now);
+
+        // Partner matches/requests must be cleaned before the pets are soft-deleted, otherwise the
+        // surviving partner stays stuck "already matched". Capture pet ids while still visible.
+        List<UUID> petIds = petRepository.findByUserId(userId).stream().map(Pet::getPetId).toList();
+        if (!petIds.isEmpty()) {
+            petMatchRepository.endActiveMatchesForPets(petIds, now);
+            petPartnerRequestRepository.cancelPendingForPets(petIds);
+        }
 
         // Pets and media.
         petRepository.softDeleteByUser(userId, now);

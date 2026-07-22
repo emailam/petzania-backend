@@ -16,9 +16,6 @@ This doc lists **weaknesses only** (for product/engineering follow-up). The algo
 - Proximity: up to **100** → `100 - distanceKm` (floored at 0; ≥100 km contributes 0)
 - Same breed: **+20** if exact case-insensitive breed string match
 - Age closeness: up to **+15** → `15 - |Δ years|` (floored at 0)
-
-Distance uses **owner** lat/lng on `users`, not a pet-specific location.
-
 ---
 
 ## Weak points

@@ -7,10 +7,13 @@ import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
+import com.example.fauna.pet.model.exception.InvalidPetBreed;
 import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.pet.service.contract.IPetConversionService;
+import com.example.fauna.partner.repository.PetMatchRepository;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -29,6 +32,8 @@ class PetServiceTest {
     @Mock private PetRepository petRepository;
     @Mock private IPetConversionService petConversionService;
     @Mock private MediaService mediaService;
+    @Mock private PetMatchRepository petMatchRepository;
+    @Mock private PetPartnerRequestRepository petPartnerRequestRepository;
     @InjectMocks private PetService petService;
 
     @BeforeEach
@@ -91,6 +96,17 @@ class PetServiceTest {
     }
 
     @Test
+    void partialUpdatePet_breedInvalidForSpecies_throws() {
+        Pet pet = buildPet(); // species DOG
+        UUID id = pet.getPetId();
+        UpdatePetDTO dto = new UpdatePetDTO();
+        dto.setBreed("PERSIAN"); // a cat breed, invalid for a dog
+        when(petRepository.findById(id)).thenReturn(Optional.of(pet));
+        assertThrows(InvalidPetBreed.class, () -> petService.partialUpdatePet(id, dto));
+        verify(petRepository, never()).save(any());
+    }
+
+    @Test
     void partialUpdatePet_notFound_throws() {
         UUID id = UUID.randomUUID();
         UpdatePetDTO dto = new UpdatePetDTO();
@@ -112,7 +128,7 @@ class PetServiceTest {
                 .description("A cute pet")
                 .gender(Gender.MALE)
                 .dateOfBirth(LocalDate.of(2020, 1, 1))
-                .breed("Labrador")
+                .breed("LABRADOR_RETRIEVER")
                 .species(PetSpecies.DOG)
                 .myVaccinesMediaIds(List.of(UUID.randomUUID()))
                 .myPicturesMediaIds(List.of(UUID.randomUUID()))

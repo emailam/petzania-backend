@@ -4,6 +4,7 @@ import com.example.fauna.cloud.constant.CloudConstants;
 import com.example.fauna._common.annotation.ValidEnum;
 import com.example.fauna.pet.model.enums.PetSpecies;
 import com.example.fauna.pet.model.enums.Gender;
+import com.example.fauna.pet.validation.ValidBreedForSpecies;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
@@ -21,6 +22,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
+@ValidBreedForSpecies
 public class PetDTO {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private UUID petId;
@@ -44,7 +46,7 @@ public class PetDTO {
     private String age;
 
     @NotBlank(message = "Breed is required.")
-    @Size(max = 32, message = "Breed must not exceed 32 characters.")
+    @Size(max = 64, message = "Breed must not exceed 64 characters.")
     private String breed;
 
     @NotNull(message = "Species is required.")

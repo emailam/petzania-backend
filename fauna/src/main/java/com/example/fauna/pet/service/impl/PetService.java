@@ -6,17 +6,22 @@ import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
+import com.example.fauna.pet.model.exception.InvalidPetBreed;
 import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
+import com.example.fauna.pet.validation.BreedForSpeciesValidator;
 import com.example.fauna.pet.service.contract.IPetConversionService;
 import com.example.fauna.pet.service.contract.IPetService;
+import com.example.fauna.partner.repository.PetMatchRepository;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +36,8 @@ public class PetService implements IPetService {
     private final PetRepository petRepository;
     private final IPetConversionService petConversionService;
     private final MediaService mediaService;
+    private final PetMatchRepository petMatchRepository;
+    private final PetPartnerRequestRepository petPartnerRequestRepository;
 
     @Override
     public Pet savePet(Pet pet) {
@@ -75,6 +82,11 @@ public class PetService implements IPetService {
             Optional.ofNullable(petDTO.getBreed()).ifPresent(existingPet::setBreed);
             Optional.ofNullable(petDTO.getSpecies()).ifPresent(existingPet::setSpecies);
 
+            if (!BreedForSpeciesValidator.isValidBreed(existingPet.getSpecies(), existingPet.getBreed())) {
+                throw new InvalidPetBreed(
+                        "Breed '" + existingPet.getBreed() + "' is not valid for species " + existingPet.getSpecies() + ".");
+            }
+
             if (petDTO.getMyPicturesMediaIds() != null) {
                 mediaService.assertMediaForPurpose(
                         petDTO.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, userId);
@@ -103,6 +115,9 @@ public class PetService implements IPetService {
     @Override
     @CacheEvict(value = PETS_CACHE_NAME, key = "#petId")
     public void deleteById(UUID petId) {
+        List<UUID> petIds = List.of(petId);
+        petMatchRepository.endActiveMatchesForPets(petIds, Instant.now());
+        petPartnerRequestRepository.cancelPendingForPets(petIds);
         petRepository.deleteById(petId);
     }
 

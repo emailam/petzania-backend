@@ -1,6 +1,7 @@
 package com.example.fauna.pet;
 
 import com.example.fauna._common.handler.ApiExceptionHandler;
+import com.example.fauna.pet.model.exception.InvalidPetBreed;
 import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import org.springframework.http.HttpStatus;
@@ -21,5 +22,10 @@ public class PetExceptionHandler extends ApiExceptionHandler {
     @ExceptionHandler(PetLimitExceeded.class)
     public ResponseEntity<Map<String, Object>> handlePetLimitExceeded(PetLimitExceeded ex) {
         return buildErrorResponse(ex, HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler(InvalidPetBreed.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidPetBreed(InvalidPetBreed ex) {
+        return buildErrorResponse(ex, HttpStatus.BAD_REQUEST);
     }
 }

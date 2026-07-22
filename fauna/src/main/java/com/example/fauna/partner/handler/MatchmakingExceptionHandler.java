@@ -1,6 +1,7 @@
 package com.example.fauna.partner.handler;
 
 import com.example.fauna._common.handler.ApiExceptionHandler;
+import com.example.fauna.partner.model.exception.LocationRequired;
 import com.example.fauna.partner.model.exception.PartnerProfileNotFound;
 import com.example.fauna.partner.model.exception.PartnerRequestNotAllowed;
 import com.example.fauna.partner.model.exception.PartnerRequestNotFound;
@@ -33,5 +34,10 @@ public class MatchmakingExceptionHandler extends ApiExceptionHandler {
     @ExceptionHandler(PetAlreadyMatched.class)
     public ResponseEntity<Map<String, Object>> handlePetAlreadyMatched(PetAlreadyMatched ex) {
         return buildErrorResponse(ex, HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler(LocationRequired.class)
+    public ResponseEntity<Map<String, Object>> handleLocationRequired(LocationRequired ex) {
+        return buildErrorResponse(ex, HttpStatus.BAD_REQUEST);
     }
 }

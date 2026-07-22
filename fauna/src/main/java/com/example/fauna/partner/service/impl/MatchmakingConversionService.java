@@ -40,7 +40,7 @@ public class MatchmakingConversionService implements IMatchmakingConversionServi
     }
 
     @Override
-    public PartnerCandidateDTO mapToCandidateDTO(Pet candidatePet, User owner, double viewerLat, double viewerLng) {
+    public PartnerCandidateDTO mapToCandidateDTO(Pet candidatePet, User owner, double viewerLat, double viewerLng, String bio) {
         Double distanceKm = null;
         if (hasLocation(viewerLat, viewerLng) && hasLocation(owner.getLatitude(), owner.getLongitude())) {
             distanceKm = haversineKm(viewerLat, viewerLng, owner.getLatitude(), owner.getLongitude());
@@ -51,6 +51,7 @@ public class MatchmakingConversionService implements IMatchmakingConversionServi
                 .ownerUsername(owner.getUsername())
                 .ownerProfilePictureURL(mediaService.resolveUrl(owner.getProfilePictureMediaId()))
                 .distanceKm(distanceKm)
+                .bio(bio)
                 .build();
     }
 

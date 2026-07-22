@@ -16,7 +16,7 @@ public interface IMatchmakingConversionService {
 
     PartnerProfileDTO mapToPartnerProfileDTO(PetPartnerProfile profile);
 
-    PartnerCandidateDTO mapToCandidateDTO(Pet candidatePet, User owner, double viewerLat, double viewerLng);
+    PartnerCandidateDTO mapToCandidateDTO(Pet candidatePet, User owner, double viewerLat, double viewerLng, String bio);
 
     PetMatchDTO mapToMatchDTO(PetMatch match, UUID viewerPetId, Pet partnerPet);
 

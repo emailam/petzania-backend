@@ -48,7 +48,7 @@ public class PetControllerIntegrationTests extends IntegrationTestBase {
                 .description("A friendly pet")
                 .gender(Gender.MALE)
                 .dateOfBirth(LocalDate.now().minusYears(2))
-                .breed("Labrador")
+                .breed("LABRADOR_RETRIEVER")
                 .species(PetSpecies.DOG)
                 .build();
     }

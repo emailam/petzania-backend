@@ -26,9 +26,11 @@ public class PartnerFeedCache {
     @Cacheable(value = PARTNER_FEED_CACHE_NAME, key = "#viewerPetId")
     public List<UUID> rankedCandidateIds(UUID viewerPetId, UUID viewerUserId, String species,
                                          String gender, String breed, double viewerLat,
-                                         double viewerLng, int viewerAgeYears) {
+                                         double viewerLng, int viewerAgeYears, int maxKm,
+                                         String viewerBio) {
         return partnerProfileRepository.findRankedCandidateIds(
-                viewerPetId, viewerUserId, species, gender, breed, viewerLat, viewerLng, viewerAgeYears);
+                viewerPetId, viewerUserId, species, gender, breed, viewerLat, viewerLng,
+                viewerAgeYears, maxKm, viewerBio);
     }
 
     @CacheEvict(value = PARTNER_FEED_CACHE_NAME, key = "#viewerPetId")

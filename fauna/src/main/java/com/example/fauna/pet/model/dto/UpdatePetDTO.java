@@ -34,7 +34,7 @@ public class UpdatePetDTO {
     @Past(message = "Date of birth must be in the past.")
     private LocalDate dateOfBirth;
 
-    @Size(max = 32, message = "Breed must not exceed 32 characters.")
+    @Size(max = 64, message = "Breed must not exceed 64 characters.")
     private String breed;
 
     @ValidEnum(enumClass = PetSpecies.class, message = "Invalid species value.")

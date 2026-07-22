@@ -35,4 +35,17 @@ public interface PetPartnerRequestRepository extends JpaRepository<PetPartnerReq
               AND (r.fromPetId IN :petIds OR r.toPetId IN :petIds)
             """)
     int cancelOtherPendingForPets(@Param("acceptedId") UUID acceptedId, @Param("petIds") Collection<UUID> petIds);
+
+    /**
+     * Cancels every pending request involving any of the given pets. Used on soft-delete so the
+     * surviving partner is not left with dangling pending requests.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE PetPartnerRequest r
+            SET r.status = com.example.fauna.partner.model.enums.PartnerRequestStatus.CANCELLED
+            WHERE r.status = com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING
+              AND (r.fromPetId IN :petIds OR r.toPetId IN :petIds)
+            """)
+    int cancelPendingForPets(@Param("petIds") Collection<UUID> petIds);
 }

@@ -24,6 +24,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +38,7 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     @Autowired private PetPartnerProfileRepository partnerProfileRepository;
     @Autowired private PetMatchRepository petMatchRepository;
     @Autowired private PetPartnerRequestRepository requestRepository;
+    @Autowired private com.example.fauna.pet.service.contract.IPetService petService;
 
     private User createUser(String name, double lat, double lng) {
         return userRepository.save(User.builder()
@@ -185,6 +188,26 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
         authAs(u2);
         mockMvc.perform(post("/api/partner/requests/" + request2Id + "/accept"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deletingMatchedPet_endsMatch_freesPartner() {
+        User u1 = createUser("delowner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("delowner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+
+        UUID a = p1.getPetId().compareTo(p2.getPetId()) <= 0 ? p1.getPetId() : p2.getPetId();
+        UUID b = p1.getPetId().compareTo(p2.getPetId()) <= 0 ? p2.getPetId() : p1.getPetId();
+        petMatchRepository.save(com.example.fauna.partner.model.entity.PetMatch.builder()
+                .petAId(a).petBId(b).build());
+        assertTrue(petMatchRepository.existsActiveByPet(p2.getPetId()));
+
+        petService.deleteById(p1.getPetId());
+
+        assertFalse(petMatchRepository.existsActiveByPet(p2.getPetId()));
     }
 
     @Test

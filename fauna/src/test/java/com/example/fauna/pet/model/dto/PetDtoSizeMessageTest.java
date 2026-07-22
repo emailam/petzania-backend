@@ -29,7 +29,7 @@ class PetDtoSizeMessageTest {
                 .name("Test")
                 .gender(Gender.MALE)
                 .dateOfBirth(java.time.LocalDate.of(2020, 1, 1))
-                .breed("Mixed")
+                .breed("LABRADOR_RETRIEVER")
                 .species(PetSpecies.DOG)
                 .myPicturesMediaIds(tooManyPictures)
                 .build();

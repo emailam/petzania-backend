@@ -58,7 +58,7 @@ public final class TestDataUtil {
                 .description("Test pet description")
                 .gender(gender)
                 .dateOfBirth(LocalDate.now().minusMonths(ageInMonths))
-                .breed("Labrador")
+                .breed("LABRADOR_RETRIEVER")
                 .species(species)
                 .userId(ownerId)
                 .build();

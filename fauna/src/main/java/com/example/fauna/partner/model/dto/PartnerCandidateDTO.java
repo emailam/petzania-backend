@@ -18,4 +18,5 @@ public class PartnerCandidateDTO {
     private String ownerUsername;
     private String ownerProfilePictureURL;
     private Double distanceKm;
+    private String bio;
 }
