@@ -53,6 +53,9 @@ public class UserChat {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -61,5 +64,11 @@ public class UserChat {
         if (createdAt == null) {
             createdAt = Instant.now();
         }
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
     }
 }

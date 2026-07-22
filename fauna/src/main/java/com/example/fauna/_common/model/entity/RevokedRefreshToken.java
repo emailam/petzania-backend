@@ -14,7 +14,7 @@ public class RevokedRefreshToken {
     private UUID id;
 
 
-    @Column(unique = true, nullable = false)
+    @Column(unique = true, nullable = false, columnDefinition = "TEXT")
     private String token;
     private Date expirationTime;
 

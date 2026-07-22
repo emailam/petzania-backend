@@ -2,11 +2,13 @@ package com.example.fauna.chat.service.contract;
 
 import com.example.fauna.chat.model.dto.MessageDTO;
 import com.example.fauna.chat.model.dto.MessageReactionDTO;
+import com.example.fauna.chat.model.dto.MessageSyncDTO;
 import com.example.fauna.chat.model.dto.SendMessageDTO;
 import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
 import org.springframework.data.domain.Page;
 
+import java.time.Instant;
 import java.util.UUID;
 
 public interface IMessageService {
@@ -27,4 +29,8 @@ public interface IMessageService {
     void removeReaction(UUID messageId, UUID userId);
 
     long getTotalUnreadCount(UUID userId);
+
+    Instant messageSyncFingerprint(UUID chatId, UUID userId);
+
+    MessageSyncDTO getMessageSync(UUID chatId, UUID userId, Instant since, int limit, Instant now);
 }

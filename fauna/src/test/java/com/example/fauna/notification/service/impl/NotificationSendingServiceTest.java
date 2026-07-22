@@ -1,13 +1,9 @@
 package com.example.fauna.notification.service.impl;
 
-import com.example.fauna.notification.model.dto.NotificationDTO;
 import com.example.fauna.notification.model.dto.NotificationEventDTO;
 import com.example.fauna.notification.model.entity.Notification;
-import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.notification.repository.NotificationRepository;
-import com.example.fauna.notification.service.contract.INotificationConversionService;
-import com.example.fauna.notification.service.contract.INotificationWebSocketService;
 import com.example.fauna.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,13 +13,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationSendingServiceTest {
@@ -32,20 +30,12 @@ class NotificationSendingServiceTest {
     private NotificationRepository notificationRepository;
 
     @Mock
-    private INotificationWebSocketService webSocketService;
-
-    @Mock
-    private INotificationConversionService notificationConversionService;
-
-    @Mock
     private UserRepository userRepository;
 
     private TrackingUnreadCounter unreadCounter;
     private NotificationSendingService notificationSendingService;
 
     private NotificationEventDTO notificationEventDTO;
-    private Notification savedNotification;
-    private NotificationDTO notificationDTO;
     private UUID recipientId;
 
     @BeforeEach
@@ -53,8 +43,6 @@ class NotificationSendingServiceTest {
         unreadCounter = new TrackingUnreadCounter();
         notificationSendingService = new NotificationSendingService(
                 notificationRepository,
-                webSocketService,
-                notificationConversionService,
                 userRepository,
                 unreadCounter
         );
@@ -66,26 +54,6 @@ class NotificationSendingServiceTest {
                 .initiatorId(UUID.randomUUID())
                 .type(NotificationType.NEW_FOLLOWER)
                 .message("John Doe accepted your friend request")
-                .build();
-
-        savedNotification = Notification.builder()
-                .notificationId(UUID.randomUUID())
-                .recipientId(recipientId)
-                .initiatorId(UUID.randomUUID())
-                .type(NotificationType.NEW_FOLLOWER)
-                .message("John Doe accepted your friend request")
-                .status(NotificationStatus.UNREAD)
-                .createdAt(Instant.now())
-                .build();
-
-        notificationDTO = NotificationDTO.builder()
-                .notificationId(savedNotification.getNotificationId())
-                .recipientId(recipientId)
-                .initiatorId(UUID.randomUUID())
-                .type(NotificationType.NEW_FOLLOWER)
-                .message("John Doe accepted your friend request")
-                .status(NotificationStatus.UNREAD)
-                .createdAt(savedNotification.getCreatedAt())
                 .build();
     }
 
@@ -101,7 +69,7 @@ class NotificationSendingServiceTest {
 
         notificationSendingService.sendNotification(selfEvent);
 
-        verifyNoMoreInteractions(notificationRepository, webSocketService, notificationConversionService);
+        verifyNoMoreInteractions(notificationRepository);
     }
 
     @Test
@@ -119,35 +87,26 @@ class NotificationSendingServiceTest {
 
         notificationSendingService.sendNotification(event);
 
-        verifyNoInteractions(notificationRepository, webSocketService, notificationConversionService);
+        verifyNoInteractions(notificationRepository);
     }
 
     @Test
-    @DisplayName("Should swallow exceptions from repository like former listener discard behavior")
+    @DisplayName("Should swallow exceptions from repository")
     void shouldSwallowExceptionOnPersistenceFailure() {
         when(userRepository.existsById(any(UUID.class))).thenReturn(true);
-        when(notificationRepository.save(any(Notification.class))).thenThrow(new RuntimeException("first error"));
+        when(notificationRepository.save(any(Notification.class))).thenThrow(new RuntimeException("boom"));
 
-        NotificationEventDTO event = NotificationEventDTO.builder()
-                .recipientId(UUID.randomUUID())
-                .initiatorId(UUID.randomUUID())
-                .entityId(UUID.randomUUID())
-                .type(NotificationType.NEW_FOLLOWER)
-                .build();
-
-        assertDoesNotThrow(() -> notificationSendingService.sendNotification(event));
+        assertDoesNotThrow(() -> notificationSendingService.sendNotification(notificationEventDTO));
 
         verify(notificationRepository).save(any(Notification.class));
-        verify(webSocketService, never()).sendNotificationToUser(any(), any());
     }
 
     @Test
-    @DisplayName("Should process notification successfully")
+    @DisplayName("Should persist notification and bump the unread counter (no WebSocket)")
     void shouldProcessNotificationSuccessfully() {
         when(userRepository.existsById(notificationEventDTO.getRecipientId())).thenReturn(true);
         when(userRepository.existsById(notificationEventDTO.getInitiatorId())).thenReturn(true);
-        when(notificationRepository.save(any(Notification.class))).thenReturn(savedNotification);
-        when(notificationConversionService.toNotificationDTO(savedNotification)).thenReturn(notificationDTO);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         notificationSendingService.sendNotification(notificationEventDTO);
 
@@ -158,54 +117,7 @@ class NotificationSendingServiceTest {
         assertEquals(recipientId, capturedNotification.getRecipientId());
         assertEquals(NotificationType.NEW_FOLLOWER, capturedNotification.getType());
         assertEquals("John Doe accepted your friend request", capturedNotification.getMessage());
-
-        verify(webSocketService).sendNotificationToUser(recipientId, notificationDTO);
-        verify(notificationConversionService).toNotificationDTO(savedNotification);
         assertEquals(recipientId, unreadCounter.lastIncrementedUserId());
-    }
-
-    @Test
-    @DisplayName("Should swallow repository exceptions")
-    void shouldSwallowRepositoryException() {
-        when(userRepository.existsById(notificationEventDTO.getRecipientId())).thenReturn(true);
-        when(userRepository.existsById(notificationEventDTO.getInitiatorId())).thenReturn(true);
-        when(notificationRepository.save(any(Notification.class))).thenThrow(new RuntimeException("Database error"));
-
-        assertDoesNotThrow(() -> notificationSendingService.sendNotification(notificationEventDTO));
-
-        verify(notificationRepository).save(any(Notification.class));
-        verify(webSocketService, never()).sendNotificationToUser(any(), any());
-    }
-
-    @Test
-    @DisplayName("Should catch WebSocket errors after persist")
-    void shouldCatchWebSocketException() {
-        when(notificationRepository.save(any(Notification.class))).thenReturn(savedNotification);
-        when(notificationConversionService.toNotificationDTO(savedNotification)).thenReturn(notificationDTO);
-        when(userRepository.existsById(notificationEventDTO.getRecipientId())).thenReturn(true);
-        when(userRepository.existsById(notificationEventDTO.getInitiatorId())).thenReturn(true);
-        doThrow(new RuntimeException("WebSocket error"))
-                .when(webSocketService).sendNotificationToUser(any(), any());
-
-        assertDoesNotThrow(() -> notificationSendingService.sendNotification(notificationEventDTO));
-
-        verify(notificationRepository).save(any(Notification.class));
-        verify(webSocketService).sendNotificationToUser(recipientId, notificationDTO);
-    }
-
-    @Test
-    @DisplayName("Should catch conversion service errors after save")
-    void shouldCatchConversionServiceException() {
-        when(userRepository.existsById(notificationEventDTO.getRecipientId())).thenReturn(true);
-        when(userRepository.existsById(notificationEventDTO.getInitiatorId())).thenReturn(true);
-        when(notificationRepository.save(any(Notification.class))).thenReturn(savedNotification);
-        when(notificationConversionService.toNotificationDTO(savedNotification)).thenThrow(new RuntimeException("Conversion error"));
-
-        assertDoesNotThrow(() -> notificationSendingService.sendNotification(notificationEventDTO));
-
-        verify(notificationRepository).save(any(Notification.class));
-        verify(notificationConversionService).toNotificationDTO(savedNotification);
-        verify(webSocketService, never()).sendNotificationToUser(any(), any());
     }
 
     private static final class TrackingUnreadCounter extends NotificationUnreadCounterService {

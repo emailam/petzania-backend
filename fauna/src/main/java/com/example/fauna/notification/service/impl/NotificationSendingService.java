@@ -4,8 +4,6 @@ import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.dto.NotificationEventDTO;
 import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.notification.repository.NotificationRepository;
-import com.example.fauna.notification.service.contract.INotificationConversionService;
-import com.example.fauna.notification.service.contract.INotificationWebSocketService;
 import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -18,8 +16,6 @@ import org.springframework.stereotype.Service;
 public class NotificationSendingService {
 
     private final NotificationRepository notificationRepository;
-    private final INotificationWebSocketService webSocketService;
-    private final INotificationConversionService notificationConversionService;
     private final UserRepository userRepository;
     private final NotificationUnreadCounterService unreadCounter;
 
@@ -38,11 +34,9 @@ public class NotificationSendingService {
                         .message(event.getMessage())
                         .build();
 
-                Notification savedNotification = notificationRepository.save(notification);
+                notificationRepository.save(notification);
 
                 unreadCounter.increment(event.getRecipientId());
-
-                webSocketService.sendNotificationToUser(event.getRecipientId(), notificationConversionService.toNotificationDTO(savedNotification));
             }
         } catch (Exception ex) {
             log.error("notification failed", ex);

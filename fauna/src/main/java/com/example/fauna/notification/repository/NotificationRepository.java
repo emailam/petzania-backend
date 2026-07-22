@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Repository
@@ -20,6 +21,14 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     Page<Notification> findByRecipientId(UUID recipientId, Pageable pageable);
 
     int countByRecipientIdAndStatus(UUID recipientId, NotificationStatus status);
+
+    boolean existsByRecipientIdAndStatus(UUID recipientId, NotificationStatus status);
+
+    @Query("SELECT MAX(n.createdAt) FROM Notification n WHERE n.recipientId = :recipientId")
+    Instant findMaxCreatedAt(@Param("recipientId") UUID recipientId);
+
+    List<Notification> findByRecipientIdAndCreatedAtGreaterThanOrderByCreatedAtDesc(
+            UUID recipientId, Instant since, Pageable pageable);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Notification n SET n.status = 'READ' WHERE n.notificationId = :notificationId AND n.status = 'UNREAD'")

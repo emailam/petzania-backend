@@ -34,6 +34,7 @@ public class MessageConversionService implements IMessageConversionService {
                 .status(message.getStatus())
                 .isFile(message.isFile())
                 .isEdited(message.isEdited())
+                .deleted(message.getDeletedAt() != null)
                 .reaction(messageReactionRepository.findByMessageId(message.getMessageId())
                         .map(this::mapToMessageReactionDTO)
                         .orElse(null))

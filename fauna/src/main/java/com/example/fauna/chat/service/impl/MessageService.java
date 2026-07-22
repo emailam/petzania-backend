@@ -21,7 +21,6 @@ import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.chat.model.entity.Chat;
 import com.example.fauna.chat.model.entity.UserChat;
-import com.example.fauna.chat.model.enums.MessageEvent;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.cloud.service.impl.MediaService;
@@ -31,7 +30,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -50,7 +48,6 @@ public class MessageService implements IMessageService {
     private final BlockGuard blockGuard;
     private final MessageReactionRepository messageReactionRepository;
     private final IMessageConversionService messageConversionService;
-    private final SimpMessagingTemplate messagingTemplate;
     private final MediaService mediaService;
 
     private Chat requireChat(UUID chatId) {
@@ -78,23 +75,6 @@ public class MessageService implements IMessageService {
                         .unread(0)
                         .muted(false)
                         .build()));
-    }
-
-    private void notifyUserWithUnreadCount(UUID userId, UnreadCountUpdateDTO unreadCountUpdateDTO) {
-        messagingTemplate.convertAndSend(
-                "/topic/" + userId.toString() + "/unread-count",
-                unreadCountUpdateDTO
-        );
-    }
-
-    private void publishUnreadCountUpdate(UUID chatId, UUID userId) {
-        userChatRepository.findByChatIdAndUserId(chatId, userId).ifPresent(userChat -> {
-            UnreadCountUpdateDTO unreadCountUpdateDTO = new UnreadCountUpdateDTO();
-            unreadCountUpdateDTO.setTotalUnreadCount(userChatRepository.getTotalUnreadCount(userId));
-            unreadCountUpdateDTO.setUserChatUnreadCount(userChat.getUnread());
-            unreadCountUpdateDTO.setUserChatId(userChat.getUserChatId());
-            notifyUserWithUnreadCount(userId, unreadCountUpdateDTO);
-        });
     }
 
     @Override
@@ -146,15 +126,11 @@ public class MessageService implements IMessageService {
         Message saved = messageRepository.saveAndFlush(message);
         MessageDTO savedDTO = messageConversionService.mapToMessageDTO(saved);
 
+        Instant now = Instant.now();
         findOrCreateUserChat(chatId, receiverId);
-        userChatRepository.incrementUnreadCount(chatId, receiverId);
+        userChatRepository.incrementUnreadCount(chatId, receiverId, now);
+        userChatRepository.touchUserChatsByChatId(chatId, now);
 
-        messagingTemplate.convertAndSend(
-                "/topic/" + receiverId.toString() + "/messages",
-                new MessageEventDTO(savedDTO, MessageEvent.SEND)
-        );
-
-        publishUnreadCountUpdate(chatId, receiverId);
         return savedDTO;
     }
 
@@ -198,18 +174,14 @@ public class MessageService implements IMessageService {
         }
 
         UUID receiverId = getOtherParticipantId(message.getChatId(), userId);
-
-        MessageDTO deletedMessageDTO = messageConversionService.mapToMessageDTO(message);
         boolean wasUnread = message.getStatus() != MessageStatus.READ;
-        messagingTemplate.convertAndSend(
-                "/topic/" + receiverId.toString() + "/messages",
-                new MessageEventDTO(deletedMessageDTO, MessageEvent.DELETE)
-        );
 
+        Instant now = Instant.now();
         if (wasUnread) {
-            userChatRepository.decrementUnreadCount(message.getChatId(), receiverId);
-            publishUnreadCountUpdate(message.getChatId(), receiverId);
+            userChatRepository.decrementUnreadCount(message.getChatId(), receiverId, now);
         }
+        messageRepository.touchMessage(messageId, now);
+        userChatRepository.touchUserChatsByChatId(message.getChatId(), now);
         messageRepository.deleteById(messageId);
     }
 
@@ -233,15 +205,9 @@ public class MessageService implements IMessageService {
         message.setContent(content);
         message.setEdited(true);
         message = messageRepository.save(message);
+        userChatRepository.touchUserChatsByChatId(message.getChatId(), Instant.now());
 
-        UUID receiverId = getOtherParticipantId(message.getChatId(), userId);
-
-        MessageDTO updatedMessageDTO = messageConversionService.mapToMessageDTO(message);
-        messagingTemplate.convertAndSend(
-                "/topic/" + receiverId.toString() + "/messages",
-                new MessageEventDTO(updatedMessageDTO, MessageEvent.EDIT)
-        );
-        return updatedMessageDTO;
+        return messageConversionService.mapToMessageDTO(message);
     }
 
     @Override
@@ -273,18 +239,10 @@ public class MessageService implements IMessageService {
         message.setStatus(newStatus);
         message = messageRepository.save(message);
 
-        MessageDTO updatedMessageDTO = messageConversionService.mapToMessageDTO(message);
-
-        messagingTemplate.convertAndSend(
-                "/topic/" + message.getSenderId() + "/messages",
-                new MessageEventDTO(updatedMessageDTO, MessageEvent.UPDATE_STATUS)
-        );
-
         if (newStatus == MessageStatus.READ) {
-            userChatRepository.decrementUnreadCount(message.getChatId(), userId);
-            publishUnreadCountUpdate(message.getChatId(), userId);
+            userChatRepository.decrementUnreadCount(message.getChatId(), userId, Instant.now());
         }
-        return updatedMessageDTO;
+        return messageConversionService.mapToMessageDTO(message);
     }
 
     @Override
@@ -326,13 +284,9 @@ public class MessageService implements IMessageService {
                     .build());
         }
 
-        MessageReactionDTO messageReactionDTO = messageConversionService.mapToMessageReactionDTO(messageReaction);
-        messagingTemplate.convertAndSend(
-                "/topic/" + message.getSenderId() + "/reactions",
-                new MessageReactionEventDTO(messageReactionDTO, MessageEvent.REACT)
-        );
+        messageRepository.touchMessage(messageId, Instant.now());
 
-        return messageReactionDTO;
+        return messageConversionService.mapToMessageReactionDTO(messageReaction);
     }
 
     @Override
@@ -353,17 +307,34 @@ public class MessageService implements IMessageService {
 
         blockGuard.assertNotBlocked(userId, message.getSenderId());
 
-        MessageReactionDTO messageReactionDTO = messageConversionService.mapToMessageReactionDTO(messageReaction);
         messageReactionRepository.delete(messageReaction);
-
-        messagingTemplate.convertAndSend(
-                "/topic/" + message.getSenderId() + "/reactions",
-                new MessageReactionEventDTO(messageReactionDTO, MessageEvent.REMOVE_REACT)
-        );
+        messageRepository.touchMessage(messageId, Instant.now());
     }
 
     @Override
     public long getTotalUnreadCount(UUID userId) {
         return userChatRepository.getTotalUnreadCount(userId);
+    }
+
+    private void assertParticipant(UUID chatId, UUID userId) {
+        if (!userChatRepository.existsByChatIdAndUserId(chatId, userId)) {
+            throw new UserAccessDenied("You can only sync messages in your own chats");
+        }
+    }
+
+    @Override
+    public Instant messageSyncFingerprint(UUID chatId, UUID userId) {
+        assertParticipant(chatId, userId);
+        return messageRepository.findMaxUpdatedAtForChat(chatId);
+    }
+
+    @Override
+    public MessageSyncDTO getMessageSync(UUID chatId, UUID userId, Instant since, int limit, Instant now) {
+        assertParticipant(chatId, userId);
+        Instant cursor = since != null ? since : Instant.EPOCH;
+        List<MessageDTO> items = messageRepository.findChangedForSync(chatId, cursor, limit).stream()
+                .map(messageConversionService::mapToMessageDTO)
+                .toList();
+        return MessageSyncDTO.builder().items(items).nextSince(now).build();
     }
 }

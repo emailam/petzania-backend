@@ -156,15 +156,15 @@ Mobile app (foreground)
 
 Backend
   │
-  ├─ Postgres = source of truth (notifications, messages, unread)
-  ├─ Redis = notification unread cache (keep as-is)
+  ├─ Postgres = source of truth (notifications, messages)
   ├─ REST write APIs unchanged (send message, follow, etc.)
   └─ NO WebSocket broker / endpoints
 ```
 
 **Realtime model after this change**
-- Write path saves to DB (and Redis for notif unread).
+- Write path saves to DB.
 - Read path is polling/sync.
+- Sync answers a simple question: **"anything new since X?"** (boolean flag), not exact counts.
 - No server→client push channel.
 
 ---
@@ -193,7 +193,7 @@ Backend
 - `POST /api/messages/send`
 - status / edit / reaction / delete endpoints
 
-These remain for screens and actions. Polling should prefer **new sync endpoints** below.
+These remain for screens and actions. Polling should prefer **new sync endpoints** below. The `unread-count` endpoints are no longer needed for the UI (we show a "new" dot, not a number) and can be dropped or left unused.
 
 ---
 
@@ -206,8 +206,7 @@ These remain for screens and actions. Polling should prefer **new sync endpoints
 **Returns (example shape)**
 ```json
 {
-  "serverTime": "2026-07-20T16:00:00Z",
-  "unreadCount": 3,
+  "hasNew": true,
   "items": [
     {
       "notificationId": "...",
@@ -223,13 +222,13 @@ These remain for screens and actions. Polling should prefer **new sync endpoints
 ```
 
 **Rules**
-- `since` optional → first open returns recent window or empty + `unreadCount` only (product choice; prefer recent unread/new).
+- `since` optional → first open returns recent window or empty + `hasNew` only.
+- `hasNew` = "there is at least one unread notification" → mobile shows a **dot/badge, not a number**.
 - Include soft-deleted / read changes if mobile must reconcile inbox (or return tombstones with `deleted: true`).
-- Always include `unreadCount` so badge sync does not need a second call every tick.
-- Support `ETag` based on `(userId, unreadCount, latestNotifTimestamp)` → `304 Not Modified` when unchanged.
+- Support `ETag` based on `(userId, hasNew, latestNotifTimestamp)` → `304 Not Modified` when unchanged.
 
 **Why**  
-One cheap call replaces “list + unread-count” every 10s.
+One cheap call replaces “list + unread-count” every 10s. No exact count to keep in sync — just "new or not".
 
 **Indexes to verify/add**
 - `(recipient_id, created_at DESC)`
@@ -244,13 +243,12 @@ One cheap call replaces “list + unread-count” every 10s.
 **Returns (example shape)**
 ```json
 {
-  "serverTime": "2026-07-20T16:00:00Z",
-  "totalUnreadCount": 12,
+  "hasNew": true,
   "chats": [
     {
       "chatId": "...",
       "userChatId": "...",
-      "unread": 2,
+      "hasNew": true,
       "updatedAt": "...",
       "lastMessage": {
         "messageId": "...",
@@ -266,9 +264,10 @@ One cheap call replaces “list + unread-count” every 10s.
 ```
 
 **Rules**
-- Return only chats changed since `since` (new message, edit, delete, reaction, unread change, chat metadata).
-- Always include `totalUnreadCount`.
-- Empty `chats` + unchanged unread → ideally `304` via ETag.
+- Return only chats changed since `since` (new message, edit, delete, reaction, read change, chat metadata).
+- Top-level `hasNew` = "any chat has unread" → app-wide dot on the Chat tab.
+- Per-chat `hasNew` = "this chat has unread" → dot on that row, **not a number**.
+- Empty `chats` + unchanged `hasNew` → ideally `304` via ETag.
 - Do **not** return full message history here.
 
 **Why**  
@@ -390,7 +389,7 @@ Current controllers use `@RateLimit`. Polling will hit limits if thresholds are 
 
 ### Efficiency rules for implementation
 1. Prefer `304` when nothing changed
-2. Prefer unread counters already maintained (Redis notif, DB chat unread) over recounting messages
+2. Compute `hasNew` with a cheap `EXISTS(... WHERE status = 'UNREAD')` query, not a full count
 3. Cap `limit` on sync responses
 4. Avoid N+1 queries (batch last messages for changed chats)
 5. Log poll p95 latency; alert if sync endpoints slow down
@@ -447,7 +446,7 @@ Current controllers use `@RateLimit`. Polling will hit limits if thresholds are 
 - Foreground polling starts/stops correctly
 - Resume triggers immediate sync
 - Own sent message appears without waiting for poll
-- Badge counts match sync payloads
+- "New" dot/badge matches sync `hasNew` payloads
 - Airplane mode → recovery on next successful poll
 
 ---
@@ -469,8 +468,8 @@ Current controllers use `@RateLimit`. Polling will hit limits if thresholds are 
 
 1. No `/ws/**` endpoints in the running app
 2. No `SimpMessagingTemplate` usage in main code
-3. Notifications update in foreground within ~10s
-4. Chat list/badges update in foreground within ~3–5s
+3. Notifications "new" indicator updates in foreground within ~10s
+4. Chat list / "new" indicator updates in foreground within ~3–5s
 5. Open thread stays consistent via message sync
 6. App background uses no polling
 7. Multi-instance deployments behave correctly (REST only)
@@ -504,9 +503,9 @@ Current controllers use `@RateLimit`. Polling will hit limits if thresholds are 
 
 ## 14. Open points to confirm during implementation
 
-1. Exact chat interval: **3, 4, or 5 seconds**? (plan default **4s**)
+1. Exact chat interval: **3, 4, or 5 seconds**? (plan default **4s**) answer = 4
 2. Hard-cut WS vs one release dual-run?
-3. Should notification sync return tombstones for deletes, or should mobile refetch inbox on any unread mismatch?
+3. Should notification sync return tombstones for deletes, or should mobile refetch inbox when `hasNew` flips?
 4. Rate-limit numbers for sync endpoints in each environment
 
 ---

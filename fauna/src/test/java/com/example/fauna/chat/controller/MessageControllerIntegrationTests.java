@@ -1,7 +1,6 @@
 package com.example.fauna.chat.controller;
 
 import com.example.fauna.chat.model.dto.SendMessageDTO;
-import com.example.fauna.chat.model.dto.UnreadCountUpdateDTO;
 import com.example.fauna.chat.model.dto.UpdateMessageContentDTO;
 import com.example.fauna.chat.model.dto.UpdateMessageReactDTO;
 import com.example.fauna.chat.model.dto.UpdateMessageStatusDTO;
@@ -28,19 +27,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.messaging.support.AbstractMessageChannel;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -60,49 +52,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc(addFilters = false)
 public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
-    public static class TestSimpMessagingTemplate extends SimpMessagingTemplate {
-        private final List<String> sentDestinations = new ArrayList<>();
-        private final List<Object> sentPayloads = new ArrayList<>();
-
-        public TestSimpMessagingTemplate() {
-            super(new AbstractMessageChannel() {
-                @Override
-                protected boolean sendInternal(org.springframework.messaging.Message<?> message, long timeout) {
-                    return true;
-                }
-            });
-        }
-
-        @Override
-        public void convertAndSend(String destination, Object payload) {
-            sentDestinations.add(destination);
-            sentPayloads.add(payload);
-        }
-
-        public List<String> getSentDestinations() {
-            return sentDestinations;
-        }
-
-        public List<Object> getSentPayloads() {
-            return sentPayloads;
-        }
-
-        public void reset() {
-            sentDestinations.clear();
-            sentPayloads.clear();
-        }
-    }
-
-    @TestConfiguration
-    static class TestConfig {
-        @Bean
-        @Primary
-        public SimpMessagingTemplate testSimpMessagingTemplate() {
-            return new TestSimpMessagingTemplate();
-        }
-    }
-
-    @Autowired private SimpMessagingTemplate messagingTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private EntityManager entityManager;
     @Autowired private ChatRepository chatRepository;
@@ -122,10 +71,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     private Message messageFromA;
     private Message messageFromB;
     private Message replyMessage;
-
-    private TestSimpMessagingTemplate testTemplate() {
-        return (TestSimpMessagingTemplate) messagingTemplate;
-    }
 
     private void authAs(User user) {
         UserPrincipal principal = new UserPrincipal(user);
@@ -185,8 +130,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .isEdited(false)
                 .sentAt(Instant.now())
                 .build());
-
-        testTemplate().reset();
     }
 
     @Test
@@ -195,10 +138,8 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .user1Id(userA.getUserId())
                 .user2Id(userC.getUserId())
                 .build());
-        UserChat userAChatAC = userChatRepository.save(TestDataUtil.userChat(chatAC.getChatId(), userA.getUserId()));
+        userChatRepository.save(TestDataUtil.userChat(chatAC.getChatId(), userA.getUserId()));
         userChatRepository.save(TestDataUtil.userChat(chatAC.getChatId(), userC.getUserId()));
-
-        testTemplate().reset();
 
         authAs(userB);
         for (int i = 1; i <= 3; i++) {
@@ -213,15 +154,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         }
         entityManager.clear();
 
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userA.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userA.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(3L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(3, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userAChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
-
         authAs(userC);
         for (int i = 1; i <= 2; i++) {
             SendMessageDTO msg = new SendMessageDTO();
@@ -234,14 +166,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                     .andExpect(status().isOk());
         }
         entityManager.clear();
-
-        destinations = testTemplate().getSentDestinations();
-        payloads = testTemplate().getSentPayloads();
-        index = destinations.lastIndexOf("/topic/" + userA.getUserId() + "/unread-count");
-        unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(5L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(2, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userAChatAC.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
 
         authAs(userA);
         mockMvc.perform(get("/api/messages/unread-count"))
@@ -257,14 +181,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(content().string("2"));
 
-        destinations = testTemplate().getSentDestinations();
-        payloads = testTemplate().getSentPayloads();
-        index = destinations.lastIndexOf("/topic/" + userA.getUserId() + "/unread-count");
-        unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(2L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(0, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userAChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
-
         assertFalse(userChatRepository.existsById(userAChatAB.getUserChatId()));
 
         UserChat remainingChat = userChatRepository.findByChatIdAndUserId(chatAC.getChatId(), userA.getUserId()).orElseThrow();
@@ -272,15 +188,10 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void testDeleteUserChat_WithNoUnreadMessages_NoUnreadCountNotification() throws Exception {
-        testTemplate().reset();
-
+    void testDeleteUserChat_WithNoUnreadMessages_TotalUnreadStaysZero() throws Exception {
         authAs(userA);
         mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
                 .andExpect(status().isNoContent());
-
-        assertFalse(testTemplate().getSentDestinations().contains("/topic/" + userA.getUserId() + "/unread-count"),
-                "Should not send unread count notification when deleting chat with 0 unread messages");
 
         mockMvc.perform(get("/api/messages/unread-count"))
                 .andExpect(status().isOk())
@@ -289,8 +200,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
     @Test
     void testDeleteUserChat_OtherUserUnaffected() throws Exception {
-        testTemplate().reset();
-
         authAs(userA);
         mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -301,15 +210,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                                 .build())))
                 .andExpect(status().isOk());
         entityManager.clear();
-
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(1L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(1, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
 
         authAs(userB);
         mockMvc.perform(post("/api/messages/send")
@@ -322,14 +222,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk());
         entityManager.clear();
 
-        destinations = testTemplate().getSentDestinations();
-        payloads = testTemplate().getSentPayloads();
-        index = destinations.lastIndexOf("/topic/" + userA.getUserId() + "/unread-count");
-        unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(1L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(1, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userAChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
-
         assertEquals(1, userChatRepository.findById(userAChatAB.getUserChatId()).orElseThrow().getUnread());
         assertEquals(1, userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow().getUnread());
 
@@ -337,14 +229,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
                 .andExpect(status().isNoContent());
         entityManager.clear();
-
-        destinations = testTemplate().getSentDestinations();
-        payloads = testTemplate().getSentPayloads();
-        index = destinations.lastIndexOf("/topic/" + userA.getUserId() + "/unread-count");
-        unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(0L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(0, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userAChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
 
         UserChat userBChat = userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow();
         assertEquals(1, userBChat.getUnread(), "UserB's unread count should remain unchanged");
@@ -363,22 +247,11 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         sendMessageDTO.setContent("Hello B!");
         sendMessageDTO.setFile(false);
 
-        testTemplate().reset();
-
         mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk());
         entityManager.clear();
-
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(1L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(1, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
 
         UserChat updatedUserBChat = userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userB.getUserId()).orElseThrow();
         assertEquals(1, updatedUserBChat.getUnread());
@@ -387,7 +260,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     @Test
     void testMultipleMessages_CorrectlyIncrementsUnreadCount() throws Exception {
         authAs(userA);
-        testTemplate().reset();
 
         for (int i = 1; i <= 6; i++) {
             SendMessageDTO sendMessageDTO = new SendMessageDTO();
@@ -400,15 +272,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                             .content(objectMapper.writeValueAsString(sendMessageDTO)))
                     .andExpect(status().isOk());
             entityManager.clear();
-
-            List<String> destinations = testTemplate().getSentDestinations();
-            List<Object> payloads = testTemplate().getSentPayloads();
-            assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-            int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-            UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-            assertEquals(i, unreadCountUpdateDTO.getTotalUnreadCount());
-            assertEquals(i, unreadCountUpdateDTO.getUserChatUnreadCount());
-            assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
         }
 
         UserChat updatedUserBChat = userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userB.getUserId()).orElseThrow();
@@ -432,8 +295,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .isEdited(false)
                 .build());
 
-        testTemplate().reset();
-
         userBChatAB.setUnread(1);
         userChatRepository.save(userBChatAB);
 
@@ -454,15 +315,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
         UserChat updatedUserBChat = userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow();
         assertEquals(0, updatedUserBChat.getUnread());
-
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(0, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(0, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
     }
 
     @Test
@@ -480,22 +332,12 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         userBChatAB.setUnread(1);
         userChatRepository.save(userBChatAB);
 
-        testTemplate().reset();
         mockMvc.perform(delete("/api/messages/{messageId}", message.getMessageId()))
                 .andExpect(status().isNoContent());
         entityManager.clear();
 
         UserChat updatedUserBChat = userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow();
         assertEquals(0, updatedUserBChat.getUnread());
-
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(0, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(0, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
     }
 
     @Test
@@ -512,21 +354,17 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
         assertEquals(0, userBChatAB.getUnread());
 
-        testTemplate().reset();
         mockMvc.perform(delete("/api/messages/{messageId}", message.getMessageId()))
                 .andExpect(status().isNoContent());
         entityManager.clear();
 
         UserChat updatedUserBChat = userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow();
         assertEquals(0, updatedUserBChat.getUnread());
-
-        assertFalse(testTemplate().getSentDestinations().contains("/topic/" + userB.getUserId() + "/unread-count"));
     }
 
     @Test
     void testTotalUnreadCount_AcrossMultipleChats() throws Exception {
         authAs(userA);
-        testTemplate().reset();
 
         for (int i = 0; i < 2; i++) {
             SendMessageDTO msg = new SendMessageDTO();
@@ -539,15 +377,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                     .andExpect(status().isOk());
         }
         entityManager.clear();
-
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(2L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(2, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
 
         authAs(userC);
         for (int i = 0; i < 3; i++) {
@@ -562,13 +391,8 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         }
         entityManager.clear();
 
-        destinations = testTemplate().getSentDestinations();
-        payloads = testTemplate().getSentPayloads();
-        index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(5L, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(3, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatBC.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
+        assertEquals(2, userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow().getUnread());
+        assertEquals(3, userChatRepository.findById(userBChatBC.getUserChatId()).orElseThrow().getUnread());
 
         authAs(userB);
         mockMvc.perform(get("/api/messages/unread-count"))
@@ -603,21 +427,11 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         assertEquals(1, chat1.getUnread());
 
         statusUpdate.setMessageStatus(MessageStatus.READ);
-        testTemplate().reset();
         mockMvc.perform(patch("/api/messages/{messageId}/status", message.getMessageId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(statusUpdate)))
                 .andExpect(status().isOk());
         entityManager.clear();
-
-        List<String> destinations = testTemplate().getSentDestinations();
-        List<Object> payloads = testTemplate().getSentPayloads();
-        assertTrue(destinations.contains("/topic/" + userB.getUserId() + "/unread-count"));
-        int index = destinations.lastIndexOf("/topic/" + userB.getUserId() + "/unread-count");
-        UnreadCountUpdateDTO unreadCountUpdateDTO = (UnreadCountUpdateDTO) payloads.get(index);
-        assertEquals(0, unreadCountUpdateDTO.getTotalUnreadCount());
-        assertEquals(0, unreadCountUpdateDTO.getUserChatUnreadCount());
-        assertEquals(userBChatAB.getUserChatId(), unreadCountUpdateDTO.getUserChatId());
 
         UserChat chat2 = userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow();
         assertEquals(0, chat2.getUnread());

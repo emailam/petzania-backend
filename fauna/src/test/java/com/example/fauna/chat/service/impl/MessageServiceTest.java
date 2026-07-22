@@ -31,9 +31,8 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.messaging.support.AbstractMessageChannel;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -61,13 +60,11 @@ class MessageServiceTest {
     @Mock private IMessageConversionService messageConversionService;
     @Mock private MediaService mediaService;
 
-    private FakeMessagingTemplate messagingTemplate;
     private MessageService messageService;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        messagingTemplate = new FakeMessagingTemplate();
         messageService = new MessageService(
                 userRepository,
                 chatRepository,
@@ -76,20 +73,8 @@ class MessageServiceTest {
                 blockGuard,
                 messageReactionRepository,
                 messageConversionService,
-                messagingTemplate,
                 mediaService
         );
-    }
-
-    private static class FakeMessagingTemplate extends SimpMessagingTemplate {
-        FakeMessagingTemplate() {
-            super(new AbstractMessageChannel() {
-                @Override
-                protected boolean sendInternal(org.springframework.messaging.Message<?> message, long timeout) {
-                    return true;
-                }
-            });
-        }
     }
 
     @Test
@@ -125,7 +110,7 @@ class MessageServiceTest {
 
         assertNotNull(result);
         verify(userChatRepository).save(any(UserChat.class));
-        verify(userChatRepository).incrementUnreadCount(chatId, receiverId);
+        verify(userChatRepository).incrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
     }
 
     @Test
@@ -286,7 +271,7 @@ class MessageServiceTest {
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
 
-        verify(userChatRepository).decrementUnreadCount(chatId, receiverId);
+        verify(userChatRepository).decrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
         verify(messageRepository).deleteById(messageId);
     }
 
@@ -315,7 +300,7 @@ class MessageServiceTest {
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
 
-        verify(userChatRepository).decrementUnreadCount(chatId, receiverId);
+        verify(userChatRepository).decrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
         verify(messageRepository).deleteById(messageId);
     }
 
@@ -402,7 +387,7 @@ class MessageServiceTest {
         MessageDTO result = messageService.updateMessageStatus(messageId, receiverId, MessageStatus.READ);
 
         assertNotNull(result);
-        verify(userChatRepository).decrementUnreadCount(chatId, receiverId);
+        verify(userChatRepository).decrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
     }
 
     @Test

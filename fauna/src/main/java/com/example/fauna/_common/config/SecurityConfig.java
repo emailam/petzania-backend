@@ -58,7 +58,7 @@ public class SecurityConfig {
                                 "/api/admin/login",
                                 "/api/admin/refresh-token",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
-                                "/api/admin", "/ws/**")
+                                "/api/admin")
                         .permitAll()
 
                         .requestMatchers("/api/admin/create", "/api/admin/delete/**").hasRole("SUPER_ADMIN")

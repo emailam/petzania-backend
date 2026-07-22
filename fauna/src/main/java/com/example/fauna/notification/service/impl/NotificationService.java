@@ -2,12 +2,12 @@ package com.example.fauna.notification.service.impl;
 
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.dto.NotificationDTO;
+import com.example.fauna.notification.model.dto.NotificationSyncDTO;
 import com.example.fauna.notification.model.exception.NotificationNotFound;
 import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.notification.service.contract.INotificationConversionService;
 import com.example.fauna.notification.service.contract.INotificationService;
-import com.example.fauna.notification.service.contract.INotificationWebSocketService;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +18,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -27,7 +29,6 @@ public class NotificationService implements INotificationService {
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
     private final INotificationConversionService notificationConversionService;
-    private final INotificationWebSocketService webSocketService;
     private final NotificationUnreadCounterService unreadCounter;
 
 
@@ -53,6 +54,35 @@ public class NotificationService implements INotificationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasUnreadNotifications(UUID recipientId) {
+        return notificationRepository.existsByRecipientIdAndStatus(recipientId, NotificationStatus.UNREAD);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Instant latestNotificationTimestamp(UUID recipientId) {
+        return notificationRepository.findMaxCreatedAt(recipientId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NotificationSyncDTO getNotificationSync(UUID recipientId, Instant since, int limit, boolean hasNew, Instant now) {
+        Instant cursor = since != null ? since : Instant.EPOCH;
+        List<NotificationDTO> items = notificationRepository
+                .findByRecipientIdAndCreatedAtGreaterThanOrderByCreatedAtDesc(
+                        recipientId, cursor, PageRequest.of(0, limit))
+                .stream()
+                .map(notificationConversionService::toNotificationDTO)
+                .toList();
+        return NotificationSyncDTO.builder()
+                .hasNew(hasNew)
+                .items(items)
+                .nextSince(now)
+                .build();
+    }
+
+    @Override
     @Transactional
     public boolean markAsRead(UUID ownerId, UUID notificationId) {
         isUserExists(ownerId);
@@ -61,8 +91,6 @@ public class NotificationService implements INotificationService {
             int updatedRows = notificationRepository.markAsRead(notificationId);
             if (updatedRows > 0) {
                 unreadCounter.decrement(ownerId);
-                int newCount = unreadCounter.getCount(ownerId);
-                webSocketService.sendNotificationCountUpdate(ownerId, newCount);
                 return true;
             } else {
                 return false;
@@ -78,8 +106,6 @@ public class NotificationService implements INotificationService {
         int updatedRows = notificationRepository.markAllAsRead(ownerId);
         if (updatedRows > 0) {
             unreadCounter.reset(ownerId);
-            int newCount = unreadCounter.getCount(ownerId);
-            webSocketService.sendNotificationCountUpdate(ownerId, newCount);
             return true;
         } else {
             return false;
@@ -96,8 +122,6 @@ public class NotificationService implements INotificationService {
             if (wasUnread) {
                 unreadCounter.decrement(ownerId);
             }
-            int newCount = unreadCounter.getCount(ownerId);
-            webSocketService.sendNotificationCountUpdate(ownerId, newCount);
             return true;
         } else {
             return false;

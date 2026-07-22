@@ -10,6 +10,7 @@ import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.exception.ChatNotFound;
 import com.example.fauna.chat.model.exception.UserChatNotFound;
 import com.example.fauna.chat.repository.ChatRepository;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.chat.service.contract.IChatConversionService;
 import com.example.fauna.social.util.BlockGuard;
@@ -21,7 +22,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -41,10 +41,10 @@ class ChatServiceTest {
 
     @Mock private ChatRepository chatRepository;
     @Mock private UserChatRepository userChatRepository;
+    @Mock private MessageRepository messageRepository;
     @Mock private BlockGuard blockGuard;
     @Mock private UserRepository userRepository;
     @Mock private IChatConversionService chatConversionService;
-    @Mock private SimpMessagingTemplate messagingTemplate;
 
     @InjectMocks
     private ChatService chatService;

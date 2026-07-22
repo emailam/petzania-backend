@@ -23,5 +23,6 @@ public class MessageDTO {
     private MessageStatus status;
     private boolean isFile;
     private boolean isEdited;
+    private boolean deleted;
     private MessageReactionDTO reaction;
 }

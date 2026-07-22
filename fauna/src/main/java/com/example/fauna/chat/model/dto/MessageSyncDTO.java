@@ -5,14 +5,14 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.UUID;
+import java.time.Instant;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class UnreadCountUpdateDTO {
-    private UUID userChatId;
-    private int userChatUnreadCount;
-    private long totalUnreadCount;
+public class MessageSyncDTO {
+    private List<MessageDTO> items;
+    private Instant nextSince;
 }

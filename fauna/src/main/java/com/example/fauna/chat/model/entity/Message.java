@@ -48,6 +48,9 @@ public class Message {
     @Column(name = "sent_at", nullable = false)
     private Instant sentAt;
 
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
@@ -68,5 +71,11 @@ public class Message {
         if (this.sentAt == null) {
             this.sentAt = Instant.now();
         }
+        this.updatedAt = this.sentAt;
+    }
+
+    @PreUpdate
+    public void onUpdate() {
+        this.updatedAt = Instant.now();
     }
 }

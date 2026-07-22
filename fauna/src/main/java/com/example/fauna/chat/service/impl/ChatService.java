@@ -3,9 +3,13 @@ package com.example.fauna.chat.service.impl;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
 import com.example.fauna.chat.model.dto.UserChatDTO;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.chat.model.dto.ChatDTO;
+import com.example.fauna.chat.model.dto.ChatSyncDTO;
+import com.example.fauna.chat.model.dto.ChatSyncItemDTO;
 import com.example.fauna.chat.model.entity.Chat;
+import com.example.fauna.chat.model.entity.Message;
 import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.exception.ChatNotFound;
 import com.example.fauna.chat.model.exception.UserChatNotFound;
@@ -13,19 +17,20 @@ import com.example.fauna.chat.service.contract.IChatConversionService;
 import com.example.fauna.chat.service.contract.IChatService;
 import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.user.model.exception.UserNotFound;
-import com.example.fauna.chat.model.dto.UnreadCountUpdateDTO;
 import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -35,10 +40,10 @@ import java.util.stream.Collectors;
 public class ChatService implements IChatService {
     private final ChatRepository chatRepository;
     private final UserChatRepository userChatRepository;
+    private final MessageRepository messageRepository;
     private final BlockGuard blockGuard;
     private final UserRepository userRepository;
     private final IChatConversionService chatConversionService;
-    private final SimpMessagingTemplate messagingTemplate;
 
     @Override
     public ChatDTO createChatIfNotExists(UUID user1Id, UUID user2Id) {
@@ -100,6 +105,60 @@ public class ChatService implements IChatService {
     }
 
     @Override
+    @Transactional
+    public boolean hasUnreadChats(UUID userId) {
+        return userChatRepository.existsByUserIdAndUnreadGreaterThan(userId, 0);
+    }
+
+    @Override
+    @Transactional
+    public Instant latestChatTimestamp(UUID userId) {
+        return userChatRepository.findMaxUpdatedAt(userId);
+    }
+
+    @Override
+    @Transactional
+    public ChatSyncDTO getChatSync(UUID userId, Instant since, boolean hasNew, Instant now) {
+        Instant cursor = since != null ? since : Instant.EPOCH;
+        List<UserChat> changed =
+                userChatRepository.findByUserIdAndUpdatedAtGreaterThanOrderByUpdatedAtDesc(userId, cursor);
+
+        if (changed.isEmpty()) {
+            return ChatSyncDTO.builder().hasNew(hasNew).chats(List.of()).nextSince(now).build();
+        }
+
+        List<UUID> chatIds = changed.stream().map(UserChat::getChatId).collect(Collectors.toList());
+        Map<UUID, Message> latestByChat = messageRepository.findLatestMessagesForChats(chatIds).stream()
+                .collect(Collectors.toMap(Message::getChatId, Function.identity(), (a, b) -> a));
+
+        List<ChatSyncItemDTO> chats = changed.stream()
+                .map(uc -> ChatSyncItemDTO.builder()
+                        .chatId(uc.getChatId())
+                        .userChatId(uc.getUserChatId())
+                        .hasNew(uc.getUnread() != null && uc.getUnread() > 0)
+                        .updatedAt(uc.getUpdatedAt())
+                        .lastMessage(toLastMessage(latestByChat.get(uc.getChatId())))
+                        .build())
+                .collect(Collectors.toList());
+
+        return ChatSyncDTO.builder().hasNew(hasNew).chats(chats).nextSince(now).build();
+    }
+
+    private ChatSyncItemDTO.LastMessage toLastMessage(Message m) {
+        if (m == null) {
+            return null;
+        }
+        return ChatSyncItemDTO.LastMessage.builder()
+                .messageId(m.getMessageId())
+                .senderId(m.getSenderId())
+                .content(m.getContent())
+                .sentAt(m.getSentAt())
+                .status(m.getStatus())
+                .isFile(m.isFile())
+                .build();
+    }
+
+    @Override
     public UserChatDTO partialUpdateUserChat(UUID chatId, UUID userId, UpdateUserChatDTO updateUserChatDTO) {
         return userChatRepository.findByChatIdAndUserId(chatId, userId).map(existingUserChat -> {
             Optional.ofNullable(updateUserChatDTO.getPinned()).ifPresent(existingUserChat::setPinned);
@@ -117,22 +176,8 @@ public class ChatService implements IChatService {
         if (!userChat.getUserId().equals(userId)) {
             throw new UserAccessDenied("You can only delete your chats");
         }
-        int unreadCount = userChat.getUnread();
 
         userChatRepository.deleteById(userChatId);
-        if (unreadCount > 0) {
-            long totalUnread = userChatRepository.getTotalUnreadCount(userId);
-
-            UnreadCountUpdateDTO unreadCountUpdateDTO = new UnreadCountUpdateDTO();
-            unreadCountUpdateDTO.setTotalUnreadCount(totalUnread);
-            unreadCountUpdateDTO.setUserChatUnreadCount(0);
-            unreadCountUpdateDTO.setUserChatId(userChatId);
-
-            messagingTemplate.convertAndSend(
-                    "/topic/" + userId + "/unread-count",
-                    unreadCountUpdateDTO
-            );
-        }
     }
 
     @Override

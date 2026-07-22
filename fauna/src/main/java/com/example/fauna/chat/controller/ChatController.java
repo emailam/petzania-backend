@@ -2,19 +2,23 @@ package com.example.fauna.chat.controller;
 
 
 import com.example.fauna.chat.model.dto.ChatDTO;
+import com.example.fauna.chat.model.dto.ChatSyncDTO;
 import com.example.fauna.chat.service.contract.IChatService;
 import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
 import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna._common.util.SecurityUtils;
+import com.example.fauna._common.util.SyncETag;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -52,6 +56,26 @@ public class ChatController {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
         return ResponseEntity.ok(chatService.getChatsForUser(userId));
+    }
+
+    @Operation(summary = "Poll for chat-list changes since a cursor (hasNew flag + deltas)")
+    @GetMapping("/sync")
+    @RateLimit(requests = 120, duration = 60)
+    public ResponseEntity<ChatSyncDTO> sync(
+            @RequestParam(required = false) Instant since,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        Instant now = Instant.now();
+
+        boolean hasNew = chatService.hasUnreadChats(userId);
+        Instant maxUpdated = chatService.latestChatTimestamp(userId);
+        String etag = SyncETag.of(userId, hasNew, maxUpdated);
+        if (etag.equals(ifNoneMatch)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
+        }
+
+        ChatSyncDTO body = chatService.getChatSync(userId, since, hasNew, now);
+        return ResponseEntity.ok().eTag(etag).body(body);
     }
 
     @Operation(summary = "Get a specific userChat by chat ID for the current user")
