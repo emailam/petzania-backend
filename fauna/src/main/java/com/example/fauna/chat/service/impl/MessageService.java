@@ -72,7 +72,6 @@ public class MessageService implements IMessageService {
                         .chatId(chatId)
                         .userId(userId)
                         .pinned(false)
-                        .unread(0)
                         .muted(false)
                         .build()));
     }
@@ -137,7 +136,6 @@ public class MessageService implements IMessageService {
 
         Instant now = Instant.now();
         findOrCreateUserChat(chatId, receiverId);
-        userChatRepository.incrementUnreadCount(chatId, receiverId, now);
         userChatRepository.touchUserChatsByChatId(chatId, now);
 
         return savedDTO;
@@ -182,13 +180,10 @@ public class MessageService implements IMessageService {
             throw new UserAccessDenied("You can only delete messages that you sent");
         }
 
-        UUID receiverId = getOtherParticipantId(message.getChatId(), userId);
-        boolean wasUnread = message.getStatus() != MessageStatus.READ;
+        UUID otherId = getOtherParticipantId(message.getChatId(), userId);
+        blockGuard.assertNotBlocked(userId, otherId);
 
         Instant now = Instant.now();
-        if (wasUnread) {
-            userChatRepository.decrementUnreadCount(message.getChatId(), receiverId, now);
-        }
         messageRepository.touchMessage(messageId, now);
         userChatRepository.touchUserChatsByChatId(message.getChatId(), now);
         messageRepository.deleteById(messageId);
@@ -206,6 +201,9 @@ public class MessageService implements IMessageService {
         if (!message.getSenderId().equals(userId)) {
             throw new UserAccessDenied("You can only update messages that you sent");
         }
+
+        UUID otherId = getOtherParticipantId(message.getChatId(), userId);
+        blockGuard.assertNotBlocked(userId, otherId);
 
         if (message.isFile()) {
             throw new MessageNotUpdatable("The message is a file and can't be updated");
@@ -248,9 +246,6 @@ public class MessageService implements IMessageService {
         message.setStatus(newStatus);
         message = messageRepository.save(message);
 
-        if (newStatus == MessageStatus.READ) {
-            userChatRepository.decrementUnreadCount(message.getChatId(), userId, Instant.now());
-        }
         return messageConversionService.mapToMessageDTO(message);
     }
 
@@ -318,27 +313,5 @@ public class MessageService implements IMessageService {
 
         messageReactionRepository.delete(messageReaction);
         messageRepository.touchMessage(messageId, Instant.now());
-    }
-
-    private void assertParticipant(UUID chatId, UUID userId) {
-        if (!userChatRepository.existsByChatIdAndUserId(chatId, userId)) {
-            throw new UserAccessDenied("You can only sync messages in your own chats");
-        }
-    }
-
-    @Override
-    public Instant messageSyncFingerprint(UUID chatId, UUID userId) {
-        assertParticipant(chatId, userId);
-        return messageRepository.findMaxUpdatedAtForChat(chatId);
-    }
-
-    @Override
-    public MessageSyncDTO getMessageSync(UUID chatId, UUID userId, Instant since, int limit, Instant now) {
-        assertParticipant(chatId, userId);
-        Instant cursor = since != null ? since : Instant.EPOCH;
-        List<MessageDTO> items = messageRepository.findChangedForSync(chatId, cursor, limit).stream()
-                .map(messageConversionService::mapToMessageDTO)
-                .toList();
-        return MessageSyncDTO.builder().items(items).nextSince(now).build();
     }
 }

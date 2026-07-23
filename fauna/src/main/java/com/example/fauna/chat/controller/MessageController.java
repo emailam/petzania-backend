@@ -7,17 +7,13 @@ import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.service.contract.IMessageService;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna._common.util.SecurityUtils;
-import com.example.fauna._common.util.SyncETag;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Instant;
 import java.util.UUID;
 
 @RestController
@@ -37,28 +33,6 @@ public class MessageController {
         UUID userId = userPrincipal.getUserId();
         MessageDTO saved = messageService.sendMessage(sendMessageDTO, userId);
         return ResponseEntity.ok(saved);
-    }
-
-    @Operation(summary = "Poll for changes in an open thread since a cursor (new/edited/deleted/reacted)")
-    @GetMapping("/sync")
-    @RateLimit(requests = 120, duration = 60)
-    public ResponseEntity<MessageSyncDTO> sync(
-            @RequestParam UUID chatId,
-            @RequestParam(required = false) Instant since,
-            @RequestParam(defaultValue = "100") int limit,
-            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        Instant now = Instant.now();
-        int cappedLimit = Math.min(Math.max(limit, 1), 200);
-
-        Instant maxUpdated = messageService.messageSyncFingerprint(chatId, userId);
-        String etag = SyncETag.of(chatId, false, maxUpdated);
-        if (etag.equals(ifNoneMatch)) {
-            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
-        }
-
-        MessageSyncDTO body = messageService.getMessageSync(chatId, userId, since, cappedLimit, now);
-        return ResponseEntity.ok().eTag(etag).body(body);
     }
 
     @Operation(summary = "Get paginated messages for a specific chat")

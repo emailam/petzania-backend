@@ -3,21 +3,16 @@ package com.example.fauna.notification.controller;
 import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna.notification.service.contract.INotificationService;
 import com.example.fauna.notification.model.dto.NotificationDTO;
-import com.example.fauna.notification.model.dto.NotificationSyncDTO;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna._common.util.SecurityUtils;
-import com.example.fauna._common.util.SyncETag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Instant;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -40,24 +35,6 @@ public class NotificationController {
         UUID userId = userPrincipal.getUserId();
         Page<NotificationDTO> notifications = notificationService.getNotificationsByRecipient(userId, page, size, sortBy, direction);
         return notifications.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(notifications);
-    }
-
-    @Operation(summary = "Poll for new notifications (hasNew + ETag)")
-    @GetMapping("/sync")
-    @RateLimit(requests = 120, duration = 60)
-    public ResponseEntity<NotificationSyncDTO> sync(
-            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-
-        boolean hasNew = notificationService.hasUnreadNotifications(userId);
-        Instant maxCreated = notificationService.latestNotificationTimestamp(userId);
-        String etag = SyncETag.of(userId, hasNew, maxCreated);
-        if (etag.equals(ifNoneMatch)) {
-            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
-        }
-
-        NotificationSyncDTO body = NotificationSyncDTO.builder().hasNew(hasNew).build();
-        return ResponseEntity.ok().eTag(etag).body(body);
     }
 
     @Operation(summary = "Mark notification as read")

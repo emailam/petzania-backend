@@ -212,4 +212,23 @@ class JWTFilterTest {
                 com.example.fauna._common.model.exception.InvalidToken.class,
                 () -> filter.doFilterInternal(request, response, chain));
     }
+
+    @Test
+    void softDeletedUser_leavesRequestUnauthenticated() throws Exception {
+        String token = "valid-user-token";
+        String email = "gone@mail.com";
+
+        when(request.getHeader(AUTHORIZATION_HEADER)).thenReturn(STARTING_WITH_STRING + token);
+        when(jwtService.extractEmail(token)).thenReturn(email);
+        when(jwtService.extractRole(token)).thenReturn("ROLE_USER");
+        when(jwtService.isAccessToken(token)).thenReturn(true);
+        when(applicationContext.getBean(MyUserDetailsService.class)).thenReturn(userDetailsService);
+        when(userDetailsService.loadUserByEmail(email))
+                .thenThrow(new com.example.fauna.user.model.exception.UserNotFound("gone"));
+
+        filter.doFilterInternal(request, response, chain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(chain).doFilter(request, response);
+    }
 }

@@ -3,7 +3,6 @@ package com.example.fauna.notification.service.impl;
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.dto.NotificationDTO;
 import com.example.fauna.notification.model.exception.NotificationNotFound;
-import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.notification.service.contract.INotificationConversionService;
 import com.example.fauna.notification.service.contract.INotificationService;
@@ -17,7 +16,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.UUID;
 
 @Service
@@ -41,18 +39,6 @@ public class NotificationService implements INotificationService {
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
         return notificationRepository.findByRecipientId(recipientId, pageable).map(notificationConversionService::toNotificationDTO);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean hasUnreadNotifications(UUID recipientId) {
-        return notificationRepository.existsByRecipientIdAndStatus(recipientId, NotificationStatus.UNREAD);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Instant latestNotificationTimestamp(UUID recipientId) {
-        return notificationRepository.findMaxCreatedAt(recipientId);
     }
 
     @Override

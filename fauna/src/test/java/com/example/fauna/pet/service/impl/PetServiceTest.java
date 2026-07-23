@@ -1,6 +1,9 @@
 package com.example.fauna.pet.service.impl;
 
+import com.example.fauna.activity.repository.ActivityReactionRepository;
+import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.cloud.service.impl.MediaService;
+import com.example.fauna.partner.service.impl.PartnerFeedCache;
 import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
@@ -34,6 +37,9 @@ class PetServiceTest {
     @Mock private MediaService mediaService;
     @Mock private PetMatchRepository petMatchRepository;
     @Mock private PetPartnerRequestRepository petPartnerRequestRepository;
+    @Mock private ActivityRepository activityRepository;
+    @Mock private ActivityReactionRepository activityReactionRepository;
+    @Mock private PartnerFeedCache partnerFeedCache;
     @InjectMocks private PetService petService;
 
     @BeforeEach
@@ -119,6 +125,10 @@ class PetServiceTest {
         UUID id = UUID.randomUUID();
         doNothing().when(petRepository).deleteById(id);
         assertDoesNotThrow(() -> petService.deleteById(id));
+        verify(activityReactionRepository).softDeleteOnActivitiesReferencingPet(eq(id), any());
+        verify(activityRepository).softDeleteByReferencedPet(eq(id), any());
+        verify(partnerFeedCache).evict(id);
+        verify(petRepository).deleteById(id);
     }
 
     private Pet buildPet() {

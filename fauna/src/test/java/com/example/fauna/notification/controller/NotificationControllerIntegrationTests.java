@@ -100,15 +100,6 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     }
 
     @Test
-    void testHasUnreadViaSync_Success() throws Exception {
-        mockMvc.perform(get("/api/notifications/sync")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andDo(print())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.hasNew").value(true));
-    }
-
-    @Test
     void testGetUserNotifications_SortByStatus() throws Exception {
         mockMvc.perform(get("/api/notifications")
                         .param("sortBy", "status")
@@ -151,44 +142,6 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .andDo(print())
                 .andExpect(status().isNotFound());
     }
-
-
-    @Test
-    void testHasUnreadViaSync_ZeroAfterMarkAllRead() throws Exception {
-        // Mark all as read
-        mockMvc.perform(put("/api/notifications/mark-all-read")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(get("/api/notifications/sync")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andDo(print())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.hasNew").value(false));
-    }
-
-    @Test
-    void testHasUnreadViaSync_Multiple() throws Exception {
-        // Add more unread notifications
-        IntStream.range(0, 5).forEach(i -> {
-            notificationRepository.save(TestDataUtil.createTestNotification(
-                    testUser.getUserId(),
-                    NotificationType.NEW_FOLLOWER,
-                    "Unread " + i,
-                    NotificationStatus.UNREAD,
-                    Instant.now()
-            ));
-        });
-
-        mockMvc.perform(get("/api/notifications/sync")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andDo(print())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.hasNew").value(true));
-        assertEquals(6, notificationRepository.countByRecipientIdAndStatus(
-                testUser.getUserId(), NotificationStatus.UNREAD));
-    }
-
 
     @Test
     void testMarkAsRead_Success() throws Exception {

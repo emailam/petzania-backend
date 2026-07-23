@@ -2,6 +2,7 @@ package com.example.fauna.admin.service.impl;
 
 import com.example.fauna._common.model.dto.TokenDTO;
 import com.example.fauna._common.model.exception.RefreshTokenNotValid;
+import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna._common.service.impl.JWTService;
 import com.example.fauna._common.service.impl.RefreshTokenService;
 import com.example.fauna.admin.model.dto.AdminDTO;
@@ -92,6 +93,7 @@ class AdminServiceTest {
     void refreshToken_success() {
         String refreshToken = "refresh";
         Admin admin = Admin.builder().adminId(UUID.randomUUID()).username("admin").password("pass").role(AdminRole.ADMIN).build();
+        when(jwtService.isRefreshToken(refreshToken)).thenReturn(true);
         when(refreshTokenService.isTokenRevoked(refreshToken)).thenReturn(false);
         when(jwtService.extractEmail(refreshToken)).thenReturn("admin");
         when(jwtService.extractRole(refreshToken)).thenReturn("ROLE_ADMIN");
@@ -110,12 +112,14 @@ class AdminServiceTest {
 
     @Test
     void refreshToken_revoked_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(true);
         assertThrows(RefreshTokenNotValid.class, () -> adminService.refreshToken("refresh"));
     }
 
     @Test
     void refreshToken_expired_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(jwtService.extractEmail("refresh")).thenReturn("admin");
         when(jwtService.extractRole("refresh")).thenReturn("ROLE_ADMIN");
@@ -125,6 +129,7 @@ class AdminServiceTest {
 
     @Test
     void refreshToken_notFound_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(jwtService.extractEmail("refresh")).thenReturn("admin");
         when(jwtService.extractRole("refresh")).thenReturn("ROLE_ADMIN");
@@ -147,19 +152,39 @@ class AdminServiceTest {
     @Test
     void logout_success() {
         AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        when(jwtService.extractEmail("refresh")).thenReturn("admin");
         when(jwtService.extractRole("refresh")).thenReturn("ROLE_ADMIN");
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(refreshTokenService.saveToken("refresh")).thenReturn(true);
-        assertDoesNotThrow(() -> adminService.logout(dto));
+        assertDoesNotThrow(() -> adminService.logout(dto, principal, null));
         verify(refreshTokenService).saveToken("refresh");
     }
 
     @Test
     void logout_alreadyRevoked_isIdempotent() {
         AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        when(jwtService.extractEmail("refresh")).thenReturn("admin");
         when(jwtService.extractRole("refresh")).thenReturn("ROLE_ADMIN");
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(true);
-        assertDoesNotThrow(() -> adminService.logout(dto));
+        assertDoesNotThrow(() -> adminService.logout(dto, principal, null));
+        verify(refreshTokenService, never()).saveToken(any());
+    }
+
+    @Test
+    void logout_foreignRefreshToken_denied() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("other", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        when(jwtService.extractEmail("refresh")).thenReturn("other");
+        when(jwtService.extractRole("refresh")).thenReturn("ROLE_ADMIN");
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        assertThrows(UserAccessDenied.class, () -> adminService.logout(dto, principal, null));
         verify(refreshTokenService, never()).saveToken(any());
     }
 

@@ -3,10 +3,6 @@
 **Branch:** `introducing-soft-deletion`  
 **Purpose:** Production blockers and module issues — triage applied.
 
-**Severity**
-- **P0** — security, auth bypass, data corruption / stuck state
-- **P1** — correctness or reliability that will bite in prod
-
 ---
 
 ## Already fixed (this pass + recent work)
@@ -22,11 +18,24 @@
 - [x] S3 upload `@Transactional(rollbackOn = Exception.class)`
 - [x] Notification self-skip uses `.equals()`; partner notify **strict**; follow + activity reaction **best-effort**
 - [x] `ACTIVITY_REACTION` notification type (+ Flyway V42)
-- [x] Notification/chat sync → `hasNew` + ETag only (no unread-count HTTP / Redis counter)
-- [x] Partner feed: all eligible pets (no active-profile gate)
+- [x] Notification/chat unread-count HTTP + Redis counter removed
+- [x] Partner feed: all single pets (profiles dropped V44)
 - [x] Block cancels pending partner requests
 - [x] Account soft-delete soft-deletes activities/reactions; evicts pet + partner-feed cache
 - [x] Message send idempotency via optional `clientMessageId`
+- [x] Pet delete soft-deletes referencing activities/reactions; feed `toDto` tolerates missing pets
+- [x] Soft-deleted user JWT in filter → unauthenticated 401 (not 500)
+- [x] Refresh requires `typ=refresh` (user + admin)
+- [x] Blocked users cannot verify OTP or reset password
+- [x] Unique live `(chat_id, user_id)` on `user_chats` (V45)
+- [x] REST sync endpoints removed (`/api/messages|notifications|chats/sync`)
+- [x] Block vs chat: reads OK; write paths (send/edit/delete/react) gated
+- [x] Partner feed: SQL LIMIT/OFFSET pages cached (key pet+page+size, 60s); `evictAll` on accept/end; evict on refresh/pet patch
+- [x] `CloudService.deleteFiles` deletes DB row before S3
+- [x] Logout revokes access + refresh into `revoked_tokens` (with `token_type`)
+- [x] Admin logout bound to authenticated principal
+- [x] User logout bound to authenticated principal (refresh JWT subject)
+- [x] Chat `unread` column/API removed (V46)
 
 ---
 
@@ -37,23 +46,27 @@
 | Password reset does not revoke sessions | Intended |
 | Signup succeeds if verification email fails | OK — `resend-otp` exists; login blocked until verified |
 | Deleted own chat → send blocked until re-open chat | Intended one-sided delete |
-| Sync cursor/limit deltas for notif/chat lists | Removed — badge uses `hasNew`+ETag; lists use pagination |
-| Message sync limit-hit skip | Not an issue while pagination is source of truth |
+| Sync endpoints (notif/chat/message) | Removed — clients use list/pagination endpoints |
 | Public followers/following lists | Intended |
 | Public pet profiles / `resolveUrl` without ownership | Accepted for MVP |
 | Mutual chat delete | Rejected — keep one-sided |
-| Unread **count** endpoints + Redis counter | Removed — dot-only UX |
+| Unread **count** (chat + HTTP/Redis) | Removed |
 | Opt-in partner mode | Removed — all single pets in feed; profiles dropped (V44) |
 | Activity react/view not limited to followers | Not an issue — public activities OK |
 | Rate limit get-then-set race | Not an issue — same-user burst only; fine for MVP |
 | S3 object delete on account soft-delete | Later (not needed now) |
+| No `@RateLimit` on public auth/OTP/reset endpoints | Not an issue for now |
+| `changePassword` does not revoke refresh tokens | Not an issue |
+| Missing `@Valid` on some reset/refresh DTOs | Not an issue |
+| Old notifications from blocked users still visible | Not an issue |
+| Concurrent `clientMessageId` unique-violation | Not an issue — rare |
+| Duplicate partner request race | Not an issue — rare |
 
 ---
 
-## Still open (post-MVP / lower priority)
+## Awaiting decision
 
 _(none)_
-
 
 ---
 

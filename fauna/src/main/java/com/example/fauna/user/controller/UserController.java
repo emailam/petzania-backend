@@ -32,6 +32,10 @@ import jakarta.validation.Valid;
 
 import java.util.UUID;
 
+import static com.example.fauna._common.constant.CommonConstants.AUTHORIZATION_HEADER;
+import static com.example.fauna._common.constant.CommonConstants.STARTING_WITH_STRING;
+import static com.example.fauna._common.constant.CommonConstants.START_INDEX;
+
 @RestController
 @RequestMapping("/api/user/auth")
 @RequiredArgsConstructor
@@ -42,18 +46,26 @@ public class UserController {
     @Operation(summary = "Logout user")
     @PostMapping("/logout")
     @RateLimit
-    public ResponseEntity<String> logout(@RequestBody @Valid LogoutDTO logoutDTO) throws AccessDeniedException {
+    public ResponseEntity<String> logout(
+            @RequestBody @Valid LogoutDTO logoutDTO,
+            @RequestHeader(value = AUTHORIZATION_HEADER, required = false) String authorization) throws AccessDeniedException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         Object principal = authentication.getPrincipal();
-        if (principal instanceof UserPrincipal userPrincipal) {
-            if (!userPrincipal.getEmail().equals(logoutDTO.getEmail())) {
-                throw new AccessDeniedException("Undoable operation");
-            }
-        } else {
+        if (!(principal instanceof UserPrincipal userPrincipal)) {
             throw new AccessDeniedException("Only the user can do this");
         }
-        userService.logout(logoutDTO);
+        if (!userPrincipal.getEmail().equals(logoutDTO.getEmail())) {
+            throw new AccessDeniedException("Undoable operation");
+        }
+        userService.logout(logoutDTO, userPrincipal.getEmail(), extractBearerToken(authorization));
         return ResponseEntity.ok("User logged out successfully");
+    }
+
+    private static String extractBearerToken(String authorization) {
+        if (authorization == null || !authorization.startsWith(STARTING_WITH_STRING)) {
+            return null;
+        }
+        return authorization.substring(START_INDEX);
     }
 
     @Operation(summary = "Resend verification OTP")

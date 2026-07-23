@@ -23,24 +23,6 @@ public interface UserChatRepository extends JpaRepository<UserChat, UUID> {
 
     boolean existsByChatIdAndUserId(UUID chatId, UUID userId);
 
-    @Query("SELECT COALESCE(SUM(uc.unread), 0) FROM UserChat uc WHERE uc.userId = :userId")
-    long getTotalUnreadCount(@Param("userId") UUID userId);
-
-    boolean existsByUserIdAndUnreadGreaterThan(UUID userId, int unread);
-
-    @Query("SELECT MAX(uc.updatedAt) FROM UserChat uc WHERE uc.userId = :userId")
-    Instant findMaxUpdatedAt(@Param("userId") UUID userId);
-
-    List<UserChat> findByUserIdAndUpdatedAtGreaterThanOrderByUpdatedAtDesc(UUID userId, Instant since);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE UserChat uc SET uc.unread = uc.unread + 1, uc.updatedAt = :now WHERE uc.chatId = :chatId AND uc.userId = :userId")
-    int incrementUnreadCount(@Param("chatId") UUID chatId, @Param("userId") UUID userId, @Param("now") Instant now);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE UserChat uc SET uc.unread = uc.unread - 1, uc.updatedAt = :now WHERE uc.chatId = :chatId AND uc.userId = :userId AND uc.unread > 0")
-    int decrementUnreadCount(@Param("chatId") UUID chatId, @Param("userId") UUID userId, @Param("now") Instant now);
-
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE UserChat uc SET uc.updatedAt = :now WHERE uc.chatId = :chatId")
     void touchUserChatsByChatId(@Param("chatId") UUID chatId, @Param("now") Instant now);

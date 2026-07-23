@@ -254,7 +254,7 @@ class ChatServiceTest {
         UUID userChatId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
-        UserChat userChat = UserChat.builder().userId(userId).chatId(chatId).userChatId(userChatId).unread(0).build();
+        UserChat userChat = UserChat.builder().userId(userId).chatId(chatId).userChatId(userChatId).build();
         when(userChatRepository.findById(userChatId)).thenReturn(Optional.of(userChat));
 
         chatService.deleteUserChatById(userChatId, userId);

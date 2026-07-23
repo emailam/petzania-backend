@@ -3,6 +3,7 @@ package com.example.fauna._common.service.impl;
 import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -65,7 +66,19 @@ public class JWTService {
     }
 
     public boolean isAccessToken(String token) {
-        return JWT_TYP_ACCESS.equals(extractTyp(token));
+        try {
+            return JWT_TYP_ACCESS.equals(extractTyp(token));
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    public boolean isRefreshToken(String token) {
+        try {
+            return JWT_TYP_REFRESH.equals(extractTyp(token));
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     public Key getKey() {

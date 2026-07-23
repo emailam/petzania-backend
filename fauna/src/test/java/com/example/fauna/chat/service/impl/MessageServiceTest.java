@@ -96,7 +96,7 @@ class MessageServiceTest {
         when(chatRepository.save(any(Chat.class))).thenReturn(chat);
         UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(senderId).userChatId(UUID.randomUUID()).build();
         when(userChatRepository.findByChatIdAndUserId(chatId, senderId)).thenReturn(Optional.of(senderUserChat));
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).unread(0).build();
+        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).build();
         when(userChatRepository.findByChatIdAndUserId(chatId, receiverId))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(receiverUserChat));
@@ -109,7 +109,6 @@ class MessageServiceTest {
 
         assertNotNull(result);
         verify(userChatRepository).save(any(UserChat.class));
-        verify(userChatRepository).incrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
     }
 
     @Test
@@ -150,7 +149,6 @@ class MessageServiceTest {
 
         assertEquals(existing.getMessageId(), result.getMessageId());
         verify(messageRepository, times(0)).saveAndFlush(any());
-        verify(userChatRepository, times(0)).incrementUnreadCount(any(), any(), any());
     }
 
     @Test
@@ -302,15 +300,13 @@ class MessageServiceTest {
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(userId).userChatId(UUID.randomUUID()).build();
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).unread(1).build();
+        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).build();
         when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(senderUserChat));
         when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(receiverUserChat));
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
         doNothing().when(messageRepository).deleteById(messageId);
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
-
-        verify(userChatRepository).decrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
         verify(messageRepository).deleteById(messageId);
     }
 
@@ -338,8 +334,6 @@ class MessageServiceTest {
         doNothing().when(messageRepository).deleteById(messageId);
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
-
-        verify(userChatRepository).decrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
         verify(messageRepository).deleteById(messageId);
     }
 
@@ -416,7 +410,7 @@ class MessageServiceTest {
         message.setSenderId(senderId);
         message.setStatus(MessageStatus.DELIVERED);
         message.setChatId(chatId);
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).unread(1).build();
+        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).build();
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageRepository.save(message)).thenReturn(message);
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
@@ -425,7 +419,6 @@ class MessageServiceTest {
         MessageDTO result = messageService.updateMessageStatus(messageId, receiverId, MessageStatus.READ);
 
         assertNotNull(result);
-        verify(userChatRepository).decrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
     }
 
     @Test

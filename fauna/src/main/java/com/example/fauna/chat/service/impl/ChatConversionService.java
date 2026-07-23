@@ -39,7 +39,6 @@ public class ChatConversionService implements IChatConversionService {
                 .chatId(userChat.getChatId())
                 .userId(userChat.getUserId())
                 .pinned(userChat.getPinned())
-                .unread(userChat.getUnread())
                 .muted(userChat.getMuted())
 
                 .build();

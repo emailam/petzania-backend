@@ -2,6 +2,7 @@ package com.example.fauna.admin.service.impl;
 
 import com.example.fauna._common.service.impl.JWTService;
 import com.example.fauna._common.model.exception.RefreshTokenNotValid;
+import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna._common.service.impl.RefreshTokenService;
 import com.example.fauna._common.model.dto.TokenDTO;
 import com.example.fauna.admin.model.dto.AdminDTO;
@@ -53,30 +54,48 @@ public class AdminService implements IAdminService {
     }
 
     @Override
-    public void logout(AdminLogoutDTO adminLogoutDTO) {
+    public void logout(AdminLogoutDTO adminLogoutDTO, AdminPrincipal principal, String accessToken) {
         String refreshToken = adminLogoutDTO.getRefreshToken();
-        String username = adminLogoutDTO.getUsername();
-        if(refreshToken == null || refreshToken.isBlank()) {
+        if (refreshToken == null || refreshToken.isBlank()) {
             throw new RefreshTokenNotValid("There is no refresh token sent");
         }
 
+        String subject;
         String role;
-        try{
+        try {
+            subject = jwtService.extractEmail(refreshToken);
             role = jwtService.extractRole(refreshToken);
-        } catch(JwtException e){
-            return; // expired / malformed token, bad signature - nothing to revoke
+            if (!jwtService.isRefreshToken(refreshToken)) {
+                throw new RefreshTokenNotValid("Refresh token is not valid");
+            }
+        } catch (JwtException e) {
+            throw new RefreshTokenNotValid("Refresh token is not valid");
         }
 
         if (role == null || (!role.equals("ROLE_ADMIN") && !role.equals("ROLE_SUPER_ADMIN"))) {
-            return; // not an admin refresh token - nothing to revoke
+            throw new RefreshTokenNotValid("Refresh token is not an admin token");
+        }
+        if (subject == null || !subject.equalsIgnoreCase(principal.getUsername())) {
+            throw new UserAccessDenied("You can only logout your own session");
         }
 
-        if (refreshTokenService.isTokenRevoked(refreshToken)) {
-            return; // idempotent
+        if (!refreshTokenService.isTokenRevoked(refreshToken)) {
+            refreshTokenService.saveToken(refreshToken);
         }
+        revokeAccessTokenBestEffort(accessToken);
+    }
 
-        // save the revoked token in the database
-        refreshTokenService.saveToken(refreshToken);
+    private void revokeAccessTokenBestEffort(String accessToken) {
+        if (accessToken == null || accessToken.isBlank()) {
+            return;
+        }
+        try {
+            if (jwtService.isAccessToken(accessToken) && !refreshTokenService.isTokenRevoked(accessToken)) {
+                refreshTokenService.saveToken(accessToken);
+            }
+        } catch (RuntimeException ignored) {
+            // refresh already revoked
+        }
     }
     @Override
     public boolean existsById(UUID adminId) {
@@ -118,6 +137,10 @@ public class AdminService implements IAdminService {
     public TokenDTO refreshToken(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new RefreshTokenNotValid("There is no refresh token sent");
+        }
+
+        if (!jwtService.isRefreshToken(refreshToken)) {
+            throw new RefreshTokenNotValid("Token is not a refresh token");
         }
 
         if (refreshTokenService.isTokenRevoked(refreshToken)) {

@@ -1,7 +1,8 @@
 package com.example.fauna._common.service.impl;
 
-import com.example.fauna._common.model.entity.RevokedRefreshToken;
-import com.example.fauna._common.repository.RevokedRefreshTokenRepository;
+import com.example.fauna._common.model.entity.RevokedToken;
+import com.example.fauna._common.model.enums.RevokedTokenType;
+import com.example.fauna._common.repository.RevokedTokenRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.dto.login.LogoutDTO;
@@ -16,6 +17,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.Date;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,7 +30,7 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
     private RefreshTokenService refreshTokenService;
 
     @Autowired
-    private RevokedRefreshTokenRepository revokedRefreshTokenRepository;
+    private RevokedTokenRepository revokedTokenRepository;
 
     @Autowired
     private IUserService userService;
@@ -36,21 +38,47 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
     @Test
     void isTokenRevoked_cachesResultAfterDbLookup() {
         String token = "revoked-integration-token";
-        RevokedRefreshToken revoked = new RevokedRefreshToken();
+        RevokedToken revoked = new RevokedToken();
         revoked.setToken(token);
+        revoked.setTokenType(RevokedTokenType.REFRESH);
         revoked.setExpirationTime(new Date(System.currentTimeMillis() + 86_400_000L));
-        revokedRefreshTokenRepository.save(revoked);
+        revokedTokenRepository.save(revoked);
 
         assertTrue(refreshTokenService.isTokenRevoked(token));
 
-        // Row removed, but the previous lookup should have been cached.
-        revokedRefreshTokenRepository.deleteAll();
+        revokedTokenRepository.deleteAll();
         assertTrue(refreshTokenService.isTokenRevoked(token));
     }
 
     @Test
     void isTokenRevoked_returnsFalseWhenTokenNotRevoked() {
         assertFalse(refreshTokenService.isTokenRevoked("never-revoked-token"));
+    }
+
+    @Test
+    void logout_revokesAccessToken_andStoresType() throws Exception {
+        User user = userService.saveUser(TestDataUtil.createTestUser("revokedAccessUser"));
+        String accessToken = obtainAccessToken(user.getEmail(), DEFAULT_PASSWORD);
+        String rawAccess = accessToken.startsWith("Bearer ") ? accessToken.substring(7) : accessToken;
+        String refreshToken = obtainRefreshToken(user.getEmail(), DEFAULT_PASSWORD);
+
+        LogoutDTO logoutDTO = new LogoutDTO(user.getEmail(), refreshToken);
+        mockMvc.perform(post("/api/user/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(logoutDTO))
+                        .header("Authorization", accessToken))
+                .andExpect(status().isOk());
+
+        assertTrue(refreshTokenService.isTokenRevoked(rawAccess));
+        assertTrue(refreshTokenService.isTokenRevoked(refreshToken));
+        assertEquals(RevokedTokenType.ACCESS,
+                revokedTokenRepository.findByToken(rawAccess).orElseThrow().getTokenType());
+        assertEquals(RevokedTokenType.REFRESH,
+                revokedTokenRepository.findByToken(refreshToken).orElseThrow().getTokenType());
+
+        mockMvc.perform(get("/api/user/auth/{id}", user.getUserId())
+                        .header("Authorization", accessToken))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -66,7 +94,6 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", accessToken))
                 .andExpect(status().isOk());
 
-        // typ=refresh is rejected before revoke lookup — request stays unauthenticated → 401.
         mockMvc.perform(get("/api/user/auth/{id}", user.getUserId())
                         .header("Authorization", "Bearer " + refreshToken))
                 .andExpect(status().isUnauthorized());

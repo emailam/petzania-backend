@@ -179,6 +179,7 @@ class UserServiceTest {
     void refreshToken_success() {
         String refreshToken = "refresh";
         User user = new User(); user.setEmail("user@test.com"); user.setBlocked(false);
+        when(jwtService.isRefreshToken(refreshToken)).thenReturn(true);
         when(refreshTokenService.isTokenRevoked(refreshToken)).thenReturn(false);
         when(jwtService.extractEmail(refreshToken)).thenReturn("user@test.com");
         when(jwtService.extractRole(refreshToken)).thenReturn("ROLE_USER");
@@ -196,13 +197,21 @@ class UserServiceTest {
     }
 
     @Test
+    void refreshToken_accessToken_throws() {
+        when(jwtService.isRefreshToken("access")).thenReturn(false);
+        assertThrows(RefreshTokenNotValid.class, () -> userService.refreshToken("access"));
+    }
+
+    @Test
     void refreshToken_revoked_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(true);
         assertThrows(RefreshTokenNotValid.class, () -> userService.refreshToken("refresh"));
     }
 
     @Test
     void refreshToken_expired_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(jwtService.extractEmail("refresh")).thenReturn("user@test.com");
         when(jwtService.extractRole("refresh")).thenReturn("ROLE_USER");
@@ -212,6 +221,7 @@ class UserServiceTest {
 
     @Test
     void refreshToken_blocked_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(jwtService.extractEmail("refresh")).thenReturn("user@test.com");
         when(jwtService.extractRole("refresh")).thenReturn("ROLE_USER");
@@ -253,6 +263,16 @@ class UserServiceTest {
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(userRepository.save(any())).thenReturn(user);
         assertDoesNotThrow(() -> userService.verifyCode(dto));
+    }
+
+    @Test
+    void verifyCode_blocked_throws() {
+        OTPValidationDTO dto = new OTPValidationDTO();
+        dto.setEmail("user@test.com");
+        dto.setOtp("780023");
+        User user = new User(); user.setEmail("user@test.com"); user.setBlocked(true); user.setVerified(false);
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        assertThrows(UserIsSystematicallyBlocked.class, () -> userService.verifyCode(dto));
     }
 
     @Test
@@ -333,6 +353,15 @@ class UserServiceTest {
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(userRepository.save(any())).thenReturn(user);
         assertDoesNotThrow(() -> userService.resetPassword("user@test.com", "607234", "newPass123!"));
+    }
+
+    @Test
+    void resetPassword_blocked_throws() {
+        User user = new User(); user.setEmail("user@test.com"); user.setBlocked(true); user.setResetCode("607234");
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        assertThrows(UserIsSystematicallyBlocked.class,
+                () -> userService.resetPassword("user@test.com", "607234", "newPass123!"));
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -489,8 +518,10 @@ class UserServiceTest {
         user.setUserId(UUID.randomUUID());
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        when(jwtService.extractEmail("refresh")).thenReturn("user@test.com");
         when(refreshTokenService.saveToken("refresh")).thenReturn(true);
-        assertDoesNotThrow(() -> userService.logout(dto));
+        assertDoesNotThrow(() -> userService.logout(dto, "user@test.com", null));
         verify(presenceService).clear(user.getUserId());
     }
 
@@ -500,7 +531,38 @@ class UserServiceTest {
         User user = new User(); user.setEmail("user@test.com");
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(true);
-        assertThrows(UserAlreadyLoggedOut.class, () -> userService.logout(dto));
+        assertThrows(UserAlreadyLoggedOut.class, () -> userService.logout(dto, "user@test.com", null));
+    }
+
+    @Test
+    void logout_alsoRevokesAccessToken() {
+        LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
+        User user = new User();
+        user.setEmail("user@test.com");
+        user.setUserId(UUID.randomUUID());
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
+        when(refreshTokenService.isTokenRevoked("access")).thenReturn(false);
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        when(jwtService.extractEmail("refresh")).thenReturn("user@test.com");
+        when(jwtService.isAccessToken("access")).thenReturn(true);
+        when(refreshTokenService.saveToken(anyString())).thenReturn(true);
+        assertDoesNotThrow(() -> userService.logout(dto, "user@test.com", "access"));
+        verify(refreshTokenService).saveToken("refresh");
+        verify(refreshTokenService).saveToken("access");
+    }
+
+    @Test
+    void logout_foreignRefreshToken_denied() {
+        LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
+        User user = new User();
+        user.setEmail("user@test.com");
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        when(jwtService.extractEmail("refresh")).thenReturn("other@test.com");
+        assertThrows(UserAccessDenied.class, () -> userService.logout(dto, "user@test.com", null));
+        verify(refreshTokenService, never()).saveToken(any());
     }
 
     @Test

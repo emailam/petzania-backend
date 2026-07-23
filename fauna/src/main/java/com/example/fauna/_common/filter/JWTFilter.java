@@ -5,7 +5,9 @@ import com.example.fauna._common.service.contract.IPresenceService;
 import com.example.fauna._common.service.contract.IRefreshTokenService;
 import com.example.fauna._common.service.impl.JWTService;
 import com.example.fauna._common.service.impl.MyUserDetailsService;
+import com.example.fauna.admin.model.exception.AdminNotFound;
 import com.example.fauna.admin.model.misc.AdminPrincipal;
+import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -37,62 +39,64 @@ public class JWTFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        // you get the token from the client side in the following format "Bearer Token"
         String authenticationHeader = request.getHeader(AUTHORIZATION_HEADER);
         String token = null;
         String email = null;
         String role = null;
-
 
         if (authenticationHeader != null && authenticationHeader.startsWith(STARTING_WITH_STRING)) {
             token = authenticationHeader.substring(START_INDEX);
             try {
                 email = jwtService.extractEmail(token);
                 role = jwtService.extractRole(token);
-                // Refresh JWTs must not authenticate API requests (same claims otherwise).
                 if (!jwtService.isAccessToken(token)) {
                     token = null;
                     email = null;
                     role = null;
                 }
             } catch (JwtException | IllegalArgumentException ex) {
-                // Malformed, expired, or unsigned token: leave the request unauthenticated so
-                // Spring Security rejects protected endpoints with 401 instead of surfacing a 500.
                 token = null;
             }
 
             if (token != null && refreshTokenService.isTokenRevoked(token)) {
-                throw new InvalidToken("Token has been revoked");
+                token = null;
+                email = null;
+                role = null;
             }
         }
 
         if (token != null && email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             if (Objects.equals(role, ROLE_USER)) {
-                // User authentication
-                UserPrincipal userDetails = (UserPrincipal) context.getBean(MyUserDetailsService.class).loadUserByEmail(email);
-                userDetails.setGrantedAuthority(new SimpleGrantedAuthority(role));
+                try {
+                    UserPrincipal userDetails = (UserPrincipal) context.getBean(MyUserDetailsService.class).loadUserByEmail(email);
+                    userDetails.setGrantedAuthority(new SimpleGrantedAuthority(role));
 
-                // Defensive: a soft-deleted account must not be able to use an unexpired token.
-                if (!userDetails.isEnabled()) {
-                    throw new InvalidToken("Account is no longer active");
-                }
-                if (userDetails.getUser().isBlocked()) {
-                    throw new InvalidToken("Account is blocked");
-                }
+                    if (!userDetails.isEnabled()) {
+                        throw new InvalidToken("Account is no longer active");
+                    }
+                    if (userDetails.getUser().isBlocked()) {
+                        throw new InvalidToken("Account is blocked");
+                    }
 
-                if (jwtService.validateTokenForUser(token, userDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                    if (jwtService.validateTokenForUser(token, userDetails)) {
+                        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                    }
+                } catch (UserNotFound ex) {
+                    // Soft-deleted / missing account: unauthenticated → 401, not a filter 500.
                 }
             } else if (Objects.equals(role, ROLE_ADMIN) || Objects.equals(role, ROLE_SUPER_ADMIN)) {
-                // Admin authentication
-                AdminPrincipal adminDetails = (AdminPrincipal) context.getBean(MyUserDetailsService.class).loadAdminByUsername(email);
+                try {
+                    AdminPrincipal adminDetails = (AdminPrincipal) context.getBean(MyUserDetailsService.class).loadAdminByUsername(email);
 
-                if (jwtService.validateTokenForAdmin(token, adminDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(adminDetails, null, adminDetails.getAuthorities());
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                    if (jwtService.validateTokenForAdmin(token, adminDetails)) {
+                        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(adminDetails, null, adminDetails.getAuthorities());
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                    }
+                } catch (AdminNotFound ex) {
+                    // Missing admin: leave unauthenticated.
                 }
             }
         }

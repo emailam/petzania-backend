@@ -20,7 +20,6 @@ import java.util.UUID;
         @Index(name = "idx_user", columnList = "user_id"),
         @Index(name = "idx_chat", columnList = "chat_id"),
         @Index(name = "idx_pinned", columnList = "pinned"),
-        @Index(name = "idx_unread", columnList = "unread"),
         @Index(name = "idx_muted", columnList = "muted")
 })
 @SQLDelete(sql = "UPDATE user_chats SET deleted_at = now() WHERE user_chat_id = ?")
@@ -41,10 +40,6 @@ public class UserChat {
     @Column(name = "pinned", nullable = false)
     @Builder.Default
     private Boolean pinned = false;
-
-    @Column(name = "unread", nullable = false)
-    @Builder.Default
-    private Integer unread = 0;
 
     @Column(name = "muted", nullable = false)
     @Builder.Default

@@ -63,7 +63,6 @@ class ChatConversionServiceTest {
                 .chatId(chatId)
                 .userId(userId)
                 .pinned(true)
-                .unread(5)
                 .muted(true)
                 .build();
 
@@ -73,7 +72,6 @@ class ChatConversionServiceTest {
         assertEquals(chatId, dto.getChatId());
         assertEquals(userId, dto.getUserId());
         assertEquals(true, dto.getPinned());
-        assertEquals(5, dto.getUnread());
         assertEquals(true, dto.getMuted());
     }
 

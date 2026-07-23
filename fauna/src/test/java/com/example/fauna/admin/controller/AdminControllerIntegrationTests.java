@@ -302,8 +302,10 @@ public class AdminControllerIntegrationTests extends IntegrationTestBase {
                                 new AdminLogoutDTO(admin.getUsername(), refreshToken))))
                 .andExpect(MockMvcResultMatchers.status().isOk());
 
+        // Access was revoked; re-auth then idempotent refresh revoke still succeeds.
+        String token2 = obtainAdminToken(admin.getUsername(), DEFAULT_PASSWORD);
         mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/logout")
-                        .header("Authorization", token)
+                        .header("Authorization", token2)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new AdminLogoutDTO(admin.getUsername(), refreshToken))))

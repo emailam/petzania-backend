@@ -21,7 +21,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,7 +72,6 @@ public class ChatService implements IChatService {
                         .chatId(chat.getChatId())
                         .userId(participantId)
                         .pinned(false)
-                        .unread(0)
                         .muted(false)
                         .build());
             }
@@ -95,18 +93,6 @@ public class ChatService implements IChatService {
                         .orElse(null))
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toList());
-    }
-
-    @Override
-    @Transactional
-    public boolean hasUnreadChats(UUID userId) {
-        return userChatRepository.existsByUserIdAndUnreadGreaterThan(userId, 0);
-    }
-
-    @Override
-    @Transactional
-    public Instant latestChatTimestamp(UUID userId) {
-        return userChatRepository.findMaxUpdatedAt(userId);
     }
 
     @Override

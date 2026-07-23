@@ -85,4 +85,15 @@ public interface ActivityReactionRepository extends JpaRepository<ActivityReacti
               AND r.activityId IN (SELECT a.id FROM Activity a WHERE a.authorId = :userId)
             """)
     void softDeleteOnActivitiesByAuthor(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("""
+            UPDATE ActivityReaction r SET r.deletedAt = :now
+            WHERE r.deletedAt IS NULL
+              AND r.activityId IN (
+                    SELECT a.id FROM Activity a
+                    WHERE a.subjectPetId = :petId OR a.partnerPetId = :petId
+              )
+            """)
+    void softDeleteOnActivitiesReferencingPet(@Param("petId") UUID petId, @Param("now") Instant now);
 }

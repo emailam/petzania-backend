@@ -212,9 +212,13 @@ public class ActivityService implements IActivityService {
         User author = userRepository.findById(activity.getAuthorId())
                 .orElseThrow(() -> new UserNotFound("Author not found"));
         PetDTO subjectPet = activity.getSubjectPetId() == null ? null
-                : petConversionService.mapToPetDTO(requirePet(activity.getSubjectPetId()));
+                : petRepository.findById(activity.getSubjectPetId())
+                .map(petConversionService::mapToPetDTO)
+                .orElse(null);
         PetDTO partnerPet = activity.getPartnerPetId() == null ? null
-                : petConversionService.mapToPetDTO(requirePet(activity.getPartnerPetId()));
+                : petRepository.findById(activity.getPartnerPetId())
+                .map(petConversionService::mapToPetDTO)
+                .orElse(null);
         User partnerOwner = activity.getPartnerOwnerId() == null ? null
                 : userRepository.findById(activity.getPartnerOwnerId()).orElse(null);
 

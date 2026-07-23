@@ -1,7 +1,10 @@
 package com.example.fauna.pet.service.impl;
 
+import com.example.fauna.activity.repository.ActivityReactionRepository;
+import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.partner.service.impl.PartnerFeedCache;
 import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
@@ -38,6 +41,9 @@ public class PetService implements IPetService {
     private final MediaService mediaService;
     private final PetMatchRepository petMatchRepository;
     private final PetPartnerRequestRepository petPartnerRequestRepository;
+    private final ActivityRepository activityRepository;
+    private final ActivityReactionRepository activityReactionRepository;
+    private final PartnerFeedCache partnerFeedCache;
 
     @Override
     public Pet savePet(Pet pet) {
@@ -100,6 +106,8 @@ public class PetService implements IPetService {
 
             Pet saved = petRepository.save(existingPet);
 
+            partnerFeedCache.evict(petId);
+
             if (petDTO.getMyPicturesMediaIds() != null) {
                 mediaService.cleanupRemovedMedia(oldPictures, saved.getMyPicturesMediaIds(), userId);
             }
@@ -116,8 +124,12 @@ public class PetService implements IPetService {
     @CacheEvict(value = PETS_CACHE_NAME, key = "#petId")
     public void deleteById(UUID petId) {
         List<UUID> petIds = List.of(petId);
-        petMatchRepository.endActiveMatchesForPets(petIds, Instant.now());
+        Instant now = Instant.now();
+        petMatchRepository.endActiveMatchesForPets(petIds, now);
         petPartnerRequestRepository.cancelPendingForPets(petIds);
+        activityReactionRepository.softDeleteOnActivitiesReferencingPet(petId, now);
+        activityRepository.softDeleteByReferencedPet(petId, now);
+        partnerFeedCache.evict(petId);
         petRepository.deleteById(petId);
     }
 

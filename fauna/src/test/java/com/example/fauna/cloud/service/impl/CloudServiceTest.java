@@ -116,8 +116,9 @@ class CloudServiceTest {
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
 
         assertDoesNotThrow(() -> cloudService.deleteFiles(List.of(mediaId), ownerId, false));
-        verify(s3Client).deleteObject("bucket", "image/key");
-        verify(mediaRepository).delete(media);
+        var inOrder = inOrder(mediaRepository, s3Client);
+        inOrder.verify(mediaRepository).delete(media);
+        inOrder.verify(s3Client).deleteObject("bucket", "image/key");
     }
 
     @Test

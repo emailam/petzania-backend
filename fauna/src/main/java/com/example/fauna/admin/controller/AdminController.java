@@ -3,6 +3,7 @@ package com.example.fauna.admin.controller;
 import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna._common.model.dto.RefreshTokenDTO;
 import com.example.fauna._common.model.dto.TokenDTO;
+import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.admin.model.dto.AdminDTO;
 import com.example.fauna.admin.model.dto.AdminLogoutDTO;
 import com.example.fauna.admin.model.dto.AdminResponseLoginDTO;
@@ -28,6 +29,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
+import static com.example.fauna._common.constant.CommonConstants.AUTHORIZATION_HEADER;
+import static com.example.fauna._common.constant.CommonConstants.STARTING_WITH_STRING;
+import static com.example.fauna._common.constant.CommonConstants.START_INDEX;
+
 @AllArgsConstructor
 @RestController
 @RequestMapping("api")
@@ -45,12 +50,25 @@ public class AdminController {
     }
 
 
-    @Operation(summary = "Admin logout and invalidate refresh token")
+    @Operation(summary = "Admin logout and invalidate tokens")
     @PostMapping("/admin/logout")
     @RateLimit
-    public ResponseEntity<String> logout(@RequestBody @Valid AdminLogoutDTO adminLogoutDTO) {
-        adminService.logout(adminLogoutDTO);
+    public ResponseEntity<String> logout(
+            @RequestBody @Valid AdminLogoutDTO adminLogoutDTO,
+            @RequestHeader(value = AUTHORIZATION_HEADER, required = false) String authorization) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication.getPrincipal() instanceof AdminPrincipal principal)) {
+            throw new UserAccessDenied("Only an authenticated admin can logout");
+        }
+        adminService.logout(adminLogoutDTO, principal, extractBearerToken(authorization));
         return ResponseEntity.ok("Admin logged out successfully");
+    }
+
+    private static String extractBearerToken(String authorization) {
+        if (authorization == null || !authorization.startsWith(STARTING_WITH_STRING)) {
+            return null;
+        }
+        return authorization.substring(START_INDEX);
     }
 
 

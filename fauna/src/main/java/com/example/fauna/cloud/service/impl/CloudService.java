@@ -64,8 +64,8 @@ public class CloudService implements ICloudService {
             if (!isAdmin && (requesterUserId == null || !requesterUserId.equals(media.getUserId()))) {
                 throw new UserAccessDenied("You can only delete your own media");
             }
-            s3Client.deleteObject(cloudStorageConfig.getBucketName(), media.getKey());
             mediaRepository.delete(media);
+            s3Client.deleteObject(cloudStorageConfig.getBucketName(), media.getKey());
         }
     }
 

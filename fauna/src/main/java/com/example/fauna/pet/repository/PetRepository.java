@@ -28,7 +28,7 @@ public interface PetRepository extends JpaRepository<Pet, UUID> {
     boolean existsByVaccineMediaId(@Param("mediaId") UUID mediaId);
 
     /**
-     * Ranked partner candidates for a viewer pet. Eligible = single (no active match) live pets
+     * One page of ranked partner candidate ids. Eligible = single (no active match) live pets
      * matching species/gender/location rules. Score: proximity + same-breed + age + description overlap.
      */
     @Query(value = """
@@ -76,6 +76,7 @@ public interface PetRepository extends JpaRepository<Pet, UUID> {
                 + CASE WHEN ranked.description IS NULL OR :viewerDescription IS NULL THEN 0
                        ELSE 10 * word_similarity(lower(ranked.description), lower(:viewerDescription)) END
             ) DESC, ranked.pet_id
+            LIMIT :limit OFFSET :offset
             """, nativeQuery = true)
     List<UUID> findRankedPartnerCandidateIds(
             @Param("viewerPetId") UUID viewerPetId,
@@ -87,5 +88,53 @@ public interface PetRepository extends JpaRepository<Pet, UUID> {
             @Param("viewerLng") double viewerLng,
             @Param("viewerAgeYears") int viewerAgeYears,
             @Param("maxKm") int maxKm,
-            @Param("viewerDescription") String viewerDescription);
+            @Param("viewerDescription") String viewerDescription,
+            @Param("limit") int limit,
+            @Param("offset") int offset);
+
+    /** Count of eligible partner candidates for the same filters as {@link #findRankedPartnerCandidateIds}. */
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM (
+                SELECT p.pet_id AS pet_id,
+                       (6371 * acos(
+                            LEAST(1, GREATEST(-1,
+                                cos(radians(:viewerLat)) * cos(radians(u.latitude))
+                                  * cos(radians(u.longitude) - radians(:viewerLng))
+                                + sin(radians(:viewerLat)) * sin(radians(u.latitude))
+                            ))
+                       )) AS distance_km
+                FROM pets p
+                JOIN users u ON u.user_id = p.user_id AND u.deleted_at IS NULL
+                WHERE p.deleted_at IS NULL
+                  AND p.species = :species
+                  AND p.gender <> :gender
+                  AND p.user_id <> :viewerUserId
+                  AND NOT (u.latitude = 0 AND u.longitude = 0)
+                  AND NOT EXISTS (
+                        SELECT 1 FROM pet_matches m
+                        WHERE m.ended_at IS NULL
+                          AND (m.pet_a_id = :viewerPetId OR m.pet_b_id = :viewerPetId
+                            OR m.pet_a_id = p.pet_id OR m.pet_b_id = p.pet_id))
+                  AND NOT EXISTS (
+                        SELECT 1 FROM pet_partner_requests r
+                        WHERE r.status = 'PENDING'
+                          AND ((r.from_pet_id = :viewerPetId AND r.to_pet_id = p.pet_id)
+                            OR (r.from_pet_id = p.pet_id AND r.to_pet_id = :viewerPetId)))
+                  AND NOT EXISTS (
+                        SELECT 1 FROM blocks b
+                        WHERE b.deleted_at IS NULL
+                          AND ((b.blocker_id = :viewerUserId AND b.blocked_id = p.user_id)
+                            OR (b.blocker_id = p.user_id AND b.blocked_id = :viewerUserId)))
+            ) ranked
+            WHERE ranked.distance_km <= :maxKm
+            """, nativeQuery = true)
+    long countRankedPartnerCandidates(
+            @Param("viewerPetId") UUID viewerPetId,
+            @Param("viewerUserId") UUID viewerUserId,
+            @Param("species") String species,
+            @Param("gender") String gender,
+            @Param("viewerLat") double viewerLat,
+            @Param("viewerLng") double viewerLng,
+            @Param("maxKm") int maxKm);
 }

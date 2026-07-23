@@ -16,6 +16,5 @@ public class UserChatDTO {
     private UUID chatId;
     private UUID userId;
     private Boolean pinned;
-    private Integer unread;
     private Boolean muted;
 }

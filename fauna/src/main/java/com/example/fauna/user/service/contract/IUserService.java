@@ -53,7 +53,7 @@ public interface IUserService {
 
     TokenDTO refreshToken(String refreshToken);
 
-    void logout(LogoutDTO logoutDTO);
+    void logout(LogoutDTO logoutDTO, String principalEmail, String accessToken);
 
     void blockUser(SystemBlockUserDTO systemBlockUserDTO);
 

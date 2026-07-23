@@ -90,7 +90,7 @@ public final class TestDataUtil {
     }
 
     public static UserChat userChat(UUID chatId, UUID userId) {
-        return UserChat.builder().chatId(chatId).userId(userId).pinned(false).unread(0).muted(false).build();
+        return UserChat.builder().chatId(chatId).userId(userId).pinned(false).muted(false).build();
     }
 
     public static Message message(UUID chatId, UUID senderId, String content) {

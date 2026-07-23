@@ -82,7 +82,7 @@ class MatchmakingServiceTest {
 
         assertThrows(PetAlreadyMatched.class,
                 () -> matchmakingService.getFeed(u1, p1, 0, 20, false));
-        verify(feedCache, never()).rankedCandidateIds(any(), any(), any(), any(), any(), anyDouble(), anyDouble(), anyInt(), anyInt(), any());
+        verify(feedCache, never()).rankedCandidateIds(any(), any(), any(), any(), any(), anyDouble(), anyDouble(), anyInt(), anyInt(), any(), anyInt(), anyInt());
     }
 
     @Test
@@ -93,14 +93,38 @@ class MatchmakingServiceTest {
         when(matchRepository.existsActiveByPet(p1)).thenReturn(false);
         when(userRepository.findById(u1)).thenReturn(Optional.of(viewer));
         when(feedCache.rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
-                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly")))
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(0), eq(20)))
                 .thenReturn(List.of());
+        when(feedCache.countCandidates(eq(p1), eq(u1), eq("DOG"), eq("MALE"),
+                eq(30.0), eq(31.0), anyInt())).thenReturn(0L);
 
         Page<?> page = matchmakingService.getFeed(u1, p1, 0, 20, false);
 
         assertTrue(page.isEmpty());
         verify(feedCache).rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
-                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"));
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(0), eq(20));
+    }
+
+    @Test
+    void getFeed_passesLimitOffsetPageToCache() {
+        Pet viewerPet = pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex");
+        User viewer = User.builder().userId(u1).latitude(30.0).longitude(31.0).build();
+        when(petRepository.findById(p1)).thenReturn(Optional.of(viewerPet));
+        when(matchRepository.existsActiveByPet(p1)).thenReturn(false);
+        when(userRepository.findById(u1)).thenReturn(Optional.of(viewer));
+        when(feedCache.rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(1), eq(2)))
+                .thenReturn(List.of());
+        when(feedCache.countCandidates(eq(p1), eq(u1), eq("DOG"), eq("MALE"),
+                eq(30.0), eq(31.0), anyInt())).thenReturn(5L);
+
+        Page<?> page = matchmakingService.getFeed(u1, p1, 1, 2, false);
+
+        assertEquals(5, page.getTotalElements());
+        assertTrue(page.isEmpty());
+        verify(feedCache).rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(1), eq(2));
+        verify(petRepository, never()).findAllById(any());
     }
 
     @Test
@@ -200,8 +224,7 @@ class MatchmakingServiceTest {
         assertEquals(PartnerRequestStatus.ACCEPTED, result.getStatus());
         verify(requestRepository).cancelOtherPendingForPets(eq(requestId), eq(Set.of(p1, p2)));
         verify(notificationPublisher, times(2)).sendPartnerMatchNotification(any(), any(), any(), anyString());
-        verify(feedCache).evict(p1);
-        verify(feedCache).evict(p2);
+        verify(feedCache).evictAll();
     }
 
     @Test

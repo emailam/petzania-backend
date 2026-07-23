@@ -15,6 +15,7 @@ import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
+import com.example.fauna.partner.service.impl.PartnerFeedCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -25,7 +26,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static com.example.fauna._common.constant.CommonConstants.PARTNER_FEED_CACHE_NAME;
 import static com.example.fauna._common.constant.CommonConstants.PETS_CACHE_NAME;
 
 /**
@@ -53,6 +53,7 @@ public class UserDeletionOrchestrator {
 
     private final IPresenceService presenceService;
     private final UserCoreCacheService userCoreCacheService;
+    private final PartnerFeedCache partnerFeedCache;
     private final CacheManager cacheManager;
 
     public void softDeleteUserData(UUID userId) {
@@ -93,14 +94,13 @@ public class UserDeletionOrchestrator {
         presenceService.clear(userId);
         userCoreCacheService.evict(userId);
         Cache petsCache = cacheManager.getCache(PETS_CACHE_NAME);
-        Cache partnerFeedCache = cacheManager.getCache(PARTNER_FEED_CACHE_NAME);
         for (UUID petId : petIds) {
             if (petsCache != null) {
                 petsCache.evict(petId);
             }
-            if (partnerFeedCache != null) {
-                partnerFeedCache.evict(petId);
-            }
+        }
+        if (!petIds.isEmpty()) {
+            partnerFeedCache.evictAll();
         }
 
         log.info("user soft-deleted");

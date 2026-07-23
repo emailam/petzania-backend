@@ -24,6 +24,7 @@ import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.user.service.contract.IEmailService;
 import com.example.fauna.user.service.contract.IUserConversionService;
 import com.example.fauna.user.service.contract.IUserService;
+import io.jsonwebtoken.JwtException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -202,6 +203,9 @@ public class UserService implements IUserService {
         if (refreshToken == null) {
             throw new RefreshTokenNotValid("There is no refresh token sent");
         }
+        if (!jwtService.isRefreshToken(refreshToken)) {
+            throw new RefreshTokenNotValid("Token is not a refresh token");
+        }
         if (refreshTokenService.isTokenRevoked(refreshToken)) {
             throw new RefreshTokenNotValid("The refresh token is invalid");
         }
@@ -272,6 +276,10 @@ public class UserService implements IUserService {
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new UserNotFound("User does not exist"));
 
+        if (user.isBlocked()) {
+            throw new UserIsSystematicallyBlocked("User is blocked");
+        }
+
         if (!otp.equals(user.getResetCode())) {
             throw new InvalidOTPCode("Invalid OTP");
         }
@@ -289,17 +297,43 @@ public class UserService implements IUserService {
 
 
     @Override
-    public void logout(LogoutDTO logoutDTO) {
-        // get the revoked token data
+    public void logout(LogoutDTO logoutDTO, String principalEmail, String accessToken) {
         User user = userRepository.findByEmailIgnoreCase(logoutDTO.getEmail()).orElseThrow(() -> new UserNotFound("User does not exist"));
 
-        if (refreshTokenService.isTokenRevoked(logoutDTO.getRefreshToken())) {
+        String refreshToken = logoutDTO.getRefreshToken();
+        if (refreshTokenService.isTokenRevoked(refreshToken)) {
             throw new UserAlreadyLoggedOut("User already logged out");
         }
 
-        // save it in the database
-        refreshTokenService.saveToken(logoutDTO.getRefreshToken());
+        String subject;
+        try {
+            if (!jwtService.isRefreshToken(refreshToken)) {
+                throw new RefreshTokenNotValid("Refresh token is not valid");
+            }
+            subject = jwtService.extractEmail(refreshToken);
+        } catch (JwtException e) {
+            throw new RefreshTokenNotValid("Refresh token is not valid");
+        }
+        if (subject == null || !subject.equalsIgnoreCase(principalEmail)) {
+            throw new UserAccessDenied("You can only logout your own session");
+        }
+
+        refreshTokenService.saveToken(refreshToken);
+        revokeAccessTokenBestEffort(accessToken);
         presenceService.clear(user.getUserId());
+    }
+
+    private void revokeAccessTokenBestEffort(String accessToken) {
+        if (accessToken == null || accessToken.isBlank()) {
+            return;
+        }
+        try {
+            if (jwtService.isAccessToken(accessToken) && !refreshTokenService.isTokenRevoked(accessToken)) {
+                refreshTokenService.saveToken(accessToken);
+            }
+        } catch (RuntimeException ignored) {
+            // still logged out via refresh revoke
+        }
     }
 
     @Override
@@ -357,6 +391,9 @@ public class UserService implements IUserService {
     @Override
     public void verifyCode(OTPValidationDTO otpValidationDTO) {
         User user = userRepository.findByEmailIgnoreCase(otpValidationDTO.getEmail()).orElseThrow(() -> new UserNotFound("User does not exist"));
+        if (user.isBlocked()) {
+            throw new UserIsSystematicallyBlocked("User is blocked");
+        }
         if (user.isVerified()) {
             throw new UserAlreadyVerified("User already verified");
         }

@@ -22,7 +22,7 @@ public final class CommonConstants {
     public static final String PARTNER_FEED_CACHE_NAME = "partnerFeed";
     public static final int PETS_CACHE_TTL_SECONDS = 300;
     public static final int USER_CORE_CACHE_TTL_SECONDS = 180;
-    public static final int PARTNER_FEED_CACHE_TTL_SECONDS = 900;
+    public static final int PARTNER_FEED_CACHE_TTL_SECONDS = 60;
     // Matchmaking
     public static final int MAX_MATCH_DISTANCE_KM = 100;
     // JWT

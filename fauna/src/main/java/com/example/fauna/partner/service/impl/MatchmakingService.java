@@ -74,24 +74,29 @@ public class MatchmakingService implements IMatchmakingService {
             feedCache.evict(petId);
         }
 
-        List<UUID> rankedIds = feedCache.rankedCandidateIds(
+        String species = viewerPet.getSpecies().name();
+        String gender = viewerPet.getGender().name();
+        int ageYears = ageInYears(viewerPet.getDateOfBirth());
+        List<UUID> pageIds = feedCache.rankedCandidateIds(
                 petId,
                 userId,
-                viewerPet.getSpecies().name(),
-                viewerPet.getGender().name(),
+                species,
+                gender,
                 viewerPet.getBreed(),
                 viewer.getLatitude(),
                 viewer.getLongitude(),
-                ageInYears(viewerPet.getDateOfBirth()),
+                ageYears,
                 MAX_MATCH_DISTANCE_KM,
-                viewerPet.getDescription());
+                viewerPet.getDescription(),
+                page,
+                size);
+        long total = feedCache.countCandidates(
+                petId, userId, species, gender,
+                viewer.getLatitude(), viewer.getLongitude(), MAX_MATCH_DISTANCE_KM);
         PageRequest pageable = PageRequest.of(page, size);
-        int total = rankedIds.size();
-        int from = page * size;
-        if (from >= total) {
+        if (pageIds.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, total);
         }
-        List<UUID> pageIds = rankedIds.subList(from, Math.min(from + size, total));
 
         Map<UUID, Pet> petsById = petRepository.findAllById(pageIds).stream()
                 .collect(Collectors.toMap(Pet::getPetId, Function.identity()));
@@ -205,8 +210,7 @@ public class MatchmakingService implements IMatchmakingService {
         toPet = petRepository.findById(request.getToPetId())
                 .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + request.getToPetId()));
 
-        feedCache.evict(request.getFromPetId());
-        feedCache.evict(request.getToPetId());
+        feedCache.evictAll();
 
         notificationPublisher.sendPartnerMatchNotification(
                 request.getFromOwnerId(), userId, toPet.getPetId(), toPet.getName());
@@ -303,8 +307,7 @@ public class MatchmakingService implements IMatchmakingService {
 
         match.setEndedAt(Instant.now());
         matchRepository.save(match);
-        feedCache.evict(match.getPetAId());
-        feedCache.evict(match.getPetBId());
+        feedCache.evictAll();
 
         UUID otherOwnerId = petA.getUserId().equals(userId) ? petB.getUserId() : petA.getUserId();
         Pet myPet = petA.getUserId().equals(userId) ? petA : petB;

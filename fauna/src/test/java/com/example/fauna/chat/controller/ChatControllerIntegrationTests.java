@@ -123,8 +123,8 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
                 .andExpect(jsonPath("$.userId").value(userA.getUserId().toString()))
                 .andExpect(jsonPath("$.pinned").value(false))
-                .andExpect(jsonPath("$.unread").value(0))
-                .andExpect(jsonPath("$.muted").value(false));
+                .andExpect(jsonPath("$.muted").value(false))
+                .andExpect(jsonPath("$.unread").doesNotExist());
     }
 
     @Test

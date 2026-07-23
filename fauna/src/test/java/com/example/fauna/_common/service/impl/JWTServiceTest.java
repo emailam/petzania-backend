@@ -133,6 +133,7 @@ class JWTServiceTest {
     void refreshToken_isNotAccessToken() {
         String token = jwtService.generateRefreshToken("user@x.com", "ROLE_USER");
         assertFalse(jwtService.isAccessToken(token));
+        assertTrue(jwtService.isRefreshToken(token));
         assertEquals("refresh", jwtService.extractTyp(token));
     }
 }
