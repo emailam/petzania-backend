@@ -4,10 +4,8 @@ import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna._common.util.SecurityUtils;
 import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PartnerCandidateDTO;
-import com.example.fauna.partner.model.dto.PartnerProfileDTO;
 import com.example.fauna.partner.model.dto.PartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PetMatchDTO;
-import com.example.fauna.partner.model.dto.UpsertPartnerProfileDTO;
 import com.example.fauna.partner.service.contract.IMatchmakingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,24 +27,7 @@ public class PartnerController {
 
     private final IMatchmakingService matchmakingService;
 
-    @Operation(summary = "Opt a pet in to matchmaking (create or update its partner profile)")
-    @PutMapping("/profile")
-    @RateLimit
-    public ResponseEntity<PartnerProfileDTO> upsertProfile(@Valid @RequestBody UpsertPartnerProfileDTO dto) {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        return ResponseEntity.ok(matchmakingService.upsertProfile(userId, dto));
-    }
-
-    @Operation(summary = "Opt a pet out of matchmaking")
-    @DeleteMapping("/profile/{petId}")
-    @RateLimit
-    public ResponseEntity<Void> deactivateProfile(@PathVariable("petId") UUID petId) {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        matchmakingService.deactivateProfile(userId, petId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @Operation(summary = "Ranked suggestions of candidate partners for one of your pets")
+    @Operation(summary = "Ranked suggestions of candidate partners for one of your single pets")
     @GetMapping("/feed")
     @RateLimit
     public ResponseEntity<Page<PartnerCandidateDTO>> getFeed(

@@ -43,7 +43,7 @@
 | Public pet profiles / `resolveUrl` without ownership | Accepted for MVP |
 | Mutual chat delete | Rejected — keep one-sided |
 | Unread **count** endpoints + Redis counter | Removed — dot-only UX |
-| Opt-in partner mode | Removed — all eligible pets in feed |
+| Opt-in partner mode | Removed — all single pets in feed; profiles dropped (V44) |
 | Activity react/view not limited to followers | Not an issue — public activities OK |
 | Rate limit get-then-set race | Not an issue — same-user burst only; fine for MVP |
 | S3 object delete on account soft-delete | Later (not needed now) |

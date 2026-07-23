@@ -5,8 +5,6 @@ import com.example.fauna.activity.model.dto.UpdateActivityReactionDTO;
 import com.example.fauna.activity.model.enums.ActivityReactionType;
 import com.example.fauna.activity.model.enums.ActivityType;
 import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
-import com.example.fauna.partner.model.entity.PetPartnerProfile;
-import com.example.fauna.partner.repository.PetPartnerProfileRepository;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
@@ -39,7 +37,6 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired private UserRepository userRepository;
     @Autowired private PetRepository petRepository;
-    @Autowired private PetPartnerProfileRepository partnerProfileRepository;
     @Autowired private FollowRepository followRepository;
     @Autowired private BlockRepository blockRepository;
 
@@ -126,8 +123,6 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
         User reactorOther = createUser("reacto");
         Pet p1 = createPet(u1.getUserId(), Gender.MALE);
         Pet p2 = createPet(u2.getUserId(), Gender.FEMALE);
-        partnerProfileRepository.save(PetPartnerProfile.builder().petId(p1.getPetId()).active(true).build());
-        partnerProfileRepository.save(PetPartnerProfile.builder().petId(p2.getPetId()).active(true).build());
 
         authAs(u1);
         String req = mockMvc.perform(post("/api/partner/requests")

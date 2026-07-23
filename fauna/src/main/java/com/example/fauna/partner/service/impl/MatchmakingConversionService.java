@@ -2,11 +2,9 @@ package com.example.fauna.partner.service.impl;
 
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.partner.model.dto.PartnerCandidateDTO;
-import com.example.fauna.partner.model.dto.PartnerProfileDTO;
 import com.example.fauna.partner.model.dto.PartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PetMatchDTO;
 import com.example.fauna.partner.model.entity.PetMatch;
-import com.example.fauna.partner.model.entity.PetPartnerProfile;
 import com.example.fauna.partner.model.entity.PetPartnerRequest;
 import com.example.fauna.partner.service.contract.IMatchmakingConversionService;
 import com.example.fauna.pet.model.entity.Pet;
@@ -25,22 +23,7 @@ public class MatchmakingConversionService implements IMatchmakingConversionServi
     private final MediaService mediaService;
 
     @Override
-    public PartnerProfileDTO mapToPartnerProfileDTO(PetPartnerProfile profile) {
-        if (profile == null) {
-            return null;
-        }
-        return PartnerProfileDTO.builder()
-                .id(profile.getId())
-                .petId(profile.getPetId())
-                .active(profile.isActive())
-                .bio(profile.getBio())
-                .createdAt(profile.getCreatedAt())
-                .updatedAt(profile.getUpdatedAt())
-                .build();
-    }
-
-    @Override
-    public PartnerCandidateDTO mapToCandidateDTO(Pet candidatePet, User owner, double viewerLat, double viewerLng, String bio) {
+    public PartnerCandidateDTO mapToCandidateDTO(Pet candidatePet, User owner, double viewerLat, double viewerLng) {
         Double distanceKm = null;
         if (hasLocation(viewerLat, viewerLng) && hasLocation(owner.getLatitude(), owner.getLongitude())) {
             distanceKm = haversineKm(viewerLat, viewerLng, owner.getLatitude(), owner.getLongitude());
@@ -51,7 +34,6 @@ public class MatchmakingConversionService implements IMatchmakingConversionServi
                 .ownerUsername(owner.getUsername())
                 .ownerProfilePictureURL(mediaService.resolveUrl(owner.getProfilePictureMediaId()))
                 .distanceKm(distanceKm)
-                .bio(bio)
                 .build();
     }
 

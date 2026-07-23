@@ -4,21 +4,16 @@ import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.notification.service.impl.NotificationPublisher;
 import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PartnerCandidateDTO;
-import com.example.fauna.partner.model.dto.PartnerProfileDTO;
 import com.example.fauna.partner.model.dto.PartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PetMatchDTO;
-import com.example.fauna.partner.model.dto.UpsertPartnerProfileDTO;
 import com.example.fauna.partner.model.entity.PetMatch;
-import com.example.fauna.partner.model.entity.PetPartnerProfile;
 import com.example.fauna.partner.model.entity.PetPartnerRequest;
 import com.example.fauna.partner.model.enums.PartnerRequestStatus;
 import com.example.fauna.partner.model.exception.LocationRequired;
-import com.example.fauna.partner.model.exception.PartnerProfileNotFound;
 import com.example.fauna.partner.model.exception.PartnerRequestNotAllowed;
 import com.example.fauna.partner.model.exception.PartnerRequestNotFound;
 import com.example.fauna.partner.model.exception.PetAlreadyMatched;
 import com.example.fauna.partner.repository.PetMatchRepository;
-import com.example.fauna.partner.repository.PetPartnerProfileRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.partner.service.contract.IMatchmakingConversionService;
 import com.example.fauna.partner.service.contract.IMatchmakingService;
@@ -58,7 +53,6 @@ public class MatchmakingService implements IMatchmakingService {
 
     private final PetRepository petRepository;
     private final UserRepository userRepository;
-    private final PetPartnerProfileRepository partnerProfileRepository;
     private final PetPartnerRequestRepository requestRepository;
     private final PetMatchRepository matchRepository;
     private final BlockGuard blockGuard;
@@ -67,36 +61,14 @@ public class MatchmakingService implements IMatchmakingService {
     private final PartnerFeedCache feedCache;
 
     @Override
-    public PartnerProfileDTO upsertProfile(UUID userId, UpsertPartnerProfileDTO dto) {
-        Pet pet = requireOwnedPet(dto.getPetId(), userId);
-        if (Boolean.TRUE.equals(dto.getActive())) {
-            requireLocation(userId);
-        }
-        PetPartnerProfile profile = partnerProfileRepository.findByPetId(pet.getPetId())
-                .orElseGet(() -> PetPartnerProfile.builder().petId(pet.getPetId()).build());
-        profile.setActive(dto.getActive());
-        profile.setBio(dto.getBio());
-        return conversionService.mapToPartnerProfileDTO(partnerProfileRepository.save(profile));
-    }
-
-    @Override
-    public void deactivateProfile(UUID userId, UUID petId) {
-        requireOwnedPet(petId, userId);
-        PetPartnerProfile profile = partnerProfileRepository.findByPetId(petId)
-                .orElseThrow(() -> new PartnerProfileNotFound("No partner profile for pet: " + petId));
-        profile.setActive(false);
-        partnerProfileRepository.save(profile);
-    }
-
-    @Override
     public Page<PartnerCandidateDTO> getFeed(UUID userId, UUID petId, int page, int size, boolean refresh) {
         Pet viewerPet = requireOwnedPet(petId, userId);
+        if (matchRepository.existsActiveByPet(petId)) {
+            throw new PetAlreadyMatched("End the current partnership before browsing for a new partner.");
+        }
         User viewer = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFound("User not found with ID: " + userId));
         requireLocation(viewer);
-        String viewerBio = partnerProfileRepository.findByPetId(petId)
-                .map(PetPartnerProfile::getBio)
-                .orElse(null);
 
         if (refresh) {
             feedCache.evict(petId);
@@ -112,7 +84,7 @@ public class MatchmakingService implements IMatchmakingService {
                 viewer.getLongitude(),
                 ageInYears(viewerPet.getDateOfBirth()),
                 MAX_MATCH_DISTANCE_KM,
-                viewerBio);
+                viewerPet.getDescription());
         PageRequest pageable = PageRequest.of(page, size);
         int total = rankedIds.size();
         int from = page * size;
@@ -131,18 +103,12 @@ public class MatchmakingService implements IMatchmakingService {
                 .toList();
         Map<UUID, User> ownersById = userRepository.findAllById(ownerIds).stream()
                 .collect(Collectors.toMap(User::getUserId, Function.identity()));
-        Map<UUID, PetPartnerProfile> profilesByPetId = partnerProfileRepository.findByPetIdIn(pageIds).stream()
-                .collect(Collectors.toMap(PetPartnerProfile::getPetId, Function.identity()));
 
         List<PartnerCandidateDTO> content = pageIds.stream()
                 .map(petsById::get)
                 .filter(Objects::nonNull)
-                .map(pet -> {
-                    PetPartnerProfile profile = profilesByPetId.get(pet.getPetId());
-                    return conversionService.mapToCandidateDTO(
-                            pet, ownersById.get(pet.getUserId()), viewer.getLatitude(), viewer.getLongitude(),
-                            profile == null ? null : profile.getBio());
-                })
+                .map(pet -> conversionService.mapToCandidateDTO(
+                        pet, ownersById.get(pet.getUserId()), viewer.getLatitude(), viewer.getLongitude()))
                 .toList();
 
         return new PageImpl<>(content, pageable, total);
@@ -371,12 +337,6 @@ public class MatchmakingService implements IMatchmakingService {
             throw new UserAccessDenied("You can only act on your own pets.");
         }
         return pet;
-    }
-
-    private void requireLocation(UUID userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFound("User not found with ID: " + userId));
-        requireLocation(user);
     }
 
     private void requireLocation(User user) {

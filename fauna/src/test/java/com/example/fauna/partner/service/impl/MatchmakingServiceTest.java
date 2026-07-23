@@ -10,7 +10,6 @@ import com.example.fauna.partner.model.enums.PartnerRequestStatus;
 import com.example.fauna.partner.model.exception.PartnerRequestNotAllowed;
 import com.example.fauna.partner.model.exception.PetAlreadyMatched;
 import com.example.fauna.partner.repository.PetMatchRepository;
-import com.example.fauna.partner.repository.PetPartnerProfileRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.partner.service.contract.IMatchmakingConversionService;
 import com.example.fauna.pet.model.entity.Pet;
@@ -19,12 +18,16 @@ import com.example.fauna.pet.model.enums.PetSpecies;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.social.util.BlockGuard;
+import com.example.fauna.user.model.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.data.domain.Page;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,7 +40,6 @@ class MatchmakingServiceTest {
 
     @Mock private PetRepository petRepository;
     @Mock private com.example.fauna.user.repository.UserRepository userRepository;
-    @Mock private PetPartnerProfileRepository partnerProfileRepository;
     @Mock private PetPartnerRequestRepository requestRepository;
     @Mock private PetMatchRepository matchRepository;
     @Mock private BlockGuard blockGuard;
@@ -57,11 +59,48 @@ class MatchmakingServiceTest {
     }
 
     private Pet pet(UUID petId, UUID ownerId, PetSpecies species, Gender gender, String name) {
-        return Pet.builder().petId(petId).userId(ownerId).species(species).gender(gender).name(name).build();
+        return Pet.builder()
+                .petId(petId)
+                .userId(ownerId)
+                .species(species)
+                .gender(gender)
+                .name(name)
+                .breed("Labrador")
+                .dateOfBirth(LocalDate.now().minusYears(2))
+                .description("friendly")
+                .build();
     }
 
     private CreatePartnerRequestDTO req(UUID from, UUID to) {
         return new CreatePartnerRequestDTO(from, to);
+    }
+
+    @Test
+    void getFeed_matchedViewer_throws() {
+        when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
+        when(matchRepository.existsActiveByPet(p1)).thenReturn(true);
+
+        assertThrows(PetAlreadyMatched.class,
+                () -> matchmakingService.getFeed(u1, p1, 0, 20, false));
+        verify(feedCache, never()).rankedCandidateIds(any(), any(), any(), any(), any(), anyDouble(), anyDouble(), anyInt(), anyInt(), any());
+    }
+
+    @Test
+    void getFeed_singleViewer_usesDescriptionForRanking() {
+        Pet viewerPet = pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex");
+        User viewer = User.builder().userId(u1).latitude(30.0).longitude(31.0).build();
+        when(petRepository.findById(p1)).thenReturn(Optional.of(viewerPet));
+        when(matchRepository.existsActiveByPet(p1)).thenReturn(false);
+        when(userRepository.findById(u1)).thenReturn(Optional.of(viewer));
+        when(feedCache.rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly")))
+                .thenReturn(List.of());
+
+        Page<?> page = matchmakingService.getFeed(u1, p1, 0, 20, false);
+
+        assertTrue(page.isEmpty());
+        verify(feedCache).rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"));
     }
 
     @Test
