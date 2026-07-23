@@ -45,6 +45,7 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -346,6 +347,30 @@ class MessageServiceTest {
     }
 
     @Test
+    void deleteMessage_blocked_throws() {
+        UUID messageId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(userId);
+        message.setChatId(chatId);
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(userId);
+        chat.setUser2Id(receiverId);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(userChatRepository.findByChatIdAndUserId(chatId, userId))
+                .thenReturn(Optional.of(UserChat.builder().chatId(chatId).userId(userId).build()));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(userId, receiverId);
+
+        assertThrows(SocialBlockingExist.class, () -> messageService.deleteMessage(messageId, userId));
+        verify(messageRepository, never()).deleteById(any());
+    }
+
+    @Test
     void updateMessageContent_success() {
         UUID messageId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
@@ -376,6 +401,31 @@ class MessageServiceTest {
         UUID userId = UUID.randomUUID();
         when(messageRepository.findById(messageId)).thenReturn(Optional.empty());
         assertThrows(MessageNotFound.class, () -> messageService.updateMessageContent(messageId, userId, "content"));
+    }
+
+    @Test
+    void updateMessageContent_blocked_throws() {
+        UUID messageId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(userId);
+        message.setChatId(chatId);
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(userId);
+        chat.setUser2Id(receiverId);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(userChatRepository.findByChatIdAndUserId(chatId, userId))
+                .thenReturn(Optional.of(UserChat.builder().chatId(chatId).userId(userId).build()));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(userId, receiverId);
+
+        assertThrows(SocialBlockingExist.class,
+                () -> messageService.updateMessageContent(messageId, userId, "edited"));
+        verify(messageRepository, never()).save(any());
     }
 
     @Test

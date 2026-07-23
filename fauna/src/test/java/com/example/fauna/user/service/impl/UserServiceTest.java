@@ -566,6 +566,18 @@ class UserServiceTest {
     }
 
     @Test
+    void logout_nonRefreshToken_denied() {
+        LogoutDTO dto = new LogoutDTO("user@test.com", "access-looking");
+        User user = new User();
+        user.setEmail("user@test.com");
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        when(refreshTokenService.isTokenRevoked("access-looking")).thenReturn(false);
+        when(jwtService.isRefreshToken("access-looking")).thenReturn(false);
+        assertThrows(RefreshTokenNotValid.class, () -> userService.logout(dto, "user@test.com", null));
+        verify(refreshTokenService, never()).saveToken(any());
+    }
+
+    @Test
     void updateUserById_success() {
         UUID userId = UUID.randomUUID();
         UpdateUserProfileDTO dto = new UpdateUserProfileDTO();

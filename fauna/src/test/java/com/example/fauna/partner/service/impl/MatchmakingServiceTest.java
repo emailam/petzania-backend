@@ -4,6 +4,7 @@ import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.notification.service.impl.NotificationPublisher;
 import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
 import com.example.fauna.partner.model.dto.PartnerRequestDTO;
+import com.example.fauna.partner.model.dto.PetMatchDTO;
 import com.example.fauna.partner.model.entity.PetMatch;
 import com.example.fauna.partner.model.entity.PetPartnerRequest;
 import com.example.fauna.partner.model.enums.PartnerRequestStatus;
@@ -128,6 +129,54 @@ class MatchmakingServiceTest {
     }
 
     @Test
+    void getFeed_loadsPetsForReturnedPageIds() {
+        Pet viewerPet = pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex");
+        Pet candidate = pet(p2, u2, PetSpecies.DOG, Gender.FEMALE, "Bella");
+        User viewer = User.builder().userId(u1).latitude(30.0).longitude(31.0).build();
+        User owner = User.builder().userId(u2).latitude(30.1).longitude(31.1).build();
+        when(petRepository.findById(p1)).thenReturn(Optional.of(viewerPet));
+        when(matchRepository.existsActiveByPet(p1)).thenReturn(false);
+        when(userRepository.findById(u1)).thenReturn(Optional.of(viewer));
+        when(feedCache.rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(0), eq(10)))
+                .thenReturn(List.of(p2));
+        when(feedCache.countCandidates(eq(p1), eq(u1), eq("DOG"), eq("MALE"),
+                eq(30.0), eq(31.0), anyInt())).thenReturn(1L);
+        when(petRepository.findAllById(List.of(p2))).thenReturn(List.of(candidate));
+        when(userRepository.findAllById(List.of(u2))).thenReturn(List.of(owner));
+        when(conversionService.mapToCandidateDTO(eq(candidate), eq(owner), eq(30.0), eq(31.0)))
+                .thenReturn(com.example.fauna.partner.model.dto.PartnerCandidateDTO.builder()
+                        .distanceKm(1.0)
+                        .build());
+
+        Page<?> page = matchmakingService.getFeed(u1, p1, 0, 10, false);
+
+        assertEquals(1, page.getTotalElements());
+        assertEquals(1, page.getContent().size());
+        verify(petRepository).findAllById(List.of(p2));
+    }
+
+    @Test
+    void getFeed_refreshTrue_evictsBeforeFetch() {
+        Pet viewerPet = pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex");
+        User viewer = User.builder().userId(u1).latitude(30.0).longitude(31.0).build();
+        when(petRepository.findById(p1)).thenReturn(Optional.of(viewerPet));
+        when(matchRepository.existsActiveByPet(p1)).thenReturn(false);
+        when(userRepository.findById(u1)).thenReturn(Optional.of(viewer));
+        when(feedCache.rankedCandidateIds(any(), any(), any(), any(), any(), anyDouble(), anyDouble(),
+                anyInt(), anyInt(), any(), anyInt(), anyInt())).thenReturn(List.of());
+        when(feedCache.countCandidates(any(), any(), any(), any(), anyDouble(), anyDouble(), anyInt()))
+                .thenReturn(0L);
+
+        matchmakingService.getFeed(u1, p1, 0, 20, true);
+
+        var inOrder = inOrder(feedCache);
+        inOrder.verify(feedCache).evict(p1);
+        inOrder.verify(feedCache).rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
+                eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(0), eq(20));
+    }
+
+    @Test
     void createRequest_selfPet_rejected() {
         assertThrows(PartnerRequestNotAllowed.class,
                 () -> matchmakingService.createRequest(u1, req(p1, p1)));
@@ -243,6 +292,23 @@ class MatchmakingServiceTest {
 
         assertThrows(PetAlreadyMatched.class, () -> matchmakingService.acceptRequest(u2, requestId));
         verify(matchRepository, never()).save(any());
+    }
+
+    @Test
+    void endMatch_evictsAll() {
+        UUID matchId = UUID.randomUUID();
+        PetMatch match = PetMatch.builder().id(matchId).petAId(p1).petBId(p2).build();
+        when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
+        when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
+        when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.DOG, Gender.FEMALE, "Bella")));
+        when(matchRepository.save(match)).thenReturn(match);
+        when(conversionService.mapToMatchDTO(any(), eq(p1), any()))
+                .thenReturn(PetMatchDTO.builder().matchId(matchId).build());
+
+        matchmakingService.endMatch(u1, matchId);
+
+        verify(feedCache).evictAll();
+        verify(notificationPublisher).sendPartnerEndedNotification(eq(u2), eq(u1), eq(p1), eq("Rex"));
     }
 
     private void stubValidPair() {

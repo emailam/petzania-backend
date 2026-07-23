@@ -189,6 +189,18 @@ class AdminServiceTest {
     }
 
     @Test
+    void logout_nonRefreshToken_denied() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("admin", "access");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        when(jwtService.extractEmail("access")).thenReturn("admin");
+        when(jwtService.extractRole("access")).thenReturn("ROLE_ADMIN");
+        when(jwtService.isRefreshToken("access")).thenReturn(false);
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.logout(dto, principal, null));
+        verify(refreshTokenService, never()).saveToken(any());
+    }
+
+    @Test
     void getAdminById_found() {
         UUID id = UUID.randomUUID();
         Admin admin = Admin.builder().adminId(id).username("admin").password("pass").role(AdminRole.ADMIN).build();

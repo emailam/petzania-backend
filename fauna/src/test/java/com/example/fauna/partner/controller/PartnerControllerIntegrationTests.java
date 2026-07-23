@@ -385,6 +385,44 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void feed_paginatesDistinctPages_andReportsTotal() throws Exception {
+        User owner = createUser("pageowner", 30.0, 31.0);
+        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        Pet near = createPet(createUser("pagenear", 30.1, 31.0).getUserId(),
+                PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        Pet mid = createPet(createUser("pagemid", 30.4, 31.0).getUserId(),
+                PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        Pet far = createPet(createUser("pagefar", 30.7, 31.0).getUserId(),
+                PetSpecies.DOG, Gender.FEMALE, "Labrador");
+
+        authAs(owner);
+        mockMvc.perform(get("/api/partner/feed")
+                        .param("petId", myPet.getPetId().toString())
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].pet.petId").value(near.getPetId().toString()));
+
+        mockMvc.perform(get("/api/partner/feed")
+                        .param("petId", myPet.getPetId().toString())
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].pet.petId").value(mid.getPetId().toString()));
+
+        mockMvc.perform(get("/api/partner/feed")
+                        .param("petId", myPet.getPetId().toString())
+                        .param("page", "2")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].pet.petId").value(far.getPetId().toString()));
+    }
+
+    @Test
     void feed_excludesCandidateWithZeroLocation() throws Exception {
         User owner = createUser("zowner", 30.0, 31.0);
         Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");

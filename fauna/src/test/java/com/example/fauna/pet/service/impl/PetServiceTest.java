@@ -99,6 +99,7 @@ class PetServiceTest {
         when(petRepository.save(any())).thenReturn(pet);
         Pet updated = petService.partialUpdatePet(id, dto);
         assertEquals("NewName", updated.getName());
+        verify(partnerFeedCache).evict(id);
     }
 
     @Test

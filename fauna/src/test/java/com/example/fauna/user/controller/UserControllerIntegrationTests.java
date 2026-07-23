@@ -551,6 +551,21 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void logout_foreignRefreshToken_returnsForbidden() throws Exception {
+        User userA = createUser("logoutOwner");
+        User userB = createUser("logoutVictim");
+        String victimRefresh = obtainRefreshToken(userB.getEmail(), DEFAULT_PASSWORD);
+        authAs(userA);
+
+        LogoutDTO dto = new LogoutDTO(userA.getEmail(), victimRefresh);
+
+        mockMvc.perform(post("/api/user/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isForbidden());
+    }
+
     // ---------- delete ----------
 
     @Test
