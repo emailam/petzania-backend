@@ -368,6 +368,25 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isBadRequest());
     }
 
+    // Regression guard: an expired reset OTP must be rejected (previously reset skipped the expiry check).
+    @Test
+    void resetPassword_expiredOtp_returnsBadRequest() throws Exception {
+        User user = createUser("userA");
+        user.setResetCode("123456");
+        user.setResetCodeExpirationTime(Instant.now().minus(1, ChronoUnit.MINUTES));
+        userRepository.save(user);
+
+        ResetPasswordDTO dto = new ResetPasswordDTO();
+        dto.setEmail(user.getEmail());
+        dto.setOtp("123456");
+        dto.setPassword("Abcd1234#");
+
+        mockMvc.perform(put("/api/user/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest());
+    }
+
     // ---------- change password ----------
 
     @Test

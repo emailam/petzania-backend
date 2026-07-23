@@ -7,6 +7,7 @@ import com.example.fauna._common.service.impl.JWTService;
 import com.example.fauna._common.service.impl.MyUserDetailsService;
 import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.user.model.misc.UserPrincipal;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,12 +46,17 @@ public class JWTFilter extends OncePerRequestFilter {
 
         if (authenticationHeader != null && authenticationHeader.startsWith(STARTING_WITH_STRING)) {
             token = authenticationHeader.substring(START_INDEX);
-            email = jwtService.extractEmail(token);
-            role = jwtService.extractRole(token);
-
+            try {
+                email = jwtService.extractEmail(token);
+                role = jwtService.extractRole(token);
+            } catch (JwtException | IllegalArgumentException ex) {
+                // Malformed, expired, or unsigned token: leave the request unauthenticated so
+                // Spring Security rejects protected endpoints with 401 instead of surfacing a 500.
+                token = null;
+            }
 
             // if user tries to send refresh token to access the resources
-            if (refreshTokenService.isTokenRevoked(token)) {
+            if (token != null && refreshTokenService.isTokenRevoked(token)) {
                 throw new InvalidToken("User uses refresh token to access resources");
             }
         }

@@ -68,6 +68,12 @@ public class UserService implements IUserService {
 
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder(12);
 
+    private static final java.security.SecureRandom OTP_RANDOM = new java.security.SecureRandom();
+
+    private static String generateOtp() {
+        return String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+    }
+
     @Override
     public UserProfileDTO registerUser(RegisterUserDTO registerUserDTO) {
         // convert to regular user.
@@ -224,8 +230,7 @@ public class UserService implements IUserService {
             throw new UserIsSystematicallyBlocked("User is blocked");
         }
 
-//        String otp = String.format("%06d", new Random().nextInt(1000000));
-        String otp = "607234";
+        String otp = generateOtp();
         user.setResetCode(otp);
         user.setResetCodeExpirationTime(Instant.now().plus(10, ChronoUnit.MINUTES));
 
@@ -269,6 +274,11 @@ public class UserService implements IUserService {
 
         if (!otp.equals(user.getResetCode())) {
             throw new InvalidOTPCode("Invalid OTP");
+        }
+
+        if (user.getResetCodeExpirationTime() == null
+                || user.getResetCodeExpirationTime().isBefore(Instant.now())) {
+            throw new ExpiredOTP("OTP has expired");
         }
 
         user.setPassword(passwordEncoder.encode(newPassword));
@@ -381,8 +391,7 @@ public class UserService implements IUserService {
         if (user.isBlocked()) {
             throw new UserIsSystematicallyBlocked("User is blocked");
         }
-//        String otp = String.format("%06d", new java.util.Random().nextInt(1000000));
-        String otp = "780023";
+        String otp = generateOtp();
         user.setVerificationCode(otp);
         user.setExpirationTime(Instant.now().plus(10, ChronoUnit.MINUTES));
 

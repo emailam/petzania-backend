@@ -2,6 +2,11 @@ spring:
   application:
     name: Fauna
 
+  servlet:
+    multipart:
+      max-file-size: 55MB
+      max-request-size: 120MB
+
   super:
     admin:
       username: ${SUPER_ADMIN_USERNAME}

@@ -261,4 +261,200 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
+
+    // ---------- feed ranking / location ----------
+
+    @Test
+    void feed_excludesCandidatesBeyondMaxDistance() throws Exception {
+        User owner = createUser("nearowner", 30.0, 31.0);
+        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(myPet.getPetId());
+
+        // ~11 km away -> included.
+        Pet near = createPet(createUser("nearpet", 30.1, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(near.getPetId());
+        // ~222 km away (2 deg latitude) -> beyond MAX_MATCH_DISTANCE_KM (100), excluded.
+        Pet far = createPet(createUser("farpet", 32.0, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(far.getPetId());
+
+        authAs(owner);
+        mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].pet.petId").value(near.getPetId().toString()));
+    }
+
+    @Test
+    void feed_ranksNearerCandidateFirst() throws Exception {
+        User owner = createUser("rankowner", 30.0, 31.0);
+        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(myPet.getPetId());
+
+        Pet nearer = createPet(createUser("nearer", 30.1, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(nearer.getPetId());
+        Pet farther = createPet(createUser("farther", 30.7, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(farther.getPetId());
+
+        authAs(owner);
+        mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].pet.petId").value(nearer.getPetId().toString()))
+                .andExpect(jsonPath("$.content[1].pet.petId").value(farther.getPetId().toString()));
+    }
+
+    @Test
+    void feed_excludesCandidateWithZeroLocation() throws Exception {
+        User owner = createUser("zowner", 30.0, 31.0);
+        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(myPet.getPetId());
+
+        Pet noLoc = createPet(createUser("noloc", 0.0, 0.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(noLoc.getPetId());
+
+        authAs(owner);
+        mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void feed_viewerWithoutLocation_returnsBadRequest() throws Exception {
+        User owner = createUser("nolocviewer", 0.0, 0.0);
+        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(myPet.getPetId());
+
+        authAs(owner);
+        mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
+                .andExpect(status().isBadRequest());
+    }
+
+    // ---------- request lifecycle ----------
+
+    @Test
+    void rejectRequest_byTarget_setsRejected() throws Exception {
+        User u1 = createUser("rejowner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("rejowner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+
+        authAs(u1);
+        String req = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(req).get("requestId").asText());
+
+        authAs(u2);
+        mockMvc.perform(post("/api/partner/requests/" + requestId + "/reject"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+        assertEquals(0, petMatchRepository.count());
+    }
+
+    @Test
+    void rejectRequest_byNonTarget_forbidden() throws Exception {
+        User u1 = createUser("rej2owner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("rej2owner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+        User u3 = createUser("rej2owner3", 30.2, 31.2);
+
+        authAs(u1);
+        String req = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(req).get("requestId").asText());
+
+        authAs(u3);
+        mockMvc.perform(post("/api/partner/requests/" + requestId + "/reject"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cancelRequest_byRequester_removesPending() throws Exception {
+        User u1 = createUser("canowner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("canowner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+
+        authAs(u1);
+        String req = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(req).get("requestId").asText());
+
+        mockMvc.perform(delete("/api/partner/requests/" + requestId))
+                .andExpect(status().isNoContent());
+
+        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+    }
+
+    @Test
+    void createRequest_whenFromPetAlreadyMatched_returnsConflict() throws Exception {
+        User u1 = createUser("matowner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("matowner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+        User u3 = createUser("matowner3", 30.2, 31.2);
+        Pet p3 = createPet(u3.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle");
+        optIn(p3.getPetId());
+
+        // p1 is already actively matched with p3.
+        UUID a = p1.getPetId().compareTo(p3.getPetId()) <= 0 ? p1.getPetId() : p3.getPetId();
+        UUID b = p1.getPetId().compareTo(p3.getPetId()) <= 0 ? p3.getPetId() : p1.getPetId();
+        petMatchRepository.save(com.example.fauna.partner.model.entity.PetMatch.builder()
+                .petAId(a).petBId(b).build());
+
+        authAs(u1);
+        mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deletingPet_cancelsItsPendingRequests() throws Exception {
+        User u1 = createUser("delreqowner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        optIn(p1.getPetId());
+        User u2 = createUser("delreqowner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        optIn(p2.getPetId());
+
+        authAs(u1);
+        mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated());
+        assertEquals(1, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+
+        petService.deleteById(p1.getPetId());
+
+        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+    }
 }

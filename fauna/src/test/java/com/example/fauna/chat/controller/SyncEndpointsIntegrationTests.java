@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -163,5 +164,59 @@ public class SyncEndpointsIntegrationTests extends IntegrationTestBase {
         authAs(userC);
         mockMvc.perform(get("/api/messages/sync").param("chatId", chatAB.getChatId().toString()))
                 .andExpect(status().isForbidden());
+    }
+
+    // Core polling contract: a soft-deleted message must still be delivered so the client can remove it.
+    @Test
+    void messageSync_deletedMessageSurfacesWithDeletedFlag() throws Exception {
+        Message m = messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userB.getUserId())
+                .content("to be deleted")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(Instant.now())
+                .build());
+        messageRepository.deleteById(m.getMessageId()); // @SQLDelete -> sets deleted_at
+
+        authAs(userA);
+        mockMvc.perform(get("/api/messages/sync").param("chatId", chatAB.getChatId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.deleted == true)]", hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.items[?(@.messageId == '" + m.getMessageId() + "')].deleted",
+                        hasItem(true)));
+    }
+
+    @Test
+    void messageSync_notModifiedThenChangesAfterNewMessage() throws Exception {
+        authAs(userA);
+        MvcResult first = mockMvc.perform(get("/api/messages/sync")
+                        .param("chatId", chatAB.getChatId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("ETag"))
+                .andReturn();
+        String etag = first.getResponse().getHeader(HttpHeaders.ETAG);
+
+        mockMvc.perform(get("/api/messages/sync")
+                        .param("chatId", chatAB.getChatId().toString())
+                        .header(HttpHeaders.IF_NONE_MATCH, etag))
+                .andExpect(status().isNotModified());
+
+        // A new message bumps the max updated_at fingerprint, so the stale ETag must no longer match.
+        messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userB.getUserId())
+                .content("newer")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(Instant.now())
+                .build());
+
+        mockMvc.perform(get("/api/messages/sync")
+                        .param("chatId", chatAB.getChatId().toString())
+                        .header(HttpHeaders.IF_NONE_MATCH, etag))
+                .andExpect(status().isOk());
     }
 }

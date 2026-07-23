@@ -329,6 +329,7 @@ class UserServiceTest {
     @Test
     void resetPassword_success() {
         User user = new User(); user.setEmail("user@test.com"); user.setResetCode("607234");
+        user.setResetCodeExpirationTime(Instant.now().plusSeconds(60));
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(userRepository.save(any())).thenReturn(user);
         assertDoesNotThrow(() -> userService.resetPassword("user@test.com", "607234", "newPass123!"));
@@ -339,6 +340,44 @@ class UserServiceTest {
         User user = new User(); user.setEmail("user@test.com"); user.setResetCode("607234");
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         assertThrows(InvalidOTPCode.class, () -> userService.resetPassword("user@test.com", "000000", "newPass123!"));
+    }
+
+    @Test
+    void resetPassword_expiredOtp_throws() {
+        User user = new User(); user.setEmail("user@test.com"); user.setResetCode("607234");
+        user.setResetCodeExpirationTime(Instant.now().minusSeconds(10));
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        assertThrows(ExpiredOTP.class, () -> userService.resetPassword("user@test.com", "607234", "newPass123!"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void resetPassword_nullExpiration_throws() {
+        User user = new User(); user.setEmail("user@test.com"); user.setResetCode("607234");
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        assertThrows(ExpiredOTP.class, () -> userService.resetPassword("user@test.com", "607234", "newPass123!"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void sendVerificationCode_generatesRandomSixDigitCode() {
+        User user = new User(); user.setEmail("user@test.com"); user.setVerified(false); user.setBlocked(false);
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        userService.sendVerificationCode("user@test.com");
+        assertNotNull(user.getVerificationCode());
+        assertTrue(user.getVerificationCode().matches("\\d{6}"), "OTP must be a 6-digit code");
+        assertNotEquals("780023", user.getVerificationCode(), "OTP must not be the old hardcoded value");
+    }
+
+    @Test
+    void sendResetPasswordOTP_generatesRandomSixDigitCode() {
+        EmailDTO dto = new EmailDTO(); dto.setEmail("user@test.com");
+        User user = new User(); user.setEmail("user@test.com"); user.setBlocked(false);
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        userService.sendResetPasswordOTP(dto);
+        assertNotNull(user.getResetCode());
+        assertTrue(user.getResetCode().matches("\\d{6}"), "OTP must be a 6-digit code");
+        assertNotEquals("607234", user.getResetCode(), "OTP must not be the old hardcoded value");
     }
 
     @Test

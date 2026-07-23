@@ -12,6 +12,10 @@ import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.cloud.model.entity.Media;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.notification.model.entity.Notification;
+import com.example.fauna.notification.model.enums.NotificationStatus;
+import com.example.fauna.notification.model.enums.NotificationType;
+import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.social.model.entity.Block;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.repository.BlockRepository;
@@ -48,6 +52,7 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
     @Autowired private MessageRepository messageRepository;
     @Autowired private MessageReactionRepository messageReactionRepository;
     @Autowired private MediaRepository mediaRepository;
+    @Autowired private NotificationRepository notificationRepository;
     @Autowired private UserDeletionOrchestrator userDeletionOrchestrator;
 
     @PersistenceContext
@@ -508,6 +513,26 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
                 .setParameter("mediaId", mediaId)
                 .getSingleResult();
         assertEquals(1L, deletedRows.longValue());
+    }
+
+    @Test
+    void testUserDeletion_SoftDeletesUserNotifications() {
+        String timestamp = String.valueOf(System.currentTimeMillis());
+        User user = createUser("notifUser_" + timestamp);
+        User other = createUser("notifOther_" + timestamp);
+
+        Notification mine = notificationRepository.save(TestDataUtil.createTestNotification(
+                user.getUserId(), NotificationType.NEW_FOLLOWER, "followed you",
+                NotificationStatus.UNREAD, Instant.now()));
+        Notification theirs = notificationRepository.save(TestDataUtil.createTestNotification(
+                other.getUserId(), NotificationType.NEW_FOLLOWER, "followed you",
+                NotificationStatus.UNREAD, Instant.now()));
+        entityManager.flush();
+
+        deactivateUser(user.getUserId());
+
+        assertFalse(notificationRepository.existsById(mine.getNotificationId()));
+        assertTrue(notificationRepository.existsById(theirs.getNotificationId()));
     }
 
     @Test

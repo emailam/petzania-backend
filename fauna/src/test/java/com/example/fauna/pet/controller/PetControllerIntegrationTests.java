@@ -93,6 +93,33 @@ public class PetControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void createPet_breedInvalidForSpecies_returnsNotAcceptable() throws Exception {
+        PetDTO dto = newPetDto("BadBreed");
+        dto.setSpecies(PetSpecies.DOG);
+        dto.setBreed("PERSIAN"); // a cat breed, invalid for a dog
+
+        mockMvc.perform(post("/api/pet")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
+    void createPet_validCatBreed_succeeds() throws Exception {
+        PetDTO dto = newPetDto("Whiskers");
+        dto.setSpecies(PetSpecies.CAT);
+        dto.setBreed("PERSIAN");
+
+        mockMvc.perform(post("/api/pet")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.species").value("CAT"));
+    }
+
+    @Test
     void getPetById_found() throws Exception {
         Pet pet = petService.savePet(TestDataUtil.createTestPet(
                 userA.getUserId(), "Buddy", PetSpecies.DOG, Gender.MALE, 24));

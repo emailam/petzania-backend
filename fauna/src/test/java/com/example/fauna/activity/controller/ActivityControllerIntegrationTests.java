@@ -11,7 +11,9 @@ import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
 import com.example.fauna.pet.repository.PetRepository;
+import com.example.fauna.social.model.entity.Block;
 import com.example.fauna.social.model.entity.Follow;
+import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.user.model.entity.User;
@@ -24,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -38,6 +41,7 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
     @Autowired private PetRepository petRepository;
     @Autowired private PetPartnerProfileRepository partnerProfileRepository;
     @Autowired private FollowRepository followRepository;
+    @Autowired private BlockRepository blockRepository;
 
     private User createUser(String name) {
         return userRepository.save(User.builder()
@@ -183,5 +187,71 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.content[0].userId").value(reactorFollowed.getUserId().toString()))
                 .andExpect(jsonPath("$.content[0].followedByViewer").value(true))
                 .andExpect(jsonPath("$.content[1].userId").value(reactorOther.getUserId().toString()));
+    }
+
+    private UUID shareNewPet(User author) throws Exception {
+        Pet subject = createPet(author.getUserId(), Gender.MALE);
+        authAs(author);
+        String shared = mockMvc.perform(post("/api/activities/share")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ShareActivityDTO.builder()
+                                .type(ActivityType.NEW_PET)
+                                .subjectPetId(subject.getPetId())
+                                .build())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(objectMapper.readTree(shared).get("activityId").asText());
+    }
+
+    @Test
+    void deleteActivity_byNonAuthor_forbidden() throws Exception {
+        User author = createUser("delauth");
+        User other = createUser("deloth");
+        UUID activityId = shareNewPet(author);
+
+        authAs(other);
+        mockMvc.perform(delete("/api/activities/" + activityId))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deleteActivity_byAuthor_removesFromFollowerFeed() throws Exception {
+        User author = createUser("delauth2");
+        User follower = createUser("delfol2");
+        followRepository.save(Follow.builder()
+                .followerId(follower.getUserId())
+                .followedId(author.getUserId())
+                .build());
+        UUID activityId = shareNewPet(author);
+
+        authAs(author);
+        mockMvc.perform(delete("/api/activities/" + activityId))
+                .andExpect(status().isNoContent());
+
+        authAs(follower);
+        mockMvc.perform(get("/api/activities/feed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void react_whenBlockedByAuthor_forbidden() throws Exception {
+        User author = createUser("blkauth");
+        User reactor = createUser("blkreac");
+        UUID activityId = shareNewPet(author);
+
+        blockRepository.save(Block.builder()
+                .blockerId(author.getUserId())
+                .blockedId(reactor.getUserId())
+                .createdAt(Instant.now())
+                .build());
+
+        authAs(reactor);
+        mockMvc.perform(put("/api/activities/" + activityId + "/reactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(UpdateActivityReactionDTO.builder()
+                                .reactionType(ActivityReactionType.LIKE)
+                                .build())))
+                .andExpect(status().isForbidden());
     }
 }
