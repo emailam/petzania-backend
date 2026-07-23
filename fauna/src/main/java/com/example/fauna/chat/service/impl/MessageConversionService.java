@@ -28,6 +28,7 @@ public class MessageConversionService implements IMessageConversionService {
                 .messageId(message.getMessageId())
                 .chatId(message.getChatId())
                 .senderId(message.getSenderId())
+                .clientMessageId(message.getClientMessageId())
                 .content(resolveMessageContent(message))
                 .replyToMessageId(message.getReplyToId())
                 .sentAt(message.getSentAt())

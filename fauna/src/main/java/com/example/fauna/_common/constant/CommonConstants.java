@@ -33,6 +33,9 @@ public final class CommonConstants {
     public static final String ROLE_SUPER_ADMIN = "ROLE_SUPER_ADMIN";
     public static final String ANONYMOUS = "anonymous";
     public static final int START_INDEX = 7;
+    public static final String JWT_TYP_CLAIM = "typ";
+    public static final String JWT_TYP_ACCESS = "access";
+    public static final String JWT_TYP_REFRESH = "refresh";
     // Request correlation
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String REQUEST_ID_MDC_KEY = "requestId";

@@ -14,6 +14,7 @@ import com.example.fauna.activity.repository.ActivityReactionRepository;
 import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.activity.service.contract.IActivityConversionService;
 import com.example.fauna.activity.service.contract.IActivityService;
+import com.example.fauna.notification.service.impl.NotificationPublisher;
 import com.example.fauna.partner.model.entity.PetMatch;
 import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.pet.model.dto.PetDTO;
@@ -54,6 +55,7 @@ public class ActivityService implements IActivityService {
     private final UserRepository userRepository;
     private final FollowRepository followRepository;
     private final BlockGuard blockGuard;
+    private final NotificationPublisher notificationPublisher;
     private final IPetConversionService petConversionService;
     private final IActivityConversionService conversionService;
 
@@ -104,6 +106,14 @@ public class ActivityService implements IActivityService {
                     .userId(userId)
                     .reactionType(reactionType)
                     .build());
+        }
+
+        if (!userId.equals(activity.getAuthorId())) {
+            String username = userRepository.findById(userId)
+                    .map(User::getUsername)
+                    .orElse("Someone");
+            notificationPublisher.sendActivityReactionNotification(
+                    activity.getAuthorId(), userId, activityId, username);
         }
         return toDto(activity, userId);
     }

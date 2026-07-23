@@ -423,16 +423,37 @@ class UserServiceTest {
     void changePassword_success() {
         ChangePasswordDTO dto = new ChangePasswordDTO();
         dto.setEmail("user@test.com");
+        dto.setCurrentPassword("OldPass123!");
         dto.setNewPassword("NewPass123!");
-        User user = new User(); user.setEmail("user@test.com");
+        User user = new User();
+        user.setEmail("user@test.com");
+        user.setPassword(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode("OldPass123!"));
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        when(userRepository.save(any())).thenReturn(user);
         assertDoesNotThrow(() -> userService.changePassword(dto));
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void changePassword_wrongCurrentPassword_throws() {
+        ChangePasswordDTO dto = new ChangePasswordDTO();
+        dto.setEmail("user@test.com");
+        dto.setCurrentPassword("WrongPass1!");
+        dto.setNewPassword("NewPass123!");
+        User user = new User();
+        user.setEmail("user@test.com");
+        user.setPassword(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode("OldPass123!"));
+        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
+        assertThrows(InvalidUserCredentials.class, () -> userService.changePassword(dto));
+        verify(userRepository, never()).save(any());
     }
 
     @Test
     void changePassword_userNotFound_throws() {
         ChangePasswordDTO dto = new ChangePasswordDTO();
         dto.setEmail("notfound@test.com");
+        dto.setCurrentPassword("OldPass123!");
+        dto.setNewPassword("NewPass123!");
         when(userRepository.findByEmailIgnoreCase("notfound@test.com")).thenReturn(Optional.empty());
         assertThrows(UserNotFound.class, () -> userService.changePassword(dto));
     }

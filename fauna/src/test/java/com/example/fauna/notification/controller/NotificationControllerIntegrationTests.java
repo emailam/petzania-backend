@@ -100,12 +100,12 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     }
 
     @Test
-    void testGetUnreadNotificationCount_Success() throws Exception {
-        mockMvc.perform(get("/api/notifications/unread-count")
+    void testHasUnreadViaSync_Success() throws Exception {
+        mockMvc.perform(get("/api/notifications/sync")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andDo(print())
                 .andExpect(status().isOk())
-                .andExpect(content().string("1")); // Only testNotification1 is unread
+                .andExpect(jsonPath("$.hasNew").value(true));
     }
 
     @Test
@@ -154,21 +154,21 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
 
 
     @Test
-    void testGetUnreadNotificationCount_Zero() throws Exception {
+    void testHasUnreadViaSync_ZeroAfterMarkAllRead() throws Exception {
         // Mark all as read
         mockMvc.perform(put("/api/notifications/mark-all-read")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/notifications/unread-count")
+        mockMvc.perform(get("/api/notifications/sync")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andDo(print())
                 .andExpect(status().isOk())
-                .andExpect(content().string("0"));
+                .andExpect(jsonPath("$.hasNew").value(false));
     }
 
     @Test
-    void testGetUnreadNotificationCount_Multiple() throws Exception {
+    void testHasUnreadViaSync_Multiple() throws Exception {
         // Add more unread notifications
         IntStream.range(0, 5).forEach(i -> {
             notificationRepository.save(TestDataUtil.createTestNotification(
@@ -180,11 +180,13 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
             ));
         });
 
-        mockMvc.perform(get("/api/notifications/unread-count")
+        mockMvc.perform(get("/api/notifications/sync")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andDo(print())
                 .andExpect(status().isOk())
-                .andExpect(content().string("6")); // 1 original + 5 new
+                .andExpect(jsonPath("$.hasNew").value(true));
+        assertEquals(6, notificationRepository.countByRecipientIdAndStatus(
+                testUser.getUserId(), NotificationStatus.UNREAD));
     }
 
 

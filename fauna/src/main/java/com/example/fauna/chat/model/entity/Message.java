@@ -36,6 +36,10 @@ public class Message {
     @Column(name = "sender_id", nullable = false)
     private UUID senderId;
 
+    /** Client-generated id for send idempotency (optional). */
+    @Column(name = "client_message_id")
+    private UUID clientMessageId;
+
     @Column(name = "content", columnDefinition = "TEXT")
     private String content;
 

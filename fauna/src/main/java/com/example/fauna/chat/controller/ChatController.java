@@ -58,14 +58,12 @@ public class ChatController {
         return ResponseEntity.ok(chatService.getChatsForUser(userId));
     }
 
-    @Operation(summary = "Poll for chat-list changes since a cursor (hasNew flag + deltas)")
+    @Operation(summary = "Poll for chat-list changes (hasNew + ETag)")
     @GetMapping("/sync")
     @RateLimit(requests = 120, duration = 60)
     public ResponseEntity<ChatSyncDTO> sync(
-            @RequestParam(required = false) Instant since,
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
         UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        Instant now = Instant.now();
 
         boolean hasNew = chatService.hasUnreadChats(userId);
         Instant maxUpdated = chatService.latestChatTimestamp(userId);
@@ -74,7 +72,7 @@ public class ChatController {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
         }
 
-        ChatSyncDTO body = chatService.getChatSync(userId, since, hasNew, now);
+        ChatSyncDTO body = ChatSyncDTO.builder().hasNew(hasNew).build();
         return ResponseEntity.ok().eTag(etag).body(body);
     }
 

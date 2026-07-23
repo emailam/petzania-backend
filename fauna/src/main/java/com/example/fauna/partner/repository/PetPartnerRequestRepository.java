@@ -48,4 +48,13 @@ public interface PetPartnerRequestRepository extends JpaRepository<PetPartnerReq
               AND (r.fromPetId IN :petIds OR r.toPetId IN :petIds)
             """)
     int cancelPendingForPets(@Param("petIds") Collection<UUID> petIds);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE PetPartnerRequest r
+            SET r.status = com.example.fauna.partner.model.enums.PartnerRequestStatus.CANCELLED
+            WHERE r.status = com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING
+              AND ((r.fromOwnerId = :a AND r.toOwnerId = :b) OR (r.fromOwnerId = :b AND r.toOwnerId = :a))
+            """)
+    int cancelPendingBetweenOwners(@Param("a") UUID a, @Param("b") UUID b);
 }

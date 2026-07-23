@@ -91,13 +91,12 @@ public class MatchmakingService implements IMatchmakingService {
     @Override
     public Page<PartnerCandidateDTO> getFeed(UUID userId, UUID petId, int page, int size, boolean refresh) {
         Pet viewerPet = requireOwnedPet(petId, userId);
-        PetPartnerProfile viewerProfile = partnerProfileRepository.findByPetId(petId)
-                .filter(PetPartnerProfile::isActive)
-                .orElseThrow(() -> new PartnerProfileNotFound(
-                        "Activate a partner profile for this pet before browsing."));
         User viewer = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFound("User not found with ID: " + userId));
         requireLocation(viewer);
+        String viewerBio = partnerProfileRepository.findByPetId(petId)
+                .map(PetPartnerProfile::getBio)
+                .orElse(null);
 
         if (refresh) {
             feedCache.evict(petId);
@@ -113,8 +112,7 @@ public class MatchmakingService implements IMatchmakingService {
                 viewer.getLongitude(),
                 ageInYears(viewerPet.getDateOfBirth()),
                 MAX_MATCH_DISTANCE_KM,
-                viewerProfile.getBio());
-
+                viewerBio);
         PageRequest pageable = PageRequest.of(page, size);
         int total = rankedIds.size();
         int from = page * size;
@@ -164,10 +162,6 @@ public class MatchmakingService implements IMatchmakingService {
 
         if (toPet.getUserId().equals(userId)) {
             throw new PartnerRequestNotAllowed("You cannot request your own pet.");
-        }
-        if (!partnerProfileRepository.existsByPetIdAndActiveTrue(fromPetId)
-                || !partnerProfileRepository.existsByPetIdAndActiveTrue(toPetId)) {
-            throw new PartnerRequestNotAllowed("Both pets need an active partner profile.");
         }
         if (fromPet.getSpecies() != toPet.getSpecies()) {
             throw new PartnerRequestNotAllowed("Pets must be the same species.");

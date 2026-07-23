@@ -28,8 +28,6 @@ public interface IMessageService {
 
     void removeReaction(UUID messageId, UUID userId);
 
-    long getTotalUnreadCount(UUID userId);
-
     Instant messageSyncFingerprint(UUID chatId, UUID userId);
 
     MessageSyncDTO getMessageSync(UUID chatId, UUID userId, Instant since, int limit, Instant now);

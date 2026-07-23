@@ -104,13 +104,53 @@ class MessageServiceTest {
         Message message = Message.builder().chatId(chatId).senderId(senderId).content("Hello").build();
         when(messageRepository.saveAndFlush(any())).thenReturn(message);
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        when(userChatRepository.getTotalUnreadCount(receiverId)).thenReturn(1L);
 
         MessageDTO result = messageService.sendMessage(sendMessageDTO, senderId);
 
         assertNotNull(result);
         verify(userChatRepository).save(any(UserChat.class));
         verify(userChatRepository).incrementUnreadCount(eq(chatId), eq(receiverId), any(Instant.class));
+    }
+
+    @Test
+    void sendMessage_sameClientMessageId_returnsExistingWithoutDuplicate() {
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        UUID clientMessageId = UUID.randomUUID();
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(senderId);
+        chat.setUser2Id(receiverId);
+
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatId);
+        sendMessageDTO.setContent("Hello");
+        sendMessageDTO.setClientMessageId(clientMessageId);
+
+        Message existing = Message.builder()
+                .messageId(UUID.randomUUID())
+                .chatId(chatId)
+                .senderId(senderId)
+                .clientMessageId(clientMessageId)
+                .content("Hello")
+                .build();
+        MessageDTO existingDto = MessageDTO.builder().messageId(existing.getMessageId()).build();
+
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+        when(userRepository.existsById(senderId)).thenReturn(true);
+        doNothing().when(blockGuard).assertNotBlocked(any(), any());
+        when(userChatRepository.findByChatIdAndUserId(chatId, senderId))
+                .thenReturn(Optional.of(UserChat.builder().chatId(chatId).userId(senderId).build()));
+        when(messageRepository.findByChatIdAndSenderIdAndClientMessageId(chatId, senderId, clientMessageId))
+                .thenReturn(Optional.of(existing));
+        when(messageConversionService.mapToMessageDTO(existing)).thenReturn(existingDto);
+
+        MessageDTO result = messageService.sendMessage(sendMessageDTO, senderId);
+
+        assertEquals(existing.getMessageId(), result.getMessageId());
+        verify(messageRepository, times(0)).saveAndFlush(any());
+        verify(userChatRepository, times(0)).incrementUnreadCount(any(), any(), any());
     }
 
     @Test
@@ -266,7 +306,6 @@ class MessageServiceTest {
         when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(senderUserChat));
         when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(receiverUserChat));
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        when(userChatRepository.getTotalUnreadCount(receiverId)).thenReturn(0L);
         doNothing().when(messageRepository).deleteById(messageId);
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
@@ -382,7 +421,6 @@ class MessageServiceTest {
         when(messageRepository.save(message)).thenReturn(message);
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
         when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(receiverUserChat));
-        when(userChatRepository.getTotalUnreadCount(receiverId)).thenReturn(0L);
 
         MessageDTO result = messageService.updateMessageStatus(messageId, receiverId, MessageStatus.READ);
 

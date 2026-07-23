@@ -49,15 +49,20 @@ public class JWTFilter extends OncePerRequestFilter {
             try {
                 email = jwtService.extractEmail(token);
                 role = jwtService.extractRole(token);
+                // Refresh JWTs must not authenticate API requests (same claims otherwise).
+                if (!jwtService.isAccessToken(token)) {
+                    token = null;
+                    email = null;
+                    role = null;
+                }
             } catch (JwtException | IllegalArgumentException ex) {
                 // Malformed, expired, or unsigned token: leave the request unauthenticated so
                 // Spring Security rejects protected endpoints with 401 instead of surfacing a 500.
                 token = null;
             }
 
-            // if user tries to send refresh token to access the resources
             if (token != null && refreshTokenService.isTokenRevoked(token)) {
-                throw new InvalidToken("User uses refresh token to access resources");
+                throw new InvalidToken("Token has been revoked");
             }
         }
 
@@ -70,6 +75,9 @@ public class JWTFilter extends OncePerRequestFilter {
                 // Defensive: a soft-deleted account must not be able to use an unexpired token.
                 if (!userDetails.isEnabled()) {
                     throw new InvalidToken("Account is no longer active");
+                }
+                if (userDetails.getUser().isBlocked()) {
+                    throw new InvalidToken("Account is blocked");
                 }
 
                 if (jwtService.validateTokenForUser(token, userDetails)) {

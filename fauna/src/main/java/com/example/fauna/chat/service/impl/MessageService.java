@@ -103,6 +103,14 @@ public class MessageService implements IMessageService {
             throw new UserAccessDenied("You can only send messages in your own chats");
         }
 
+        if (sendMessageDTO.getClientMessageId() != null) {
+            Optional<Message> existing = messageRepository.findByChatIdAndSenderIdAndClientMessageId(
+                    chatId, senderId, sendMessageDTO.getClientMessageId());
+            if (existing.isPresent()) {
+                return messageConversionService.mapToMessageDTO(existing.get());
+            }
+        }
+
         if (sendMessageDTO.isFile()) {
             if (sendMessageDTO.getMediaId() == null) {
                 throw new InvalidOperation("Media ID is required for file messages");
@@ -117,6 +125,7 @@ public class MessageService implements IMessageService {
         Message message = Message.builder()
                 .chatId(chatId)
                 .senderId(senderId)
+                .clientMessageId(sendMessageDTO.getClientMessageId())
                 .content(sendMessageDTO.getContent())
                 .mediaId(sendMessageDTO.isFile() ? sendMessageDTO.getMediaId() : null)
                 .replyToId(replyToId)
@@ -309,11 +318,6 @@ public class MessageService implements IMessageService {
 
         messageReactionRepository.delete(messageReaction);
         messageRepository.touchMessage(messageId, Instant.now());
-    }
-
-    @Override
-    public long getTotalUnreadCount(UUID userId) {
-        return userChatRepository.getTotalUnreadCount(userId);
     }
 
     private void assertParticipant(UUID chatId, UUID userId) {

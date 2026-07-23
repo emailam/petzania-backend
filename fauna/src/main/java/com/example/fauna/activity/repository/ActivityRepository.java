@@ -5,9 +5,11 @@ import com.example.fauna.activity.model.enums.ActivityType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,4 +33,8 @@ public interface ActivityRepository extends JpaRepository<Activity, UUID> {
             @Param("viewerId") UUID viewerId,
             @Param("authorIds") Collection<UUID> authorIds,
             Pageable pageable);
+
+    @Modifying
+    @Query("UPDATE Activity a SET a.deletedAt = :now WHERE a.authorId = :userId AND a.deletedAt IS NULL")
+    void softDeleteByAuthor(@Param("userId") UUID userId, @Param("now") Instant now);
 }

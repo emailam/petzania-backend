@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface MessageRepository extends JpaRepository<Message, UUID> {
@@ -42,4 +43,7 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     @Query(value = "SELECT MAX(updated_at) FROM messages WHERE chat_id = :chatId", nativeQuery = true)
     Instant findMaxUpdatedAtForChat(@Param("chatId") UUID chatId);
+
+    Optional<Message> findByChatIdAndSenderIdAndClientMessageId(
+            UUID chatId, UUID senderId, UUID clientMessageId);
 }

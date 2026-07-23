@@ -325,8 +325,13 @@ public class UserService implements IUserService {
 
     @Override
     public void changePassword(ChangePasswordDTO changePasswordDTO) {
-        User user = userRepository.findByEmailIgnoreCase(changePasswordDTO.getEmail()).orElseThrow(() -> new UserNotFound("User does not exist"));
+        User user = userRepository.findByEmailIgnoreCase(changePasswordDTO.getEmail())
+                .orElseThrow(() -> new UserNotFound("User does not exist"));
+        if (!passwordEncoder.matches(changePasswordDTO.getCurrentPassword(), user.getPassword())) {
+            throw new InvalidUserCredentials("Current password is incorrect");
+        }
         user.setPassword(passwordEncoder.encode(changePasswordDTO.getNewPassword()));
+        userRepository.save(user);
     }
 
     @Override

@@ -75,10 +75,9 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void feed_returnsOppositeGenderSameSpeciesActiveCandidates() throws Exception {
+    void feed_returnsOppositeGenderSameSpeciesCandidates() throws Exception {
         User owner = createUser("owner", 30.0, 31.0);
         Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
-        optIn(myPet.getPetId());
 
         User u2 = createUser("candidate", 30.1, 31.1);
         Pet femaleDog = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
@@ -88,23 +87,29 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
         optIn(maleDog.getPetId());
         Pet femaleCat = createPet(createUser("user4", 30.0, 31.0).getUserId(), PetSpecies.CAT, Gender.FEMALE, "Persian");
         optIn(femaleCat.getPetId());
-        createPet(createUser("user5", 30.0, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle");
+        Pet beagleNoProfile = createPet(createUser("user5", 30.0, 31.0).getUserId(), PetSpecies.DOG, Gender.FEMALE, "Beagle");
+
+        authAs(owner);
+        mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].pet.petId").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        femaleDog.getPetId().toString(), beagleNoProfile.getPetId().toString())));
+    }
+
+    @Test
+    void feed_worksWithoutActivatingProfile() throws Exception {
+        User owner = createUser("owner", 30.0, 31.0);
+        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+
+        User u2 = createUser("candidate", 30.1, 31.1);
+        Pet femaleDog = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
 
         authAs(owner);
         mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].pet.petId").value(femaleDog.getPetId().toString()));
-    }
-
-    @Test
-    void feed_requiresActiveProfileForViewerPet() throws Exception {
-        User owner = createUser("owner", 30.0, 31.0);
-        Pet myPet = createPet(owner.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
-
-        authAs(owner);
-        mockMvc.perform(get("/api/partner/feed").param("petId", myPet.getPetId().toString()))
-                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -456,5 +461,30 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
 
         assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
                 u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+    }
+
+    @Test
+    void block_cancelsPendingPartnerRequest() throws Exception {
+        User u1 = createUser("blockowner1", 30.0, 31.0);
+        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        User u2 = createUser("blockowner2", 30.1, 31.1);
+        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+
+        authAs(u1);
+        mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated());
+        assertEquals(1, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+
+        mockMvc.perform(post("/api/friends/block/{userId}", u2.getUserId()))
+                .andExpect(status().isCreated());
+
+        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.PENDING).size());
+        assertEquals(1, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
+                u1.getUserId(), com.example.fauna.partner.model.enums.PartnerRequestStatus.CANCELLED).size());
     }
 }

@@ -43,9 +43,6 @@ class NotificationServiceTest {
     @Mock
     private INotificationConversionService notificationConversionService;
 
-    @Mock
-    private NotificationUnreadCounterService unreadCounter;
-
     @InjectMocks
     private NotificationService notificationService;
 
@@ -181,55 +178,6 @@ class NotificationServiceTest {
     }
 
     @Nested
-    @DisplayName("getUnreadNotificationCount Tests")
-    class GetUnreadNotificationCountTests {
-
-        @Test
-        @DisplayName("Should return correct unread count")
-        void shouldReturnUnreadCount() {
-            // Arrange
-            when(userRepository.existsById(userId)).thenReturn(true);
-            when(unreadCounter.getCount(userId)).thenReturn(5);
-
-            // Act
-            int count = notificationService.getUnreadNotificationCount(userId);
-
-            // Assert
-            assertEquals(5, count);
-            verify(userRepository).existsById(userId);
-            verify(unreadCounter).getCount(userId);
-            verify(notificationRepository, never()).countByRecipientIdAndStatus(any(), any());
-        }
-
-        @Test
-        @DisplayName("Should return zero when no unread notifications")
-        void shouldReturnZeroWhenNoUnread() {
-            // Arrange
-            when(userRepository.existsById(userId)).thenReturn(true);
-            when(unreadCounter.getCount(userId)).thenReturn(0);
-
-            // Act
-            int count = notificationService.getUnreadNotificationCount(userId);
-
-            // Assert
-            assertEquals(0, count);
-        }
-
-        @Test
-        @DisplayName("Should throw UserNotFound when user doesn't exist")
-        void shouldThrowUserNotFoundForCount() {
-            // Arrange
-            when(userRepository.existsById(userId)).thenReturn(false);
-
-            // Act & Assert
-            assertThrows(UserNotFound.class, () ->
-                    notificationService.getUnreadNotificationCount(userId));
-
-            verify(unreadCounter, never()).getCount(any());
-        }
-    }
-
-    @Nested
     @DisplayName("markAsRead Tests")
     class MarkAsReadTests {
 
@@ -247,7 +195,6 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).markAsRead(notificationId);
-            verify(unreadCounter).decrement(userId);
         }
 
         @Test
@@ -326,7 +273,6 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).markAllAsRead(userId);
-            verify(unreadCounter).reset(userId);
         }
 
         @Test
@@ -372,7 +318,6 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).deleteByNotificationId(notificationId);
-            verify(unreadCounter).decrement(userId);
         }
 
         @Test
@@ -421,7 +366,6 @@ class NotificationServiceTest {
             // Assert
             assertTrue(result);
             verify(notificationRepository).deleteByNotificationId(notificationId);
-            verify(unreadCounter, never()).decrement(any());
         }
     }
 }

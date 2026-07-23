@@ -10,7 +10,6 @@ import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.exception.ChatNotFound;
 import com.example.fauna.chat.model.exception.UserChatNotFound;
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.chat.service.contract.IChatConversionService;
 import com.example.fauna.social.util.BlockGuard;
@@ -41,7 +40,6 @@ class ChatServiceTest {
 
     @Mock private ChatRepository chatRepository;
     @Mock private UserChatRepository userChatRepository;
-    @Mock private MessageRepository messageRepository;
     @Mock private BlockGuard blockGuard;
     @Mock private UserRepository userRepository;
     @Mock private IChatConversionService chatConversionService;

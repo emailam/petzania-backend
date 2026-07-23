@@ -42,16 +42,12 @@ public class NotificationController {
         return notifications.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(notifications);
     }
 
-    @Operation(summary = "Poll for new notifications since a cursor (hasNew flag + deltas)")
+    @Operation(summary = "Poll for new notifications (hasNew + ETag)")
     @GetMapping("/sync")
     @RateLimit(requests = 120, duration = 60)
     public ResponseEntity<NotificationSyncDTO> sync(
-            @RequestParam(required = false) Instant since,
-            @RequestParam(defaultValue = "50") int limit,
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
         UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        Instant now = Instant.now();
-        int cappedLimit = Math.min(Math.max(limit, 1), 100);
 
         boolean hasNew = notificationService.hasUnreadNotifications(userId);
         Instant maxCreated = notificationService.latestNotificationTimestamp(userId);
@@ -60,18 +56,8 @@ public class NotificationController {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
         }
 
-        NotificationSyncDTO body = notificationService.getNotificationSync(userId, since, cappedLimit, hasNew, now);
+        NotificationSyncDTO body = NotificationSyncDTO.builder().hasNew(hasNew).build();
         return ResponseEntity.ok().eTag(etag).body(body);
-    }
-
-    @Operation(summary = "Get unread notification count")
-    @GetMapping("/unread-count")
-    @RateLimit
-    public ResponseEntity<Integer> getUnreadNotificationCount() {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        Integer count = notificationService.getUnreadNotificationCount(userId);
-        return ResponseEntity.ok(count);
     }
 
     @Operation(summary = "Mark notification as read")

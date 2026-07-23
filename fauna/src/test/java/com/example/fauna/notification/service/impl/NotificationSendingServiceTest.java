@@ -32,7 +32,6 @@ class NotificationSendingServiceTest {
     @Mock
     private UserRepository userRepository;
 
-    private TrackingUnreadCounter unreadCounter;
     private NotificationSendingService notificationSendingService;
 
     private NotificationEventDTO notificationEventDTO;
@@ -40,11 +39,9 @@ class NotificationSendingServiceTest {
 
     @BeforeEach
     void setUp() {
-        unreadCounter = new TrackingUnreadCounter();
         notificationSendingService = new NotificationSendingService(
                 notificationRepository,
-                userRepository,
-                unreadCounter
+                userRepository
         );
 
         recipientId = UUID.randomUUID();
@@ -58,18 +55,18 @@ class NotificationSendingServiceTest {
     }
 
     @Test
-    @DisplayName("Should skip for self-notifications (initiator == recipient)")
+    @DisplayName("Should skip for self-notifications even when UUID instances differ")
     void shouldSkipForSelfNotification() {
         UUID userId = UUID.randomUUID();
         NotificationEventDTO selfEvent = NotificationEventDTO.builder()
                 .initiatorId(userId)
-                .recipientId(userId)
+                .recipientId(UUID.fromString(userId.toString()))
                 .type(NotificationType.NEW_FOLLOWER)
                 .build();
 
-        notificationSendingService.sendNotification(selfEvent);
+        notificationSendingService.sendNotificationBestEffort(selfEvent);
 
-        verifyNoMoreInteractions(notificationRepository);
+        verifyNoInteractions(notificationRepository);
     }
 
     @Test
@@ -85,30 +82,40 @@ class NotificationSendingServiceTest {
                 .entityId(UUID.randomUUID())
                 .build();
 
-        notificationSendingService.sendNotification(event);
+        notificationSendingService.sendNotificationBestEffort(event);
 
         verifyNoInteractions(notificationRepository);
     }
 
     @Test
-    @DisplayName("Should swallow exceptions from repository")
+    @DisplayName("Best-effort swallows exceptions from repository")
     void shouldSwallowExceptionOnPersistenceFailure() {
         when(userRepository.existsById(any(UUID.class))).thenReturn(true);
         when(notificationRepository.save(any(Notification.class))).thenThrow(new RuntimeException("boom"));
 
-        assertDoesNotThrow(() -> notificationSendingService.sendNotification(notificationEventDTO));
+        assertDoesNotThrow(() -> notificationSendingService.sendNotificationBestEffort(notificationEventDTO));
 
         verify(notificationRepository).save(any(Notification.class));
     }
 
     @Test
-    @DisplayName("Should persist notification and bump the unread counter (no WebSocket)")
+    @DisplayName("Strict rethrows exceptions from repository")
+    void strictRethrowsOnPersistenceFailure() {
+        when(userRepository.existsById(any(UUID.class))).thenReturn(true);
+        when(notificationRepository.save(any(Notification.class))).thenThrow(new RuntimeException("boom"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> notificationSendingService.sendNotificationStrict(notificationEventDTO));
+    }
+
+    @Test
+    @DisplayName("Should persist notification")
     void shouldProcessNotificationSuccessfully() {
         when(userRepository.existsById(notificationEventDTO.getRecipientId())).thenReturn(true);
         when(userRepository.existsById(notificationEventDTO.getInitiatorId())).thenReturn(true);
         when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        notificationSendingService.sendNotification(notificationEventDTO);
+        notificationSendingService.sendNotificationStrict(notificationEventDTO);
 
         ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository).save(notificationCaptor.capture());
@@ -117,23 +124,5 @@ class NotificationSendingServiceTest {
         assertEquals(recipientId, capturedNotification.getRecipientId());
         assertEquals(NotificationType.NEW_FOLLOWER, capturedNotification.getType());
         assertEquals("John Doe accepted your friend request", capturedNotification.getMessage());
-        assertEquals(recipientId, unreadCounter.lastIncrementedUserId());
-    }
-
-    private static final class TrackingUnreadCounter extends NotificationUnreadCounterService {
-        private UUID lastIncremented;
-
-        TrackingUnreadCounter() {
-            super(null, null);
-        }
-
-        @Override
-        public void increment(UUID userId) {
-            lastIncremented = userId;
-        }
-
-        UUID lastIncrementedUserId() {
-            return lastIncremented;
-        }
     }
 }

@@ -77,11 +77,14 @@ class JWTFilterTest {
         when(request.getHeader(AUTHORIZATION_HEADER)).thenReturn(STARTING_WITH_STRING + token);
         when(jwtService.extractEmail(token)).thenReturn(email);
         when(jwtService.extractRole(token)).thenReturn("ROLE_USER");
+        when(jwtService.isAccessToken(token)).thenReturn(true);
 
         User user = mock(User.class);
         UUID userId = UUID.randomUUID();
         when(user.getEmail()).thenReturn(email);
         when(user.getUserId()).thenReturn(userId);
+        when(user.isBlocked()).thenReturn(false);
+        when(user.getDeletedAt()).thenReturn(null);
         UserPrincipal userPrincipal = new UserPrincipal(user);
 
         when(applicationContext.getBean(MyUserDetailsService.class)).thenReturn(userDetailsService);
@@ -105,6 +108,7 @@ class JWTFilterTest {
         when(request.getHeader(AUTHORIZATION_HEADER)).thenReturn(STARTING_WITH_STRING + token);
         when(jwtService.extractEmail(token)).thenReturn(username);
         when(jwtService.extractRole(token)).thenReturn("ROLE_ADMIN");
+        when(jwtService.isAccessToken(token)).thenReturn(true);
 
         Admin admin = mock(Admin.class);
         when(admin.getUsername()).thenReturn(username);
@@ -152,9 +156,12 @@ class JWTFilterTest {
         when(request.getHeader(AUTHORIZATION_HEADER)).thenReturn(STARTING_WITH_STRING + token);
         when(jwtService.extractEmail(token)).thenReturn(email);
         when(jwtService.extractRole(token)).thenReturn("ROLE_USER");
+        when(jwtService.isAccessToken(token)).thenReturn(true);
 
         User user = mock(User.class);
         when(user.getEmail()).thenReturn(email);
+        when(user.isBlocked()).thenReturn(false);
+        when(user.getDeletedAt()).thenReturn(null);
         UserPrincipal userPrincipal = new UserPrincipal(user);
 
         when(applicationContext.getBean(MyUserDetailsService.class)).thenReturn(userDetailsService);
@@ -165,5 +172,44 @@ class JWTFilterTest {
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldNotAuthenticateRefreshToken() throws Exception {
+        String token = "refresh-token";
+        when(request.getHeader(AUTHORIZATION_HEADER)).thenReturn(STARTING_WITH_STRING + token);
+        when(jwtService.extractEmail(token)).thenReturn("user@mail.com");
+        when(jwtService.extractRole(token)).thenReturn("ROLE_USER");
+        when(jwtService.isAccessToken(token)).thenReturn(false);
+
+        filter.doFilterInternal(request, response, chain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(userDetailsService, never()).loadUserByEmail(anyString());
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldRejectBlockedUser() throws Exception {
+        String token = "valid-user-token";
+        String email = "user@mail.com";
+
+        when(request.getHeader(AUTHORIZATION_HEADER)).thenReturn(STARTING_WITH_STRING + token);
+        when(jwtService.extractEmail(token)).thenReturn(email);
+        when(jwtService.extractRole(token)).thenReturn("ROLE_USER");
+        when(jwtService.isAccessToken(token)).thenReturn(true);
+
+        User user = mock(User.class);
+        when(user.getEmail()).thenReturn(email);
+        when(user.isBlocked()).thenReturn(true);
+        when(user.getDeletedAt()).thenReturn(null);
+        UserPrincipal userPrincipal = new UserPrincipal(user);
+
+        when(applicationContext.getBean(MyUserDetailsService.class)).thenReturn(userDetailsService);
+        when(userDetailsService.loadUserByEmail(email)).thenReturn(userPrincipal);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.example.fauna._common.model.exception.InvalidToken.class,
+                () -> filter.doFilterInternal(request, response, chain));
     }
 }

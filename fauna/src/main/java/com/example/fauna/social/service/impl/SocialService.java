@@ -6,6 +6,7 @@ import com.example.fauna.social.model.dto.BlockDTO;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.model.dto.FollowDTO;
 import com.example.fauna.social.model.exception.*;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.social.service.contract.ISocialConversionService;
@@ -34,6 +35,7 @@ public class SocialService implements ISocialService {
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
     private final FollowRepository followRepository;
+    private final PetPartnerRequestRepository partnerRequestRepository;
     private final BlockGuard blockGuard;
     private final ISocialConversionService socialConversionService;
     private final NotificationPublisher notificationPublisher;
@@ -70,6 +72,7 @@ public class SocialService implements ISocialService {
         if (followRepository.existsByFollowerIdAndFollowedId(blockedId, blockerId)) {
             followRepository.deleteByFollowerIdAndFollowedId(blockedId, blockerId);
         }
+        partnerRequestRepository.cancelPendingBetweenOwners(blockerId, blockedId);
     }
 
     @Override

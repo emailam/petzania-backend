@@ -1,6 +1,8 @@
 package com.example.fauna.user.service.impl;
 
 import com.example.fauna._common.service.contract.IPresenceService;
+import com.example.fauna.activity.repository.ActivityReactionRepository;
+import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.social.repository.FollowRepository;
@@ -13,14 +15,18 @@ import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
-import com.example.fauna.notification.service.impl.NotificationUnreadCounterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+
+import static com.example.fauna._common.constant.CommonConstants.PARTNER_FEED_CACHE_NAME;
+import static com.example.fauna._common.constant.CommonConstants.PETS_CACHE_NAME;
 
 /**
  * Soft deletes everything that belongs to a user when their account is deactivated.
@@ -42,10 +48,12 @@ public class UserDeletionOrchestrator {
     private final FollowRepository followRepository;
     private final BlockRepository blockRepository;
     private final NotificationRepository notificationRepository;
+    private final ActivityRepository activityRepository;
+    private final ActivityReactionRepository activityReactionRepository;
 
     private final IPresenceService presenceService;
-    private final NotificationUnreadCounterService notificationUnreadCounterService;
     private final UserCoreCacheService userCoreCacheService;
+    private final CacheManager cacheManager;
 
     public void softDeleteUserData(UUID userId) {
         Instant now = Instant.now();
@@ -65,6 +73,11 @@ public class UserDeletionOrchestrator {
             petPartnerRequestRepository.cancelPendingForPets(petIds);
         }
 
+        // Activities + reactions (reactions on authored activities, then reactor's own).
+        activityReactionRepository.softDeleteOnActivitiesByAuthor(userId, now);
+        activityReactionRepository.softDeleteByUser(userId, now);
+        activityRepository.softDeleteByAuthor(userId, now);
+
         // Pets and media.
         petRepository.softDeleteByUser(userId, now);
         mediaRepository.softDeleteByUser(userId, now);
@@ -78,8 +91,17 @@ public class UserDeletionOrchestrator {
 
         // Redis / cache cleanup.
         presenceService.clear(userId);
-        notificationUnreadCounterService.reset(userId);
         userCoreCacheService.evict(userId);
+        Cache petsCache = cacheManager.getCache(PETS_CACHE_NAME);
+        Cache partnerFeedCache = cacheManager.getCache(PARTNER_FEED_CACHE_NAME);
+        for (UUID petId : petIds) {
+            if (petsCache != null) {
+                petsCache.evict(petId);
+            }
+            if (partnerFeedCache != null) {
+                partnerFeedCache.evict(petId);
+            }
+        }
 
         log.info("user soft-deleted");
     }

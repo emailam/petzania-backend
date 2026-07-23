@@ -13,6 +13,9 @@ public class ChangePasswordDTO {
     @Size(max = 100, message = "Email must not exceed 100 characters.")
     private String email;
 
+    @NotBlank(message = "Current password is required.")
+    private String currentPassword;
+
     @Size(min = 8, max = 32, message = "Password must be between 8 and 32 characters.")
     @Pattern(
             regexp = "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[!@#$&~%*()\\[\\]]).{8,}$",

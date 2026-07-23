@@ -18,6 +18,9 @@ public class SendMessageDTO {
     @NotNull
     private UUID chatId;
 
+    /** Optional client-generated UUID; same value on retry returns the existing message. */
+    private UUID clientMessageId;
+
     @Size(max = 1000)
     private String content;
 

@@ -17,6 +17,7 @@ public class MessageDTO {
     private UUID messageId;
     private UUID chatId;
     private UUID senderId;
+    private UUID clientMessageId;
     private String content;
     private UUID replyToMessageId;
     private Instant sentAt;

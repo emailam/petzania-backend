@@ -45,7 +45,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -168,18 +167,14 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         entityManager.clear();
 
         authAs(userA);
-        mockMvc.perform(get("/api/messages/unread-count"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("5"));
+        assertEquals(5, userChatRepository.getTotalUnreadCount(userA.getUserId()));
 
         userAChatAB = userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userA.getUserId()).orElseThrow();
 
         mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/messages/unread-count"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("2"));
+        assertEquals(2, userChatRepository.getTotalUnreadCount(userA.getUserId()));
 
         assertFalse(userChatRepository.existsById(userAChatAB.getUserChatId()));
 
@@ -193,9 +188,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/messages/unread-count"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("0"));
+        assertEquals(0, userChatRepository.getTotalUnreadCount(userA.getUserId()));
     }
 
     @Test
@@ -233,10 +226,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         UserChat userBChat = userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow();
         assertEquals(1, userBChat.getUnread(), "UserB's unread count should remain unchanged");
 
-        authAs(userB);
-        mockMvc.perform(get("/api/messages/unread-count"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("1"));
+        assertEquals(1, userChatRepository.getTotalUnreadCount(userB.getUserId()));
     }
 
     @Test
@@ -277,10 +267,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         UserChat updatedUserBChat = userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userB.getUserId()).orElseThrow();
         assertEquals(6, updatedUserBChat.getUnread());
 
-        authAs(userB);
-        mockMvc.perform(get("/api/messages/unread-count"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("6"));
+        assertEquals(6, userChatRepository.getTotalUnreadCount(userB.getUserId()));
     }
 
     @Test
@@ -394,10 +381,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         assertEquals(2, userChatRepository.findById(userBChatAB.getUserChatId()).orElseThrow().getUnread());
         assertEquals(3, userChatRepository.findById(userBChatBC.getUserChatId()).orElseThrow().getUnread());
 
-        authAs(userB);
-        mockMvc.perform(get("/api/messages/unread-count"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("5"));
+        assertEquals(5, userChatRepository.getTotalUnreadCount(userB.getUserId()));
     }
 
     @Test
@@ -456,6 +440,45 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
         entityManager.clear();
         assertEquals(4, messageRepository.count());
+    }
+
+    @Test
+    void sendMessage_sameClientMessageId_isIdempotent() throws Exception {
+        authAs(userA);
+        UUID clientMessageId = UUID.randomUUID();
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("Idempotent message");
+        sendMessageDTO.setFile(false);
+        sendMessageDTO.setClientMessageId(clientMessageId);
+
+        String body = objectMapper.writeValueAsString(sendMessageDTO);
+
+        String firstId = objectMapper.readTree(mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value("Idempotent message"))
+                .andExpect(jsonPath("$.clientMessageId").value(clientMessageId.toString()))
+                .andReturn()
+                .getResponse()
+                .getContentAsString())
+                .get("messageId").asText();
+
+        String secondId = objectMapper.readTree(mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messageId").value(firstId))
+                .andExpect(jsonPath("$.clientMessageId").value(clientMessageId.toString()))
+                .andReturn()
+                .getResponse()
+                .getContentAsString())
+                .get("messageId").asText();
+
+        assertEquals(firstId, secondId);
+        entityManager.clear();
+        assertEquals(4, messageRepository.count()); // 3 fixtures + 1 new (not 2)
     }
 
     @Test

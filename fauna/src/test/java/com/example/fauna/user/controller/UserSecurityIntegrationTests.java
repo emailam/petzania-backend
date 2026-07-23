@@ -120,4 +120,20 @@ public class UserSecurityIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").exists());
     }
+
+    @Test
+    void refreshToken_cannotAccessProtectedApi() throws Exception {
+        User u = createVerifiedUser("refasaccess");
+        String loginPayload = objectMapper.writeValueAsString(Map.of(
+                "email", u.getEmail(), "password", DEFAULT_PASSWORD));
+        MvcResult login = mockMvc.perform(post("/api/user/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(loginPayload))
+                .andExpect(status().isOk()).andReturn();
+        String refreshToken = objectMapper.readTree(login.getResponse().getContentAsString())
+                .get("tokenDTO").get("refreshToken").asText();
+
+        mockMvc.perform(get("/api/user/auth/users")
+                        .header("Authorization", "Bearer " + refreshToken))
+                .andExpect(status().isUnauthorized());
+    }
 }

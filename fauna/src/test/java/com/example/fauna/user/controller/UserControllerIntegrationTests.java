@@ -396,12 +396,29 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
 
         ChangePasswordDTO dto = new ChangePasswordDTO();
         dto.setEmail(user.getEmail());
+        dto.setCurrentPassword(DEFAULT_PASSWORD);
         dto.setNewPassword("NewPass123#");
 
         mockMvc.perform(put("/api/user/auth/change-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void changePassword_wrongCurrentPassword_returnsUnauthorizedOrBadRequest() throws Exception {
+        User user = createUser("userA");
+        authAs(user);
+
+        ChangePasswordDTO dto = new ChangePasswordDTO();
+        dto.setEmail(user.getEmail());
+        dto.setCurrentPassword("WrongPass1!");
+        dto.setNewPassword("NewPass123#");
+
+        mockMvc.perform(put("/api/user/auth/change-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().is4xxClientError());
     }
 
     @Test
@@ -412,6 +429,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
 
         ChangePasswordDTO dto = new ChangePasswordDTO();
         dto.setEmail(userB.getEmail());
+        dto.setCurrentPassword(DEFAULT_PASSWORD);
         dto.setNewPassword("NewPass123#");
 
         mockMvc.perform(put("/api/user/auth/change-password")

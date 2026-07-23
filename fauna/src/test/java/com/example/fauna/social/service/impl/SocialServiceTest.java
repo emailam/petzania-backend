@@ -12,6 +12,7 @@ import com.example.fauna.social.model.exception.SocialBlockingDoesNotExist;
 import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.social.service.contract.ISocialConversionService;
 import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.notification.service.impl.NotificationPublisher;
@@ -50,6 +51,8 @@ class SocialServiceTest {
     private BlockRepository blockRepository;
     @Mock
     private FollowRepository followRepository;
+    @Mock
+    private PetPartnerRequestRepository partnerRequestRepository;
     @Mock
     private BlockGuard blockGuard;
     @Mock
@@ -168,6 +171,7 @@ class SocialServiceTest {
 
         assertNotNull(result);
         verify(blockRepository, times(1)).save(any());
+        verify(partnerRequestRepository).cancelPendingBetweenOwners(blockerId, blockedId);
     }
 
     @Test

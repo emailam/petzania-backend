@@ -16,10 +16,10 @@ public interface PetPartnerProfileRepository extends JpaRepository<PetPartnerPro
     boolean existsByPetIdAndActiveTrue(UUID petId);
 
     /**
-     * Ranked suggestions for a viewer pet. Hard filters: active partner profile, same species,
-     * opposite gender, different owner, real location (not 0,0), within maxKm, no active match on
-     * either pet, no pending request either direction involving the viewer pet, no block either
-     * direction.
+     * Ranked suggestions for a viewer pet. Hard filters: same species, opposite gender, different
+     * owner, real location (not 0,0), within maxKm, no active match on either pet, no pending
+     * request either direction involving the viewer pet, no block either direction.
+     * Partner profile is optional (LEFT JOIN) — bio scores when present.
      *
      * Score: proximity (cap 100km) + same-breed (20) + age closeness (15) + bio overlap (up to 10,
      * via pg_trgm word_similarity).
@@ -38,11 +38,10 @@ public interface PetPartnerProfileRepository extends JpaRepository<PetPartnerPro
                                 + sin(radians(:viewerLat)) * sin(radians(u.latitude))
                             ))
                        )) AS distance_km
-                FROM pet_partner_profiles pp
-                JOIN pets p ON p.pet_id = pp.pet_id AND p.deleted_at IS NULL
+                FROM pets p
                 JOIN users u ON u.user_id = p.user_id AND u.deleted_at IS NULL
-                WHERE pp.active = TRUE
-                  AND pp.deleted_at IS NULL
+                LEFT JOIN pet_partner_profiles pp ON pp.pet_id = p.pet_id AND pp.deleted_at IS NULL
+                WHERE p.deleted_at IS NULL
                   AND p.species = :species
                   AND p.gender <> :gender
                   AND p.user_id <> :viewerUserId

@@ -7,7 +7,6 @@ import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.UserChatRepository;
-import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.notification.repository.NotificationRepository;
@@ -85,7 +84,7 @@ public class SyncEndpointsIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void notificationSync_returnsDeltasAndHasNew_then304OnUnchangedEtag() throws Exception {
+    void notificationSync_returnsHasNew_then304OnUnchangedEtag() throws Exception {
         notificationRepository.save(TestDataUtil.createTestNotification(
                 userA.getUserId(), NotificationType.NEW_FOLLOWER, "followed you",
                 NotificationStatus.UNREAD, Instant.now().minus(2, ChronoUnit.MINUTES)));
@@ -94,8 +93,7 @@ public class SyncEndpointsIntegrationTests extends IntegrationTestBase {
         MvcResult result = mockMvc.perform(get("/api/notifications/sync"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasNew").value(true))
-                .andExpect(jsonPath("$.items", hasSize(greaterThanOrEqualTo(1))))
-                .andExpect(jsonPath("$.nextSince").exists())
+                .andExpect(jsonPath("$.items").doesNotExist())
                 .andExpect(header().exists("ETag"))
                 .andReturn();
 
@@ -108,30 +106,24 @@ public class SyncEndpointsIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void notificationSync_sinceCursorExcludesOlderItems() throws Exception {
+    void notificationSync_hasNewReflectsUnread() throws Exception {
         notificationRepository.save(TestDataUtil.createTestNotification(
                 userA.getUserId(), NotificationType.NEW_FOLLOWER, "old",
                 NotificationStatus.UNREAD, Instant.now().minus(10, ChronoUnit.MINUTES)));
 
         authAs(userA);
-        // since in the future -> no items, but hasNew still reflects unread existence.
-        mockMvc.perform(get("/api/notifications/sync")
-                        .param("since", Instant.now().plus(1, ChronoUnit.MINUTES).toString()))
+        mockMvc.perform(get("/api/notifications/sync"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.hasNew").value(true))
-                .andExpect(jsonPath("$.items", hasSize(0)));
+                .andExpect(jsonPath("$.hasNew").value(true));
     }
 
     @Test
-    void chatSync_returnsChangedChatsWithHasNew() throws Exception {
+    void chatSync_returnsHasNew() throws Exception {
         authAs(userA);
         MvcResult result = mockMvc.perform(get("/api/chats/sync"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasNew").value(true))
-                .andExpect(jsonPath("$.chats", hasSize(greaterThanOrEqualTo(1))))
-                .andExpect(jsonPath("$.chats[0].chatId").value(chatAB.getChatId().toString()))
-                .andExpect(jsonPath("$.chats[0].hasNew").value(true))
-                .andExpect(jsonPath("$.chats[0].lastMessage.content").value("Hi A"))
+                .andExpect(jsonPath("$.chats").doesNotExist())
                 .andExpect(header().exists("ETag"))
                 .andReturn();
 
@@ -141,12 +133,11 @@ public class SyncEndpointsIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void chatSync_sinceCursorExcludesUnchangedChats() throws Exception {
+    void chatSync_hasNewWhenUnread() throws Exception {
         authAs(userA);
-        mockMvc.perform(get("/api/chats/sync")
-                        .param("since", Instant.now().plus(1, ChronoUnit.MINUTES).toString()))
+        mockMvc.perform(get("/api/chats/sync"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.chats", hasSize(0)));
+                .andExpect(jsonPath("$.hasNew").value(true));
     }
 
     @Test

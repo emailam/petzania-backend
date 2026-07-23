@@ -27,7 +27,7 @@ import java.util.UUID;
 @Service
 @AllArgsConstructor
 @Profile("!dev")
-@Transactional
+@Transactional(rollbackOn = Exception.class)
 @Slf4j
 public class CloudService implements ICloudService {
 

@@ -27,6 +27,8 @@ class JWTServiceTest {
     void setUp() {
         jwtService = new JWTService();
         ReflectionTestUtils.setField(jwtService, "secretKey", secretKeyBase64);
+        ReflectionTestUtils.setField(jwtService, "ACCESS_TOKEN_EXPIRATION", 60_000L);
+        ReflectionTestUtils.setField(jwtService, "REFRESH_TOKEN_EXPIRATION", 86_400_000L);
     }
 
     private String generateToken(Map<String, Object> claims, String subject, long validityMillis) {
@@ -118,5 +120,19 @@ class JWTServiceTest {
         String token = generateToken(claims, "user@x.com", 10000);
 
         assertFalse(jwtService.isValidAdminAccessToken(token));
+    }
+
+    @Test
+    void accessToken_hasAccessTyp() {
+        String token = jwtService.generateAccessToken("user@x.com", "ROLE_USER");
+        assertTrue(jwtService.isAccessToken(token));
+        assertEquals("access", jwtService.extractTyp(token));
+    }
+
+    @Test
+    void refreshToken_isNotAccessToken() {
+        String token = jwtService.generateRefreshToken("user@x.com", "ROLE_USER");
+        assertFalse(jwtService.isAccessToken(token));
+        assertEquals("refresh", jwtService.extractTyp(token));
     }
 }

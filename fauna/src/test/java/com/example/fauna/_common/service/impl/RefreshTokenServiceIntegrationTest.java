@@ -1,7 +1,6 @@
 package com.example.fauna._common.service.impl;
 
 import com.example.fauna._common.model.entity.RevokedRefreshToken;
-import com.example.fauna._common.model.exception.InvalidToken;
 import com.example.fauna._common.repository.RevokedRefreshTokenRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
@@ -18,7 +17,6 @@ import java.util.Date;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -56,7 +54,7 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void revokedRefreshToken_rejectedByJwtFilter() throws Exception {
+    void refreshToken_cannotAccessProtectedApi_evenIfRevoked() throws Exception {
         User user = userService.saveUser(TestDataUtil.createTestUser("revokedJwtUser"));
         String accessToken = obtainAccessToken(user.getEmail(), DEFAULT_PASSWORD);
         String refreshToken = obtainRefreshToken(user.getEmail(), DEFAULT_PASSWORD);
@@ -68,8 +66,10 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", accessToken))
                 .andExpect(status().isOk());
 
-        assertThrows(InvalidToken.class, () -> mockMvc.perform(get("/api/user/auth/{id}", user.getUserId())
-                .header("Authorization", "Bearer " + refreshToken)));
+        // typ=refresh is rejected before revoke lookup — request stays unauthenticated → 401.
+        mockMvc.perform(get("/api/user/auth/{id}", user.getUserId())
+                        .header("Authorization", "Bearer " + refreshToken))
+                .andExpect(status().isUnauthorized());
     }
 
     private String obtainRefreshToken(String email, String password) throws Exception {

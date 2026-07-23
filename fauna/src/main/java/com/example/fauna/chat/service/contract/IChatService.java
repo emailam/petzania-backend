@@ -4,7 +4,6 @@ package com.example.fauna.chat.service.contract;
 import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
 import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna.chat.model.dto.ChatDTO;
-import com.example.fauna.chat.model.dto.ChatSyncDTO;
 
 import java.time.Instant;
 import java.util.List;
@@ -18,8 +17,6 @@ public interface IChatService {
     boolean hasUnreadChats(UUID userId);
 
     Instant latestChatTimestamp(UUID userId);
-
-    ChatSyncDTO getChatSync(UUID userId, Instant since, boolean hasNew, Instant now);
 
     UserChatDTO partialUpdateUserChat(UUID chatId, UUID userId, UpdateUserChatDTO updateUserChatDTO);
 

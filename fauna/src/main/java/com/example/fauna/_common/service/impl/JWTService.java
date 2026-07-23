@@ -17,6 +17,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
+import static com.example.fauna._common.constant.CommonConstants.JWT_TYP_ACCESS;
+import static com.example.fauna._common.constant.CommonConstants.JWT_TYP_CLAIM;
+import static com.example.fauna._common.constant.CommonConstants.JWT_TYP_REFRESH;
 import static com.example.fauna._common.constant.CommonConstants.ROLE_ADMIN;
 import static com.example.fauna._common.constant.CommonConstants.ROLE_SUPER_ADMIN;
 import static com.example.fauna._common.constant.CommonConstants.STARTING_WITH_STRING;
@@ -36,17 +39,18 @@ public class JWTService {
 
 
     public String generateAccessToken(String email, String role) {
-        return generateToken(email, role, ACCESS_TOKEN_EXPIRATION);
+        return generateToken(email, role, ACCESS_TOKEN_EXPIRATION, JWT_TYP_ACCESS);
     }
 
     public String generateRefreshToken(String email, String role) {
-        return generateToken(email, role, REFRESH_TOKEN_EXPIRATION);
+        return generateToken(email, role, REFRESH_TOKEN_EXPIRATION, JWT_TYP_REFRESH);
     }
 
-    public String generateToken(String email, String role, long expiration) {
+    public String generateToken(String email, String role, long expiration, String typ) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
         claims.put("jti", UUID.randomUUID().toString());
+        claims.put(JWT_TYP_CLAIM, typ);
         return Jwts.builder()
                 .setClaims(claims)
                 .setSubject(email)
@@ -54,6 +58,14 @@ public class JWTService {
                 .setExpiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getKey()) // data signature
                 .compact();
+    }
+
+    public String extractTyp(String token) {
+        return extractAllClaims(token).get(JWT_TYP_CLAIM, String.class);
+    }
+
+    public boolean isAccessToken(String token) {
+        return JWT_TYP_ACCESS.equals(extractTyp(token));
     }
 
     public Key getKey() {

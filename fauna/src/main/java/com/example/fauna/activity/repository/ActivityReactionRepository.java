@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -72,4 +73,16 @@ public interface ActivityReactionRepository extends JpaRepository<ActivityReacti
     void restore(@Param("activityId") UUID activityId,
                  @Param("userId") UUID userId,
                  @Param("reactionType") String reactionType);
+
+    @Modifying
+    @Query("UPDATE ActivityReaction r SET r.deletedAt = :now WHERE r.userId = :userId AND r.deletedAt IS NULL")
+    void softDeleteByUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("""
+            UPDATE ActivityReaction r SET r.deletedAt = :now
+            WHERE r.deletedAt IS NULL
+              AND r.activityId IN (SELECT a.id FROM Activity a WHERE a.authorId = :userId)
+            """)
+    void softDeleteOnActivitiesByAuthor(@Param("userId") UUID userId, @Param("now") Instant now);
 }

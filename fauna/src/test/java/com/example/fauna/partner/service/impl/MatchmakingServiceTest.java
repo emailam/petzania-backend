@@ -86,20 +86,9 @@ class MatchmakingServiceTest {
     }
 
     @Test
-    void createRequest_inactiveProfile_rejected() {
-        when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
-        when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.DOG, Gender.FEMALE, "Bella")));
-        when(partnerProfileRepository.existsByPetIdAndActiveTrue(p1)).thenReturn(true);
-        when(partnerProfileRepository.existsByPetIdAndActiveTrue(p2)).thenReturn(false);
-        assertThrows(PartnerRequestNotAllowed.class,
-                () -> matchmakingService.createRequest(u1, req(p1, p2)));
-    }
-
-    @Test
     void createRequest_speciesMismatch_rejected() {
         when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
         when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.CAT, Gender.FEMALE, "Bella")));
-        when(partnerProfileRepository.existsByPetIdAndActiveTrue(any())).thenReturn(true);
         assertThrows(PartnerRequestNotAllowed.class,
                 () -> matchmakingService.createRequest(u1, req(p1, p2)));
     }
@@ -108,7 +97,6 @@ class MatchmakingServiceTest {
     void createRequest_sameGender_rejected() {
         when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
         when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.DOG, Gender.MALE, "Max")));
-        when(partnerProfileRepository.existsByPetIdAndActiveTrue(any())).thenReturn(true);
         assertThrows(PartnerRequestNotAllowed.class,
                 () -> matchmakingService.createRequest(u1, req(p1, p2)));
     }
@@ -198,7 +186,6 @@ class MatchmakingServiceTest {
     private void stubValidPair() {
         when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
         when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.DOG, Gender.FEMALE, "Bella")));
-        when(partnerProfileRepository.existsByPetIdAndActiveTrue(any())).thenReturn(true);
         when(matchRepository.existsActiveByPet(any())).thenReturn(false);
         when(requestRepository.existsByFromPetIdAndToPetIdAndStatus(any(), any(), any())).thenReturn(false);
     }
