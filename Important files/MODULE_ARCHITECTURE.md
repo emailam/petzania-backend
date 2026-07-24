@@ -26,21 +26,23 @@ flowchart TB
 
 ---
 
-## Module docs
+## Module docs (simplest → most complex)
 
-| Module | Doc | Base path |
-|--------|-----|-----------|
-| Common | [modules/COMMON.md](modules/COMMON.md) | filters, JWT, rate limit |
-| User / Auth | [modules/USER.md](modules/USER.md) | `/api/user/auth` |
-| Pet | [modules/PET.md](modules/PET.md) | `/api/pet` |
-| Partner | [modules/PARTNER.md](modules/PARTNER.md) | `/api/partner` |
-| Chat & Messages | [modules/CHAT.md](modules/CHAT.md) | `/api/chats`, `/api/messages` |
-| Notifications | [modules/NOTIFICATION.md](modules/NOTIFICATION.md) | `/api/notifications` |
-| Social | [modules/SOCIAL.md](modules/SOCIAL.md) | `/api/friends` |
-| Activity | [modules/ACTIVITY.md](modules/ACTIVITY.md) | `/api/activities` |
-| Cloud / Media | [modules/CLOUD.md](modules/CLOUD.md) | `/api/cloud/files` |
-| Admin | [modules/ADMIN.md](modules/ADMIN.md) | `/api/admin` |
-| App | [modules/APP.md](modules/APP.md) | `/api/status` |
+Ranked by: endpoint count, state/rules, cross-module coupling, and infra surface.
+
+| # | Module | Doc | Base path | Why this rank |
+|---|--------|-----|-----------|---------------|
+| 1 | App | [modules/APP.md](modules/APP.md) | `/api/status` | 1 public read; no auth |
+| 2 | Notifications | [modules/NOTIFICATION.md](modules/NOTIFICATION.md) | `/api/notifications` | Inbox CRUD only; others write to it |
+| 3 | Cloud / Media | [modules/CLOUD.md](modules/CLOUD.md) | `/api/cloud/files` | Upload/delete pipeline; few rules |
+| 4 | Social | [modules/SOCIAL.md](modules/SOCIAL.md) | `/api/friends` | Follow/block; moderate side effects |
+| 5 | Pet | [modules/PET.md](modules/PET.md) | `/api/pet` | CRUD + cache + delete cleanup |
+| 6 | Activity | [modules/ACTIVITY.md](modules/ACTIVITY.md) | `/api/activities` | Share types + following feed + reactions |
+| 7 | Chat & Messages | [modules/CHAT.md](modules/CHAT.md) | `/api/chats`, `/api/messages` | Two APIs; message lifecycle + block rules |
+| 8 | Partner | [modules/PARTNER.md](modules/PARTNER.md) | `/api/partner` | Ranked feed, requests, matches, cache |
+| 9 | User / Auth | [modules/USER.md](modules/USER.md) | `/api/user/auth` | JWT, OTP, email, deletion orchestrator |
+| 10 | Admin | [modules/ADMIN.md](modules/ADMIN.md) | `/api/admin` | Second auth realm + maintenance config |
+| 11 | Common | [modules/COMMON.md](modules/COMMON.md) | filters, JWT, rate limit | Wraps every request; not a feature module |
 
 **Also see:** [IMMEDIATE_FIXES_BY_MODULE.md](IMMEDIATE_FIXES_BY_MODULE.md) · [AWS_ALERTS.md](AWS_ALERTS.md)
 

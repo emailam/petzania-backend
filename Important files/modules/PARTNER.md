@@ -1,5 +1,6 @@
 # Partner / Matchmaking
 
+**Complexity rank:** 8 / 11  
 **Base path:** `/api/partner`  
 **Purpose:** Breeding partner discovery, requests, matches
 

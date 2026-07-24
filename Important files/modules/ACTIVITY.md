@@ -1,5 +1,6 @@
 # Activity
 
+**Complexity rank:** 6 / 11  
 **Base path:** `/api/activities`  
 **Purpose:** Opt-in social posts + following feed
 

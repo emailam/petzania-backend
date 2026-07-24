@@ -1,5 +1,6 @@
 # Pet
 
+**Complexity rank:** 5 / 11  
 **Base path:** `/api/pet`, `/api/user/{userId}/pets`  
 **Purpose:** Pet CRUD — core entity for partner matching
 

@@ -1,5 +1,6 @@
 # Cloud / Media
 
+**Complexity rank:** 3 / 11  
 **Base path:** `/api/cloud/files`  
 **Purpose:** File upload, validation, S3 storage, CDN URLs
 

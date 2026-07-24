@@ -1,5 +1,6 @@
 # Social (Follow & Block)
 
+**Complexity rank:** 4 / 11  
 **Base path:** `/api/friends`  
 **Purpose:** Follow graph + user blocking
 

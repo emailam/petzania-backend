@@ -1,5 +1,6 @@
 # Common — Security & Infrastructure
 
+**Complexity rank:** 11 / 11 (most complex — cross-cutting)  
 **Package:** `_common`  
 **Purpose:** JWT auth, filters, rate limiting, presence, revoked tokens
 

@@ -1,5 +1,6 @@
 # User / Auth
 
+**Complexity rank:** 9 / 11  
 **Base path:** `/api/user/auth`  
 **Purpose:** Registration, login, JWT sessions, profile, account lifecycle
 

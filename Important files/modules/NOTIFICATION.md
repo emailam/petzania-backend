@@ -1,5 +1,6 @@
 # Notifications
 
+**Complexity rank:** 2 / 11  
 **Base path:** `/api/notifications`  
 **Purpose:** In-app notification inbox (Postgres only)
 

@@ -1,5 +1,6 @@
 # Chat & Messages
 
+**Complexity rank:** 7 / 11  
 **Base paths:** `/api/chats`, `/api/messages`  
 **Purpose:** 1:1 conversations between two users
 

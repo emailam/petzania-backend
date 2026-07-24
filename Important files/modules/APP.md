@@ -1,5 +1,6 @@
 # App (Status)
 
+**Complexity rank:** 1 / 11 (simplest)  
 **Base path:** `/api/status`  
 **Purpose:** Public health + maintenance check on app launch
 

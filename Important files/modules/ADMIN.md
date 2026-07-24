@@ -1,5 +1,6 @@
 # Admin
 
+**Complexity rank:** 10 / 11  
 **Base path:** `/api/admin`  
 **Purpose:** Admin authentication, user moderation, app config
 
