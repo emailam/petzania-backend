@@ -2,6 +2,11 @@ spring:
   application:
     name: Fauna
 
+  servlet:
+    multipart:
+      max-file-size: 55MB
+      max-request-size: 120MB
+
   super:
     admin:
       username: ${SUPER_ADMIN_USERNAME}
@@ -74,14 +79,7 @@ spring:
     max-size:
       image: ${SPRING_AWS_MAX_SIZE_IMAGE}
       video: ${SPRING_AWS_MAX_SIZE_VIDEO}
-      text: ${SPRING_AWS_MAX_SIZE_TEXT}
       application-pdf: ${SPRING_AWS_MAX_SIZE_PDF}
-    allowed-types:
-      - image/jpeg
-      - image/png
-      - video/mp4
-      - text/plain
-      - application/pdf
 
 server:
   error:
@@ -91,19 +89,20 @@ server:
 
 
 logging:
+  structured:
+    format:
+      console: ecs
+    ecs:
+      service:
+        name: fauna
   level:
-    org.springframework.cache: DEBUG
-    org.springframework.data.redis.cache: DEBUG
-    org.springframework.data.redis: DEBUG
-    org.springframework.security: DEBUG
-    org.springframework.web.servlet.DispatcherServlet: DEBUG
-    io.lettuce.core: DEBUG
-    com.example.fauna.service._impl.user_management.EmailService: DEBUG
-    com.example.fauna.service._impl.user_management.UserService: DEBUG
-    com.example.fauna.config.EmailConfig: DEBUG
-    com.sendgrid: DEBUG
-    org.springframework.web.socket: DEBUG
-    org.springframework.messaging: DEBUG
-
-post:
-  expiration-days: 30
+    root: WARN
+    com.example.fauna: INFO
+    org.springframework: WARN
+    org.springframework.cache: WARN
+    org.springframework.data.redis: WARN
+    org.springframework.security: WARN
+    org.springframework.web.socket: WARN
+    org.springframework.messaging: WARN
+    io.lettuce.core: WARN
+    com.sendgrid: WARN

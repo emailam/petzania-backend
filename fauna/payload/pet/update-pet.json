@@ -5,6 +5,6 @@
   "breed": "Golden Retriever",
   "dateOfBirth": "2024-05-25",
   "description": "Still very friendly, now loves walks too",
-  "myVaccinesURLs": ["https://example.com/vaccine.jpg", "https://example.com/vaccine2.jpg"],
-  "myPicturesURLs": ["https://example.com/picture.jpg"]
+  "myVaccinesMediaIds": ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000003"],
+  "myPicturesMediaIds": ["00000000-0000-0000-0000-000000000002"]
 }

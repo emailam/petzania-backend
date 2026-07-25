@@ -1,6 +1,5 @@
 {
   "name": "Updated Name",
   "bio": "Updated Bio",
-  "profilePictureURL": "https://example.com/new-profile.jpg",
-  "phoneNumber": "1234567890"
+  "profilePictureMediaId": "00000000-0000-0000-0000-000000000001"
 }

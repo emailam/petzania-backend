@@ -1,0 +1,2 @@
+ALTER TABLE media
+    ALTER COLUMN uploaded_at TYPE TIMESTAMPTZ USING uploaded_at AT TIME ZONE 'UTC';

@@ -60,13 +60,13 @@ server:
 
 logging:
   level:
-    org.springframework.cache: DEBUG
-    org.springframework.data.redis.cache: DEBUG
-    org.springframework.data.redis: DEBUG
-    org.springframework.security: DEBUG
-    org.springframework.web.servlet.DispatcherServlet: DEBUG
-    io.lettuce.core: DEBUG
-    com.example.fauna.service._impl.user_management.UserService: DEBUG
-    com.sendgrid: DEBUG
-    org.springframework.web.socket: DEBUG
-    org.springframework.messaging: DEBUG
+    root: INFO
+    com.example.fauna: DEBUG
+    org.springframework: WARN
+    org.springframework.cache: WARN
+    org.springframework.data.redis: WARN
+    org.springframework.security: WARN
+    org.springframework.web.socket: WARN
+    org.springframework.messaging: WARN
+    io.lettuce.core: WARN
+    com.sendgrid: WARN

@@ -1,0 +1,25 @@
+package com.example.fauna.pet.model.enums;
+
+public enum CatBreed {
+    DOMESTIC_SHORTHAIR,
+    DOMESTIC_LONGHAIR,
+    PERSIAN,
+    MAINE_COON,
+    SIAMESE,
+    BENGAL,
+    RAGDOLL,
+    BRITISH_SHORTHAIR,
+    AMERICAN_SHORTHAIR,
+    SPHYNX,
+    ABYSSINIAN,
+    SCOTTISH_FOLD,
+    RUSSIAN_BLUE,
+    NORWEGIAN_FOREST,
+    BURMESE,
+    BIRMAN,
+    ORIENTAL_SHORTHAIR,
+    DEVON_REX,
+    TURKISH_ANGORA,
+    EXOTIC_SHORTHAIR,
+    OTHER
+}

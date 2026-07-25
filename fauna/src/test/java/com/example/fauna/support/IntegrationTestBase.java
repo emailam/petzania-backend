@@ -21,6 +21,9 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import java.util.List;
 import java.util.Map;
 
+import static com.example.fauna.app.constant.AppConstants.DEFAULT_MAINTENANCE_MESSAGE;
+import static com.example.fauna.app.constant.AppConstants.MAINTENANCE_CONFIG_KEY;
+
 /**
  * Base for every {@code @SpringBootTest}-style integration test.
  *
@@ -44,7 +47,7 @@ public abstract class IntegrationTestBase {
     @Autowired protected RedisTemplate<String, String> redisTemplate;
 
     @BeforeEach
-    void resetDatabaseAndRedis() {
+    void resetDatabaseAndRedis() throws Exception {
         truncateAllApplicationTables();
         seedDefaultAppConfig();
         flushTestRedis();
@@ -55,11 +58,14 @@ public abstract class IntegrationTestBase {
         SecurityContextHolder.clearContext();
     }
 
-    private void seedDefaultAppConfig() {
-        jdbcTemplate.update("""
-                INSERT INTO app_config (config_key, config_value, updated_at)
-                VALUES ('maintenance', '{"enabled": false, "message": "We''re currently under maintenance. Please try again soon."}'::jsonb, NOW())
-                """);
+    private void seedDefaultAppConfig() throws Exception {
+        String value = objectMapper.writeValueAsString(Map.of(
+                "enabled", false,
+                "message", DEFAULT_MAINTENANCE_MESSAGE));
+        jdbcTemplate.update(
+                "INSERT INTO app_config (config_key, config_value, updated_at) VALUES (?, ?::jsonb, NOW())",
+                MAINTENANCE_CONFIG_KEY,
+                value);
     }
 
     private void truncateAllApplicationTables() {

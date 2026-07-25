@@ -71,14 +71,7 @@ spring:
     max-size:
       image: 10485760
       video: 52428800
-      text: 5242880
-      application/pdf: 10485760
-    allowed-types:
-      - image/jpeg
-      - image/png
-      - video/mp4
-      - text/plain
-      - application/pdf
+      application-pdf: 10485760
 
 paypal:
   client-id: AcWmUFleXWmsAqACRIjcrfCwEwSfrBy7v3kYe5ejrwqxceOsh8kwdmzm0fkLeRgWe6Md5h1Nfv36_YGU
@@ -220,13 +213,12 @@ resilience4j.ratelimiter:
       limit-refresh-period: 10s
       timeout-duration: 0
 
-post:
-  expiration-days: 30
-
 logging:
   level:
-    org.springframework.cache: DEBUG
-    org.springframework.data.redis.cache: DEBUG
-    org.springframework.security: DEBUG
-    org.springframework.web.servlet.DispatcherServlet: DEBUG
-    org.springframework.beans: DEBUG
+    root: WARN
+    com.example.fauna: INFO
+    org.springframework: WARN
+    org.springframework.cache: WARN
+    org.springframework.data.redis: WARN
+    org.springframework.security: WARN
+    org.springframework.beans: WARN
