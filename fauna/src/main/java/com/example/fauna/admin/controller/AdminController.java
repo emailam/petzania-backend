@@ -13,9 +13,6 @@ import com.example.fauna.admin.model.exception.AdminNotFound;
 import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.admin.service.contract.IAdminConversionService;
 import com.example.fauna.admin.service.contract.IAdminService;
-import com.example.fauna.app.model.dto.AppConfigEntryDTO;
-import com.example.fauna.app.service.contract.IAppConfigService;
-import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,15 +32,14 @@ import static com.example.fauna._common.constant.CommonConstants.START_INDEX;
 
 @AllArgsConstructor
 @RestController
-@RequestMapping("api")
+@RequestMapping("/api/admin")
 @Tag(name = "Admin", description = "Endpoints for admin management and authentication")
 public class AdminController {
     private final IAdminService adminService;
     private final IAdminConversionService adminConversionService;
-    private final IAppConfigService appConfigService;
 
     @Operation(summary = "Admin login and generate tokens")
-    @PostMapping("/admin/login")
+    @PostMapping("/login")
     public ResponseEntity<AdminResponseLoginDTO> login(@RequestBody @Valid LoginAdminDTO loginAdminDTO) {
         AdminResponseLoginDTO token = adminService.login(loginAdminDTO);
         return ResponseEntity.status(HttpStatus.OK).body(token);
@@ -51,7 +47,7 @@ public class AdminController {
 
 
     @Operation(summary = "Admin logout and invalidate tokens")
-    @PostMapping("/admin/logout")
+    @PostMapping("/logout")
     @RateLimit
     public ResponseEntity<String> logout(
             @RequestBody @Valid AdminLogoutDTO adminLogoutDTO,
@@ -73,7 +69,7 @@ public class AdminController {
 
 
     @Operation(summary = "Get an admin by ID")
-    @GetMapping(path = "/admin/{id}")
+    @GetMapping(path = "/{id}")
     @RateLimit
     public ResponseEntity<AdminDTO> getAdminById(@PathVariable("id") UUID adminId) {
         Admin admin = adminService.getAdminById(adminId)
@@ -84,7 +80,7 @@ public class AdminController {
 
 
     @Operation(summary = "Retrieve all admins")
-    @GetMapping(path = "/admin/get-all")
+    @GetMapping(path = "/get-all")
     @RateLimit
     public ResponseEntity<List<AdminDTO>> getAllAdmins(){
         return ResponseEntity.ok(adminService.getAllAdmins());
@@ -92,7 +88,7 @@ public class AdminController {
 
 
     @Operation(summary = "Create a new admin account")
-    @PostMapping(path = "/admin/create")
+    @PostMapping(path = "/create")
     @RateLimit
     public ResponseEntity<AdminDTO> createAdmin(@RequestBody @Valid AdminDTO adminDto) {
         Admin admin = adminConversionService.mapToAdmin(adminDto);
@@ -105,7 +101,7 @@ public class AdminController {
 
 
     @Operation(summary = "Delete an admin by ID")
-    @DeleteMapping("/admin/delete/{id}")
+    @DeleteMapping("/delete/{id}")
     @RateLimit
     public ResponseEntity<Void> deleteAdminById(@PathVariable("id") UUID adminId) {
         adminService.deleteById(adminId);
@@ -114,33 +110,8 @@ public class AdminController {
 
 
     @Operation(summary = "Refresh access token using a refresh token")
-    @PostMapping("/admin/refresh-token")
+    @PostMapping("/refresh-token")
     public ResponseEntity<TokenDTO> refreshToken(@RequestBody RefreshTokenDTO refreshTokenDTO){
         return ResponseEntity.status(HttpStatus.OK).body(adminService.refreshToken(refreshTokenDTO.getRefreshToken()));
-    }
-
-
-    @Operation(
-            summary = "Get app config by key",
-            description = "Returns one app config entry by key. The value is JSON and its shape depends on the key."
-    )
-    @GetMapping("/admin/config/{key}")
-    @RateLimit
-    public ResponseEntity<AppConfigEntryDTO> getAppConfig(@PathVariable("key") String key) {
-        return ResponseEntity.ok(appConfigService.getConfig(key));
-    }
-
-
-    @Operation(
-            summary = "Update app config by key",
-            description = "Updates the JSON value for a config key. Super admin only. ex: For maintenance, send {\"enabled\": true, \"message\": \"...\"}."
-    )
-    @PutMapping("/admin/config/{key}")
-    @RateLimit
-    public ResponseEntity<AppConfigEntryDTO> updateAppConfig(@PathVariable("key") String key,
-                                                             @RequestBody JsonNode value) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        AdminPrincipal adminPrincipal = (AdminPrincipal) authentication.getPrincipal();
-        return ResponseEntity.ok(appConfigService.updateConfig(key, value, adminPrincipal.getAdminId()));
     }
 }

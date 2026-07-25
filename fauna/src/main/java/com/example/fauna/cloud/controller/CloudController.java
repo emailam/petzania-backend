@@ -25,13 +25,13 @@ import java.util.UUID;
 
 @AllArgsConstructor
 @RestController
-@RequestMapping("api")
+@RequestMapping("/api/cloud")
 @Tag(name = "Cloud", description = "Endpoints for cloud management")
 public class CloudController {
     private ICloudService cloudService;
 
     @Operation(summary = "Upload one or more files to cloud storage")
-    @PostMapping(path = "/cloud/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(path = "/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RateLimit
     public ResponseEntity<List<MediaUploadResponseDTO>> uploadFiles(
             @RequestPart(name = "files") List<MultipartFile> files,
@@ -41,7 +41,7 @@ public class CloudController {
     }
 
     @Operation(summary = "Delete one or more files from cloud storage")
-    @DeleteMapping("/cloud/files")
+    @DeleteMapping("/files")
     @RateLimit
     public ResponseEntity<Void> deleteFiles(@RequestBody List<UUID> mediaIds) {
         boolean isAdmin = SecurityUtils.isAdminActor();

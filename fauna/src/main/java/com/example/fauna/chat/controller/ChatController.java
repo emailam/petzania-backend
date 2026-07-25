@@ -37,7 +37,7 @@ public class ChatController {
     }
 
     @Operation(summary = "Get a specific chat by ID for the current user")
-    @GetMapping("{chatId}")
+    @GetMapping("/{chatId}")
     @RateLimit
     public ResponseEntity<ChatDTO> getChatById(@PathVariable(name = "chatId") UUID chatId) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
@@ -55,7 +55,7 @@ public class ChatController {
     }
 
     @Operation(summary = "Get a specific userChat by chat ID for the current user")
-    @GetMapping("{chatId}/user-chat")
+    @GetMapping("/{chatId}/user-chat")
     @RateLimit
     public ResponseEntity<UserChatDTO> getUserChatByChatId(@PathVariable(name = "chatId") UUID chatId) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();

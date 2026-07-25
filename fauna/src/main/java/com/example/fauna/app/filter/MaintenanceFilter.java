@@ -53,7 +53,7 @@ public class MaintenanceFilter extends OncePerRequestFilter {
         String method = request.getMethod();
         String path = request.getRequestURI();
 
-        return ("GET".equals(method) && "/api/status".equals(path))
+        return ("GET".equals(method) && path.startsWith("/api/config/"))
                 || ("POST".equals(method) && "/api/admin/login".equals(path))
                 || ("POST".equals(method) && "/api/admin/refresh-token".equals(path));
     }

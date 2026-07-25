@@ -2,7 +2,7 @@ package com.example.fauna.cloud.constant;
 
 public final class CloudConstants {
     private CloudConstants() {
-    }; // singleton pattern
+    }
     // Media
     public static final int MAX_PET_GALLERY_IMAGES = 5;
     public static final int MAX_VACCINE_RECORDS = 3;

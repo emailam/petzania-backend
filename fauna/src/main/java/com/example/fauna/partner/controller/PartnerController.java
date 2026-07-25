@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @AllArgsConstructor
 @RestController
-@RequestMapping("api/partner")
+@RequestMapping("/api/partner")
 @Tag(name = "Partner", description = "Endpoints for finding a partner for your pet")
 public class PartnerController {
 

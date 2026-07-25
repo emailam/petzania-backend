@@ -24,7 +24,7 @@ public class NotificationController {
     private final INotificationService notificationService;
 
     @Operation(summary = "Get notifications for a user with pagination")
-    @GetMapping("")
+    @GetMapping
     @RateLimit
     public ResponseEntity<Page<NotificationDTO>> getUserNotifications(
             @RequestParam(defaultValue = "0") int page,

@@ -44,8 +44,8 @@ public class SecurityConfig {
         http.cors(Customizer.withDefaults());
 
         http.authorizeHttpRequests(request ->
-                request.requestMatchers("/api/status",
-                                "/api/user/auth/signup",
+                request.requestMatchers(HttpMethod.GET, "/api/config/**").permitAll()
+                        .requestMatchers("/api/user/auth/signup",
                                 "/api/user/auth/send-reset-password-otp",
                                 "/api/user/auth/verify-reset-otp",
                                 "/api/user/auth/login",
@@ -58,7 +58,7 @@ public class SecurityConfig {
                                 "/api/admin")
                         .permitAll()
                         .requestMatchers("/api/admin/create", "/api/admin/delete/**").hasRole("SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/config/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/config/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/payment/create").hasRole("USER")
                         .requestMatchers("/api/payment/refund").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/user/auth/block",

@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 
 @AllArgsConstructor
 @RestController
-@RequestMapping("api")
+@RequestMapping("/api")
 @Tag(name = "Pet", description = "Endpoints for pet management")
 public class PetController {
 
@@ -33,7 +33,7 @@ public class PetController {
     private final IPetConversionService petConversionService;
 
     @Operation(summary = "Create a new pet for the current user")
-    @PostMapping(path = "/pet")
+    @PostMapping("/pet")
     @RateLimit
     public ResponseEntity<PetDTO> createPet(@Valid @RequestBody PetDTO petDto){
 
@@ -51,14 +51,14 @@ public class PetController {
     }
 
     @Operation(summary = "Get pet details by pet ID")
-    @GetMapping(path = "/pet/{petId}")
+    @GetMapping("/pet/{petId}")
     @RateLimit
     public ResponseEntity<PetDTO> getPetById(@PathVariable(name = "petId") UUID petId) {
         return new ResponseEntity<>(petService.getPetById(petId), HttpStatus.OK);
     }
 
     @Operation(summary = "Get all pets by user ID")
-    @GetMapping(path = "/user/{userId}/pets")
+    @GetMapping("/user/{userId}/pets")
     @RateLimit
     public ResponseEntity<List<PetDTO>> getAllPetsByUserId(@PathVariable(name = "userId") UUID userId) {
         if (!userService.userExistsById(userId)) {
@@ -74,7 +74,7 @@ public class PetController {
     }
 
     @Operation(summary = "Update pet partially by ID (only for current user)")
-    @PatchMapping(path = "/pet/{petId}")
+    @PatchMapping("/pet/{petId}")
     @RateLimit
     public ResponseEntity<PetDTO> updatePetById(@PathVariable("petId") UUID petId,
                                                 @Valid @RequestBody UpdatePetDTO updatePetDto) {

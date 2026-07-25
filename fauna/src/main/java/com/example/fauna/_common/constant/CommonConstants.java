@@ -2,7 +2,7 @@ package com.example.fauna._common.constant;
 
 public final class CommonConstants {
     private CommonConstants() {
-    } ; // singleton pattern
+    }
     // Rate Limit
     public static final int RATE_LIMIT_DEFAULT_REQUESTS = 50;
     public static final int RATE_LIMIT_DEFAULT_DURATION = 60;
@@ -14,7 +14,7 @@ public final class CommonConstants {
     // Redis Config
     public static final String REVOKED_TOKENS_CACHE_NAME = "revokedTokens";
     public static final int REVOKED_TOKENS_CACHE_TTL_DAYS = 1;
-    public static final int APP_CONFIG_CACHE_TTL_SECONDS = 30;
+    public static final int APP_CONFIG_CACHE_TTL_SECONDS = 3600;
     public static final String APP_CONFIG_CACHE_NAME = "appConfig";
     // Entity caches
     public static final String PETS_CACHE_NAME = "pets";

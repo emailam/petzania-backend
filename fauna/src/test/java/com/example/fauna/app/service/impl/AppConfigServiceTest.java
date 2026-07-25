@@ -1,14 +1,12 @@
 package com.example.fauna.app.service.impl;
 
 import com.example.fauna.app.model.dto.AppConfigEntryDTO;
-import com.example.fauna.app.model.dto.AppStatusDTO;
-import com.example.fauna.app.model.dto.MaintenanceConfigValue;
 import com.example.fauna.app.model.entity.AppConfig;
 import com.example.fauna.app.model.exception.AppConfigNotFound;
 import com.example.fauna.app.repository.AppConfigRepository;
 import com.example.fauna.app.service.contract.IAppConversionService;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -19,7 +17,6 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.example.fauna.app.constant.AppConstants.MAINTENANCE_CONFIG_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -43,8 +40,7 @@ class AppConfigServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        appConfigService = new AppConfigService(appConfigRepository, objectMapper, appConversionService);
-        // Conversion is a straight field copy; mirror it so DTO assertions reflect the entity.
+        appConfigService = new AppConfigService(appConfigRepository, appConversionService);
         when(appConversionService.mapToAppConfigEntryDTO(any())).thenAnswer(invocation -> {
             AppConfig config = invocation.getArgument(0);
             return config == null ? null : new AppConfigEntryDTO(
@@ -55,79 +51,88 @@ class AppConfigServiceTest {
         });
     }
 
-    private AppConfig maintenanceConfig(boolean enabled, String message, UUID updatedBy) {
-        JsonNode value = objectMapper.valueToTree(new MaintenanceConfigValue(enabled, message));
-        return new AppConfig(MAINTENANCE_CONFIG_KEY, value, Instant.now(), updatedBy);
-    }
-
-    private void stubMaintenance(boolean enabled, String message) {
-        when(appConfigRepository.findByConfigKey(MAINTENANCE_CONFIG_KEY))
-                .thenReturn(Optional.of(maintenanceConfig(enabled, message, null)));
-    }
-
     @Test
-    void isMaintenanceEnabled_readsConfigFlag() {
-        stubMaintenance(false, "all good");
+    void isMaintenanceEnabled_readsEnabledFromJson() {
+        ObjectNode value = objectMapper.createObjectNode();
+        value.put("enabled", false);
+        value.put("message", "ok");
+        when(appConfigRepository.findByConfigKey("maintenance"))
+                .thenReturn(Optional.of(new AppConfig("maintenance", value, Instant.now(), null)));
+
         assertFalse(appConfigService.isMaintenanceEnabled());
 
-        stubMaintenance(true, "down");
+        value.put("enabled", true);
         assertTrue(appConfigService.isMaintenanceEnabled());
     }
 
     @Test
-    void getMaintenanceMessage_readsConfigMessage() {
-        stubMaintenance(false, "under maintenance soon");
+    void getMaintenanceMessage_readsMessageFromJson() {
+        ObjectNode value = objectMapper.createObjectNode();
+        value.put("enabled", false);
+        value.put("message", "under maintenance soon");
+        when(appConfigRepository.findByConfigKey("maintenance"))
+                .thenReturn(Optional.of(new AppConfig("maintenance", value, Instant.now(), null)));
+
         assertEquals("under maintenance soon", appConfigService.getMaintenanceMessage());
     }
 
     @Test
-    void getAppStatus_reflectsConfigState() {
-        stubMaintenance(true, "Server upgrade");
+    void getConfig_returnsStoredJson() {
+        ObjectNode value = objectMapper.createObjectNode();
+        value.put("enabled", false);
+        value.put("message", "hello");
+        when(appConfigRepository.findByConfigKey("maintenance"))
+                .thenReturn(Optional.of(new AppConfig("maintenance", value, Instant.now(), null)));
 
-        AppStatusDTO status = appConfigService.getAppStatus();
+        AppConfigEntryDTO entry = appConfigService.getConfig("maintenance");
 
-        assertNotNull(status.getMaintenance());
-        assertTrue(status.getMaintenance().isEnabled());
-        assertEquals("Server upgrade", status.getMaintenance().getMessage());
-    }
-
-    @Test
-    void getConfig_returnsMaintenanceEntry() {
-        stubMaintenance(false, "hello");
-
-        AppConfigEntryDTO entry = appConfigService.getConfig(MAINTENANCE_CONFIG_KEY);
-
-        assertEquals(MAINTENANCE_CONFIG_KEY, entry.getKey());
-        assertNotNull(entry.getValue());
+        assertEquals("maintenance", entry.getKey());
         assertFalse(entry.getValue().get("enabled").asBoolean());
-        assertNotNull(entry.getUpdatedAt());
+        assertEquals("hello", entry.getValue().get("message").asText());
     }
 
     @Test
     void getConfig_unknownKey_throwsNotFound() {
-        when(appConfigRepository.findByConfigKey("does-not-exist")).thenReturn(Optional.empty());
+        when(appConfigRepository.findByConfigKey("missing")).thenReturn(Optional.empty());
 
-        assertThrows(AppConfigNotFound.class, () -> appConfigService.getConfig("does-not-exist"));
+        assertThrows(AppConfigNotFound.class, () -> appConfigService.getConfig("missing"));
     }
 
     @Test
-    void updateConfig_persistsNewValueAndRecordsUpdatedBy() {
-        stubMaintenance(false, "before");
+    void upsertConfig_updatesExisting() {
+        ObjectNode existing = objectMapper.createObjectNode();
+        existing.put("enabled", false);
+        when(appConfigRepository.findByConfigKey("maintenance"))
+                .thenReturn(Optional.of(new AppConfig("maintenance", existing, Instant.now(), null)));
         when(appConfigRepository.save(any(AppConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ObjectNode newValue = objectMapper.createObjectNode();
+        newValue.put("enabled", true);
+        newValue.put("message", "down");
         UUID adminId = UUID.randomUUID();
 
-        JsonNode newValue = objectMapper.valueToTree(new MaintenanceConfigValue(true, "By admin"));
-        AppConfigEntryDTO updated = appConfigService.updateConfig(MAINTENANCE_CONFIG_KEY, newValue, adminId);
+        AppConfigEntryDTO updated = appConfigService.upsertConfig("maintenance", newValue, adminId);
 
         ArgumentCaptor<AppConfig> captor = ArgumentCaptor.forClass(AppConfig.class);
         verify(appConfigRepository).save(captor.capture());
-        AppConfig saved = captor.getValue();
-        assertEquals(adminId, saved.getUpdatedBy());
-        assertTrue(saved.getConfigValue().get("enabled").asBoolean());
-        assertEquals("By admin", saved.getConfigValue().get("message").asText());
-
+        assertTrue(captor.getValue().getConfigValue().get("enabled").asBoolean());
         assertEquals(adminId, updated.getUpdatedBy());
-        assertTrue(updated.getValue().get("enabled").asBoolean());
         assertNotNull(updated.getUpdatedAt());
+    }
+
+    @Test
+    void upsertConfig_createsMissingKey() {
+        when(appConfigRepository.findByConfigKey("feature_flags")).thenReturn(Optional.empty());
+        when(appConfigRepository.save(any(AppConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ObjectNode value = objectMapper.createObjectNode();
+        value.put("darkMode", true);
+        UUID adminId = UUID.randomUUID();
+
+        AppConfigEntryDTO created = appConfigService.upsertConfig("feature_flags", value, adminId);
+
+        assertEquals("feature_flags", created.getKey());
+        assertTrue(created.getValue().get("darkMode").asBoolean());
+        assertEquals(adminId, created.getUpdatedBy());
     }
 }
