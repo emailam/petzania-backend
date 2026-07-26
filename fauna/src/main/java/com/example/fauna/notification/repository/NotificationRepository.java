@@ -31,8 +31,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     void deleteByNotificationId(UUID notificationId);
 
-    void deleteByEntityId(UUID entityId);
-
+    
     // Used by the user-deletion cascade (covers notifications received and triggered by the user).
     @Modifying
     @Query("UPDATE Notification n SET n.deletedAt = :now WHERE (n.recipientId = :userId OR n.initiatorId = :userId) AND n.deletedAt IS NULL")

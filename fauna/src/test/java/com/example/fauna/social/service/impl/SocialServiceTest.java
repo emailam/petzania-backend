@@ -97,7 +97,7 @@ class SocialServiceTest {
         assertNotNull(result);
         verify(followRepository, times(1)).save(any());
         verify(notificationPublisher, times(1))
-                .sendNewFollowerNotification(followerId, followedId, follow.getId(), follower.getUsername());
+                .sendNewFollowerNotification(followerId, followedId, follower.getUsername());
     }
 
     @Test

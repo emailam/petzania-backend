@@ -13,14 +13,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +38,7 @@ class NotificationSendingServiceTest {
 
     private NotificationEventDTO notificationEventDTO;
     private UUID recipientId;
+    private UUID initiatorId;
 
     @BeforeEach
     void setUp() {
@@ -45,12 +48,16 @@ class NotificationSendingServiceTest {
         );
 
         recipientId = UUID.randomUUID();
+        initiatorId = UUID.randomUUID();
 
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("activityId", UUID.randomUUID());
         notificationEventDTO = NotificationEventDTO.builder()
                 .recipientId(recipientId)
-                .initiatorId(UUID.randomUUID())
+                .initiatorId(initiatorId)
                 .type(NotificationType.NEW_FOLLOWER)
-                .message("John Doe accepted your friend request")
+                .message("sara started following you")
+                .payload(payload)
                 .build();
     }
 
@@ -79,7 +86,7 @@ class NotificationSendingServiceTest {
                 .initiatorId(UUID.randomUUID())
                 .type(NotificationType.NEW_FOLLOWER)
                 .message("A message")
-                .entityId(UUID.randomUUID())
+                .payload(Map.of())
                 .build();
 
         notificationSendingService.sendNotificationBestEffort(event);
@@ -104,15 +111,15 @@ class NotificationSendingServiceTest {
         when(userRepository.existsById(any(UUID.class))).thenReturn(true);
         when(notificationRepository.save(any(Notification.class))).thenThrow(new RuntimeException("boom"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+        assertThrows(RuntimeException.class,
                 () -> notificationSendingService.sendNotificationStrict(notificationEventDTO));
     }
 
     @Test
-    @DisplayName("Should persist notification")
+    @DisplayName("Should persist notification with payload copy")
     void shouldProcessNotificationSuccessfully() {
-        when(userRepository.existsById(notificationEventDTO.getRecipientId())).thenReturn(true);
-        when(userRepository.existsById(notificationEventDTO.getInitiatorId())).thenReturn(true);
+        when(userRepository.existsById(recipientId)).thenReturn(true);
+        when(userRepository.existsById(initiatorId)).thenReturn(true);
         when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         notificationSendingService.sendNotificationStrict(notificationEventDTO);
@@ -120,9 +127,37 @@ class NotificationSendingServiceTest {
         ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository).save(notificationCaptor.capture());
 
-        Notification capturedNotification = notificationCaptor.getValue();
-        assertEquals(recipientId, capturedNotification.getRecipientId());
-        assertEquals(NotificationType.NEW_FOLLOWER, capturedNotification.getType());
-        assertEquals("John Doe accepted your friend request", capturedNotification.getMessage());
+        Notification captured = notificationCaptor.getValue();
+        assertEquals(recipientId, captured.getRecipientId());
+        assertEquals(initiatorId, captured.getInitiatorId());
+        assertEquals(NotificationType.NEW_FOLLOWER, captured.getType());
+        assertEquals("sara started following you", captured.getMessage());
+        assertEquals(notificationEventDTO.getPayload().get("activityId"),
+                captured.getPayload().get("activityId"));
+        int sizeBefore = captured.getPayload().size();
+        notificationEventDTO.getPayload().put("mutatedAfter", true);
+        assertEquals(sizeBefore, captured.getPayload().size());
+    }
+
+    @Test
+    @DisplayName("Null payload persists as empty map")
+    void nullPayloadBecomesEmpty() {
+        when(userRepository.existsById(recipientId)).thenReturn(true);
+        when(userRepository.existsById(initiatorId)).thenReturn(true);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NotificationEventDTO event = NotificationEventDTO.builder()
+                .recipientId(recipientId)
+                .initiatorId(initiatorId)
+                .type(NotificationType.NEW_FOLLOWER)
+                .message("msg")
+                .payload(null)
+                .build();
+
+        notificationSendingService.sendNotificationStrict(event);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertEquals(Map.of(), captor.getValue().getPayload());
     }
 }

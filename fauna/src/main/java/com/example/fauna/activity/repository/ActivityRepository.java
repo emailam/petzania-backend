@@ -11,12 +11,15 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface ActivityRepository extends JpaRepository<Activity, UUID> {
 
     Optional<Activity> findByAuthorIdAndTypeAndMatchId(UUID authorId, ActivityType type, UUID matchId);
+
+    List<Activity> findByAuthorIdAndTypeAndMatchIdIn(UUID authorId, ActivityType type, Collection<UUID> matchIds);
 
     Optional<Activity> findByAuthorIdAndTypeAndSubjectPetId(UUID authorId, ActivityType type, UUID subjectPetId);
 

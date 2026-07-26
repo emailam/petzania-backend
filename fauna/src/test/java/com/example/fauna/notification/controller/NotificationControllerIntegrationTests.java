@@ -1,5 +1,8 @@
 package com.example.fauna.notification.controller;
 
+import com.example.fauna.activity.model.entity.Activity;
+import com.example.fauna.activity.model.enums.ActivityType;
+import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.user.model.entity.User;
@@ -7,6 +10,8 @@ import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna.notification.repository.NotificationRepository;
+import com.example.fauna.social.model.entity.Follow;
+import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +41,12 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private FollowRepository followRepository;
+
+    @Autowired
+    private ActivityRepository activityRepository;
 
     private User testUser;
     private Notification testNotification1;
@@ -68,6 +79,8 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .andExpect(jsonPath("$.content[0].status", is(NotificationStatus.READ.toString())))
                 // DB truncates Instant nanos; assert presence rather than exact toString()
                 .andExpect(jsonPath("$.content[0].createdAt").exists())
+                .andExpect(jsonPath("$.content[0].entityId").doesNotExist())
+                .andExpect(jsonPath("$.content[0].payload").exists())
                 .andExpect(jsonPath("$.content[1].message", is("Test Notification 1")));
     }
 
@@ -296,6 +309,151 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .andDo(print())
                 .andExpect(status().isOk()) // Should default to ascending
                 .andExpect(jsonPath("$.content[0].message", is("Test Notification 1"))); // Oldest first
+    }
+
+    @Test
+    void inbox_enrichesFollowAlreadyFollowingFalseThenTrue() throws Exception {
+        notificationRepository.deleteAll();
+        User follower = userRepository.save(TestDataUtil.createTestUser("followerUser"));
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(follower.getUserId())
+                .type(NotificationType.NEW_FOLLOWER)
+                .message(follower.getUsername() + " started following you")
+                .status(NotificationStatus.UNREAD)
+                .payload(new java.util.HashMap<>())
+                .createdAt(Instant.now())
+                .build());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type", is("NEW_FOLLOWER")))
+                .andExpect(jsonPath("$.content[0].initiatorId", is(follower.getUserId().toString())))
+                .andExpect(jsonPath("$.content[0].payload.alreadyFollowing", is(false)))
+                .andExpect(jsonPath("$.content[0].imageUrl").value(nullValue()));
+
+        followRepository.save(Follow.builder()
+                .followerId(testUser.getUserId())
+                .followedId(follower.getUserId())
+                .createdAt(Instant.now())
+                .build());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].payload.alreadyFollowing", is(true)));
+    }
+
+    @Test
+    void inbox_enrichesPartnerPayloadsAndReaction() throws Exception {
+        notificationRepository.deleteAll();
+        UUID requestId = UUID.randomUUID();
+        UUID matchId = UUID.randomUUID();
+        UUID endedMatchId = UUID.randomUUID();
+        UUID activityId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+        User initiator = userRepository.save(TestDataUtil.createTestUser("payloadInitiator"));
+
+        java.util.Map<String, Object> requestPayload = new java.util.HashMap<>();
+        requestPayload.put("requestId", requestId);
+        requestPayload.put("petId", petId);
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.PET_PARTNER_REQUEST)
+                .message("Luna wants to be partners with Max")
+                .status(NotificationStatus.UNREAD)
+                .payload(requestPayload)
+                .createdAt(Instant.now().minusSeconds(40))
+                .build());
+
+        java.util.Map<String, Object> matchPayload = new java.util.HashMap<>();
+        matchPayload.put("matchId", matchId);
+        matchPayload.put("petId", petId);
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.PET_PARTNER_MATCH)
+                .message("Max is now partners with Luna")
+                .status(NotificationStatus.UNREAD)
+                .payload(matchPayload)
+                .createdAt(Instant.now().minusSeconds(30))
+                .build());
+
+        java.util.Map<String, Object> endedPayload = new java.util.HashMap<>();
+        endedPayload.put("matchId", endedMatchId);
+        endedPayload.put("petId", petId);
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.PET_PARTNER_ENDED)
+                .message("Luna and Max are no longer partners")
+                .status(NotificationStatus.UNREAD)
+                .payload(endedPayload)
+                .createdAt(Instant.now().minusSeconds(20))
+                .build());
+
+        java.util.Map<String, Object> reactionPayload = new java.util.HashMap<>();
+        reactionPayload.put("activityId", activityId);
+        reactionPayload.put("reactionType", "LOVE");
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.ACTIVITY_REACTION)
+                .message(initiator.getUsername() + " reacted to your activity")
+                .status(NotificationStatus.UNREAD)
+                .payload(reactionPayload)
+                .createdAt(Instant.now().minusSeconds(10))
+                .build());
+
+        mockMvc.perform(get("/api/notifications").param("sortBy", "createdAt").param("direction", "asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(4)))
+                .andExpect(jsonPath("$.content[0].type", is("PET_PARTNER_REQUEST")))
+                .andExpect(jsonPath("$.content[0].payload.requestId", is(requestId.toString())))
+                .andExpect(jsonPath("$.content[0].payload.petId", is(petId.toString())))
+                .andExpect(jsonPath("$.content[0].payload.requestStatus").doesNotExist())
+                .andExpect(jsonPath("$.content[1].type", is("PET_PARTNER_MATCH")))
+                .andExpect(jsonPath("$.content[1].payload.matchId", is(matchId.toString())))
+                .andExpect(jsonPath("$.content[1].payload.alreadyShared", is(false)))
+                .andExpect(jsonPath("$.content[2].type", is("PET_PARTNER_ENDED")))
+                .andExpect(jsonPath("$.content[2].payload.alreadyShared", is(false)))
+                .andExpect(jsonPath("$.content[3].type", is("ACTIVITY_REACTION")))
+                .andExpect(jsonPath("$.content[3].payload.activityId", is(activityId.toString())))
+                .andExpect(jsonPath("$.content[3].payload.reactionType", is("LOVE")))
+                .andExpect(jsonPath("$.content[*].entityId").doesNotExist());
+    }
+
+    @Test
+    void inbox_matchAlreadySharedTrueAfterActivityExists() throws Exception {
+        notificationRepository.deleteAll();
+        UUID matchId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+        User initiator = userRepository.save(TestDataUtil.createTestUser("shareInitiator"));
+
+        java.util.Map<String, Object> matchPayload = new java.util.HashMap<>();
+        matchPayload.put("matchId", matchId);
+        matchPayload.put("petId", petId);
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.PET_PARTNER_MATCH)
+                .message("Max is now partners with Luna")
+                .status(NotificationStatus.UNREAD)
+                .payload(matchPayload)
+                .createdAt(Instant.now())
+                .build());
+
+        activityRepository.save(Activity.builder()
+                .authorId(testUser.getUserId())
+                .type(ActivityType.MATCHED)
+                .matchId(matchId)
+                .subjectPetId(petId)
+                .partnerPetId(UUID.randomUUID())
+                .build());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].payload.alreadyShared", is(true)));
     }
 
     public void setupSecurityContext(User user) {

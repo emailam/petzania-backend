@@ -114,11 +114,11 @@ public final class TestDataUtil {
         return Notification.builder()
                 .recipientId(recipientId)
                 .initiatorId(recipientId)
-                .entityId(UUID.randomUUID())
                 .type(type)
                 .message(message)
                 .status(status)
                 .createdAt(createdAt)
+                .payload(new java.util.HashMap<>())
                 .build();
     }
 }

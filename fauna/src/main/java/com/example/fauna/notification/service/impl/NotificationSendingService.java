@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -53,9 +55,9 @@ public class NotificationSendingService {
         notificationRepository.save(Notification.builder()
                 .recipientId(event.getRecipientId())
                 .initiatorId(event.getInitiatorId())
-                .entityId(event.getEntityId())
                 .type(event.getType())
                 .message(event.getMessage())
+                .payload(event.getPayload() == null ? new HashMap<>() : new HashMap<>(event.getPayload()))
                 .build());
     }
 }

@@ -113,7 +113,7 @@ public class ActivityService implements IActivityService {
                     .map(User::getUsername)
                     .orElse("Someone");
             notificationPublisher.sendActivityReactionNotification(
-                    activity.getAuthorId(), userId, activityId, username);
+                    activity.getAuthorId(), userId, activityId, username, reactionType);
         }
         return toDto(activity, userId);
     }

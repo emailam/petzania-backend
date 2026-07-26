@@ -8,10 +8,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 
@@ -38,8 +42,10 @@ public class Notification {
     @Column(name = "recipient_id", nullable = false)
     private UUID recipientId;
 
-    @Column(name = "entity_id")
-    private UUID entityId;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payload", columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> payload = new HashMap<>();
 
     @Column(name = "message", nullable = false)
     private String message;
@@ -64,6 +70,9 @@ public class Notification {
     public void onCreate() {
         if (createdAt == null) {
             createdAt = Instant.now();
+        }
+        if (payload == null) {
+            payload = new HashMap<>();
         }
     }
 
