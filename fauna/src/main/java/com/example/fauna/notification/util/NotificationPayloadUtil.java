@@ -9,9 +9,6 @@ public final class NotificationPayloadUtil {
     }
 
     public static UUID asUuid(Object value) {
-        if (value == null) {
-            return null;
-        }
         if (value instanceof UUID uuid) {
             return uuid;
         }

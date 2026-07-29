@@ -57,74 +57,61 @@ public class NotificationEnrichmentService {
         Set<UUID> requestIds = new HashSet<>();
         Set<UUID> matchedMatchIds = new HashSet<>();
         Set<UUID> endedMatchIds = new HashSet<>();
+        // we don't have a list for reaction initiator ids because it doesn't have an action
         Set<UUID> userImageInitiatorIds = new HashSet<>();
         Set<UUID> petImageIds = new HashSet<>();
 
         for (NotificationDTO dto : dtos) {
-            Map<String, Object> payload = dto.getPayload() == null ? new HashMap<>() : dto.getPayload();
-            dto.setPayload(payload);
+            Map<String, Object> payload = dto.getPayload();
             switch (dto.getType()) {
                 case NEW_FOLLOWER -> {
                     followInitiatorIds.add(dto.getInitiatorId());
                     userImageInitiatorIds.add(dto.getInitiatorId());
                 }
-                case ACTIVITY_REACTION -> userImageInitiatorIds.add(dto.getInitiatorId());
+                case ACTIVITY_REACTION -> {
+                    // no action for reaction initiator ids that is why we only need the image id
+                    userImageInitiatorIds.add(dto.getInitiatorId());
+                }
                 case PET_PARTNER_REQUEST -> {
                     UUID requestId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.REQUEST_ID);
-                    if (requestId != null) {
-                        requestIds.add(requestId);
-                    }
+                    requestIds.add(requestId);
+
                     UUID petId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.PET_ID);
-                    if (petId != null) {
-                        petImageIds.add(petId);
-                    }
+                    petImageIds.add(petId);
                 }
                 case PET_PARTNER_MATCH -> {
                     UUID matchId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.MATCH_ID);
-                    if (matchId != null) {
-                        matchedMatchIds.add(matchId);
-                    }
+                    matchedMatchIds.add(matchId);
+
                     UUID petId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.PET_ID);
-                    if (petId != null) {
-                        petImageIds.add(petId);
-                    }
+                    petImageIds.add(petId);
                 }
                 case PET_PARTNER_ENDED -> {
                     UUID matchId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.MATCH_ID);
-                    if (matchId != null) {
-                        endedMatchIds.add(matchId);
-                    }
+                    endedMatchIds.add(matchId);
+
                     UUID petId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.PET_ID);
-                    if (petId != null) {
-                        petImageIds.add(petId);
-                    }
+                    petImageIds.add(petId);
                 }
                 default -> {
                 }
             }
         }
 
-        Set<UUID> alreadyFollowing = followInitiatorIds.isEmpty()
-                ? Set.of()
-                : followRepository.findFollowedIdsAmong(recipientId, followInitiatorIds);
+        Set<UUID> alreadyFollowing = followInitiatorIds.isEmpty() ? Set.of() 
+        : followRepository.findFollowedIdsAmong(recipientId, followInitiatorIds);
 
-        Map<UUID, PetPartnerRequest> requestsById = requestIds.isEmpty()
-                ? Map.of()
-                : requestRepository.findAllById(requestIds).stream()
-                .collect(Collectors.toMap(PetPartnerRequest::getId, Function.identity()));
+        Map<UUID, PetPartnerRequest> requestsById = requestIds.isEmpty() ? Map.of()
+        : requestRepository.findAllById(requestIds).stream().collect(Collectors.toMap(PetPartnerRequest::getId, Function.identity()));
 
         Set<UUID> sharedMatched = loadSharedMatchIds(recipientId, ActivityType.MATCHED, matchedMatchIds);
         Set<UUID> sharedEnded = loadSharedMatchIds(recipientId, ActivityType.RELATIONSHIP_ENDED, endedMatchIds);
 
-        Map<UUID, User> usersById = userImageInitiatorIds.isEmpty()
-                ? Map.of()
-                : userRepository.findAllById(userImageInitiatorIds).stream()
-                .collect(Collectors.toMap(User::getUserId, Function.identity()));
+        Map<UUID, User> usersById = userImageInitiatorIds.isEmpty() ? Map.of()
+        : userRepository.findAllById(userImageInitiatorIds).stream().collect(Collectors.toMap(User::getUserId, Function.identity()));
 
-        Map<UUID, Pet> petsById = petImageIds.isEmpty()
-                ? Map.of()
-                : petRepository.findAllById(petImageIds).stream()
-                .collect(Collectors.toMap(Pet::getPetId, Function.identity()));
+        Map<UUID, Pet> petsById = petImageIds.isEmpty() ? Map.of()
+        : petRepository.findAllById(petImageIds).stream().collect(Collectors.toMap(Pet::getPetId, Function.identity()));
 
         List<UUID> mediaIds = new ArrayList<>();
         Map<UUID, UUID> initiatorToMedia = new HashMap<>();
@@ -132,14 +119,15 @@ public class NotificationEnrichmentService {
 
         for (UUID initiatorId : userImageInitiatorIds) {
             User user = usersById.get(initiatorId);
-            if (user != null && user.getProfilePictureMediaId() != null) {
-                initiatorToMedia.put(initiatorId, user.getProfilePictureMediaId());
-                mediaIds.add(user.getProfilePictureMediaId());
+            if (user.getProfilePictureMediaId() != null) {
+                UUID mediaId = user.getProfilePictureMediaId();
+                initiatorToMedia.put(initiatorId, mediaId);
+                mediaIds.add(mediaId);
             }
         }
         for (UUID petId : petImageIds) {
             Pet pet = petsById.get(petId);
-            if (pet != null && pet.getMyPicturesMediaIds() != null && !pet.getMyPicturesMediaIds().isEmpty()) {
+            if (pet.getMyPicturesMediaIds() != null && !pet.getMyPicturesMediaIds().isEmpty()) {
                 UUID mediaId = pet.getMyPicturesMediaIds().getFirst();
                 petToMedia.put(petId, mediaId);
                 mediaIds.add(mediaId);
@@ -156,37 +144,27 @@ public class NotificationEnrichmentService {
                         alreadyFollowing.contains(dto.getInitiatorId()));
                 case PET_PARTNER_REQUEST -> {
                     UUID requestId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.REQUEST_ID);
-                    PetPartnerRequest request = requestId == null ? null : requestsById.get(requestId);
-                    if (request != null) {
-                        payload.put(NotificationPayloadKeys.REQUEST_STATUS, request.getStatus().name());
-                    } else {
-                        payload.remove(NotificationPayloadKeys.REQUEST_STATUS);
-                    }
+                    PetPartnerRequest request = requestsById.get(requestId);
+                    payload.put(NotificationPayloadKeys.REQUEST_STATUS, request.getStatus().name());
                 }
                 case PET_PARTNER_MATCH -> {
                     UUID matchId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.MATCH_ID);
-                    payload.put(NotificationPayloadKeys.ALREADY_SHARED,
-                            matchId != null && sharedMatched.contains(matchId));
+                    payload.put(NotificationPayloadKeys.ALREADY_SHARED, sharedMatched.contains(matchId));
                 }
                 case PET_PARTNER_ENDED -> {
                     UUID matchId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.MATCH_ID);
-                    payload.put(NotificationPayloadKeys.ALREADY_SHARED,
-                            matchId != null && sharedEnded.contains(matchId));
+                    payload.put(NotificationPayloadKeys.ALREADY_SHARED, sharedEnded.contains(matchId));
                 }
                 default -> {
                 }
             }
 
-            if (dto.getType() == NotificationType.NEW_FOLLOWER
-                    || dto.getType() == NotificationType.ACTIVITY_REACTION) {
+            if (dto.getType() == NotificationType.NEW_FOLLOWER || dto.getType() == NotificationType.ACTIVITY_REACTION) {
                 UUID mediaId = initiatorToMedia.get(dto.getInitiatorId());
                 dto.setImageUrl(mediaId == null ? null : mediaUrlById.get(mediaId));
-            } else if (EnumSet.of(
-                    NotificationType.PET_PARTNER_REQUEST,
-                    NotificationType.PET_PARTNER_MATCH,
-                    NotificationType.PET_PARTNER_ENDED).contains(dto.getType())) {
+            } else if (EnumSet.of(NotificationType.PET_PARTNER_REQUEST, NotificationType.PET_PARTNER_MATCH, NotificationType.PET_PARTNER_ENDED).contains(dto.getType())) {
                 UUID petId = NotificationPayloadUtil.readUuid(payload, NotificationPayloadKeys.PET_ID);
-                UUID mediaId = petId == null ? null : petToMedia.get(petId);
+                UUID mediaId = petToMedia.get(petId);
                 dto.setImageUrl(mediaId == null ? null : mediaUrlById.get(mediaId));
             }
         }

@@ -2,7 +2,6 @@ package com.example.fauna.notification.repository;
 
 
 import com.example.fauna.notification.model.entity.Notification;
-import com.example.fauna.notification.model.enums.NotificationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,8 +18,6 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     Page<Notification> findByRecipientId(UUID recipientId, Pageable pageable);
 
-    int countByRecipientIdAndStatus(UUID recipientId, NotificationStatus status);
-
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Notification n SET n.status = 'READ' WHERE n.notificationId = :notificationId AND n.status = 'UNREAD'")
     int markAsRead(@Param("notificationId") UUID notificationId);
@@ -30,7 +27,6 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     int markAllAsRead(@Param("ownerId") UUID ownerId);
 
     void deleteByNotificationId(UUID notificationId);
-
     
     // Used by the user-deletion cascade (covers notifications received and triggered by the user).
     @Modifying

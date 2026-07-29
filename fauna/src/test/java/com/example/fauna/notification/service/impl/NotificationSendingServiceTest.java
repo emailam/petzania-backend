@@ -19,7 +19,9 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -134,9 +136,11 @@ class NotificationSendingServiceTest {
         assertEquals("sara started following you", captured.getMessage());
         assertEquals(notificationEventDTO.getPayload().get("activityId"),
                 captured.getPayload().get("activityId"));
+        assertTrue(captured.getPayload() != notificationEventDTO.getPayload());
         int sizeBefore = captured.getPayload().size();
         notificationEventDTO.getPayload().put("mutatedAfter", true);
         assertEquals(sizeBefore, captured.getPayload().size());
+        assertFalse(captured.getPayload().containsKey("mutatedAfter"));
     }
 
     @Test

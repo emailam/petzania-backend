@@ -45,7 +45,6 @@ public class NotificationService implements INotificationService {
     }
 
     @Override
-    @Transactional
     public boolean markAsRead(UUID ownerId, UUID notificationId) {
         isUserExists(ownerId);
         Notification notification = notificationRepository.findById(notificationId).orElseThrow(() -> new NotificationNotFound("Notification does not exist"));

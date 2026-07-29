@@ -10,6 +10,13 @@ import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna.notification.repository.NotificationRepository;
+import com.example.fauna.partner.model.entity.PetPartnerRequest;
+import com.example.fauna.partner.model.enums.PartnerRequestStatus;
+import com.example.fauna.partner.repository.PetPartnerRequestRepository;
+import com.example.fauna.pet.model.entity.Pet;
+import com.example.fauna.pet.model.enums.Gender;
+import com.example.fauna.pet.model.enums.PetSpecies;
+import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.user.repository.UserRepository;
@@ -29,6 +36,7 @@ import java.util.stream.IntStream;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -48,6 +56,12 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     @Autowired
     private ActivityRepository activityRepository;
 
+    @Autowired
+    private PetRepository petRepository;
+
+    @Autowired
+    private PetPartnerRequestRepository petPartnerRequestRepository;
+
     private User testUser;
     private Notification testNotification1;
     private Notification testNotification2;
@@ -58,7 +72,7 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
         setupSecurityContext(testUser);
         testNotification1 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.NEW_FOLLOWER,
                 "Test Notification 1", NotificationStatus.UNREAD, Instant.now().minusSeconds(3600)));
-        testNotification2 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.PET_PARTNER_MATCH,
+        testNotification2 = notificationRepository.save(TestDataUtil.createTestNotification(testUser.getUserId(), NotificationType.ACTIVITY_REACTION,
                 "Test Notification 2", NotificationStatus.READ, Instant.now().minusSeconds(1800)));
     }
 
@@ -75,7 +89,7 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .andExpect(jsonPath("$.number", is(0)))
                 .andExpect(jsonPath("$.content[0].message", is("Test Notification 2")))// Most recent first
                 .andExpect(jsonPath("$.content[0].recipientId", is(testUser.getUserId().toString())))
-                .andExpect(jsonPath("$.content[0].type", is(NotificationType.PET_PARTNER_MATCH.toString())))
+                .andExpect(jsonPath("$.content[0].type", is(NotificationType.ACTIVITY_REACTION.toString())))
                 .andExpect(jsonPath("$.content[0].status", is(NotificationStatus.READ.toString())))
                 // DB truncates Instant nanos; assert presence rather than exact toString()
                 .andExpect(jsonPath("$.content[0].createdAt").exists())
@@ -217,8 +231,9 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .andExpect(content().string("All notifications marked as read"));
 
         // Verify all notifications are read
-        long unreadCount = notificationRepository.countByRecipientIdAndStatus(testUser.getUserId(), NotificationStatus.UNREAD);
-        assertEquals(0, unreadCount);
+        assertFalse(notificationRepository.findAll().stream()
+                .filter(n -> n.getRecipientId().equals(testUser.getUserId()))
+                .anyMatch(n -> n.getStatus() == NotificationStatus.UNREAD));
     }
 
     @Test
@@ -346,16 +361,25 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     @Test
     void inbox_enrichesPartnerPayloadsAndReaction() throws Exception {
         notificationRepository.deleteAll();
-        UUID requestId = UUID.randomUUID();
         UUID matchId = UUID.randomUUID();
         UUID endedMatchId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
-        UUID petId = UUID.randomUUID();
         User initiator = userRepository.save(TestDataUtil.createTestUser("payloadInitiator"));
+        Pet pet = petRepository.save(TestDataUtil.createTestPet(
+                initiator.getUserId(), "Luna", PetSpecies.DOG, Gender.FEMALE, 24));
+        Pet recipientPet = petRepository.save(TestDataUtil.createTestPet(
+                testUser.getUserId(), "Max", PetSpecies.DOG, Gender.MALE, 18));
+        PetPartnerRequest request = petPartnerRequestRepository.save(PetPartnerRequest.builder()
+                .fromPetId(pet.getPetId())
+                .toPetId(recipientPet.getPetId())
+                .fromOwnerId(initiator.getUserId())
+                .toOwnerId(testUser.getUserId())
+                .status(PartnerRequestStatus.PENDING)
+                .build());
 
         java.util.Map<String, Object> requestPayload = new java.util.HashMap<>();
-        requestPayload.put("requestId", requestId);
-        requestPayload.put("petId", petId);
+        requestPayload.put("requestId", request.getId());
+        requestPayload.put("petId", pet.getPetId());
         notificationRepository.save(Notification.builder()
                 .recipientId(testUser.getUserId())
                 .initiatorId(initiator.getUserId())
@@ -368,7 +392,7 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
 
         java.util.Map<String, Object> matchPayload = new java.util.HashMap<>();
         matchPayload.put("matchId", matchId);
-        matchPayload.put("petId", petId);
+        matchPayload.put("petId", pet.getPetId());
         notificationRepository.save(Notification.builder()
                 .recipientId(testUser.getUserId())
                 .initiatorId(initiator.getUserId())
@@ -381,7 +405,7 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
 
         java.util.Map<String, Object> endedPayload = new java.util.HashMap<>();
         endedPayload.put("matchId", endedMatchId);
-        endedPayload.put("petId", petId);
+        endedPayload.put("petId", pet.getPetId());
         notificationRepository.save(Notification.builder()
                 .recipientId(testUser.getUserId())
                 .initiatorId(initiator.getUserId())
@@ -409,9 +433,10 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(4)))
                 .andExpect(jsonPath("$.content[0].type", is("PET_PARTNER_REQUEST")))
-                .andExpect(jsonPath("$.content[0].payload.requestId", is(requestId.toString())))
-                .andExpect(jsonPath("$.content[0].payload.petId", is(petId.toString())))
-                .andExpect(jsonPath("$.content[0].payload.requestStatus").doesNotExist())
+                .andExpect(jsonPath("$.content[0].payload.requestId", is(request.getId().toString())))
+                .andExpect(jsonPath("$.content[0].payload.petId", is(pet.getPetId().toString())))
+                .andExpect(jsonPath("$.content[0].payload.requestStatus", is("PENDING")))
+                .andExpect(jsonPath("$.content[0].imageUrl").value(nullValue()))
                 .andExpect(jsonPath("$.content[1].type", is("PET_PARTNER_MATCH")))
                 .andExpect(jsonPath("$.content[1].payload.matchId", is(matchId.toString())))
                 .andExpect(jsonPath("$.content[1].payload.alreadyShared", is(false)))
@@ -424,15 +449,57 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     }
 
     @Test
+    void inbox_requestStatus_liveFlipFromPendingToAccepted() throws Exception {
+        notificationRepository.deleteAll();
+        User initiator = userRepository.save(TestDataUtil.createTestUser("statusFlipInitiator"));
+        Pet fromPet = petRepository.save(TestDataUtil.createTestPet(
+                initiator.getUserId(), "Rex", PetSpecies.DOG, Gender.MALE, 20));
+        Pet toPet = petRepository.save(TestDataUtil.createTestPet(
+                testUser.getUserId(), "Bella", PetSpecies.DOG, Gender.FEMALE, 16));
+        PetPartnerRequest request = petPartnerRequestRepository.save(PetPartnerRequest.builder()
+                .fromPetId(fromPet.getPetId())
+                .toPetId(toPet.getPetId())
+                .fromOwnerId(initiator.getUserId())
+                .toOwnerId(testUser.getUserId())
+                .status(PartnerRequestStatus.PENDING)
+                .build());
+
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("requestId", request.getId());
+        payload.put("petId", fromPet.getPetId());
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.PET_PARTNER_REQUEST)
+                .message("Rex wants to be partners with Bella")
+                .status(NotificationStatus.UNREAD)
+                .payload(payload)
+                .createdAt(Instant.now())
+                .build());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].payload.requestStatus", is("PENDING")));
+
+        request.setStatus(PartnerRequestStatus.ACCEPTED);
+        petPartnerRequestRepository.save(request);
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].payload.requestStatus", is("ACCEPTED")));
+    }
+
+    @Test
     void inbox_matchAlreadySharedTrueAfterActivityExists() throws Exception {
         notificationRepository.deleteAll();
         UUID matchId = UUID.randomUUID();
-        UUID petId = UUID.randomUUID();
         User initiator = userRepository.save(TestDataUtil.createTestUser("shareInitiator"));
+        Pet pet = petRepository.save(TestDataUtil.createTestPet(
+                initiator.getUserId(), "SharePet", PetSpecies.DOG, Gender.MALE, 14));
 
         java.util.Map<String, Object> matchPayload = new java.util.HashMap<>();
         matchPayload.put("matchId", matchId);
-        matchPayload.put("petId", petId);
+        matchPayload.put("petId", pet.getPetId());
         notificationRepository.save(Notification.builder()
                 .recipientId(testUser.getUserId())
                 .initiatorId(initiator.getUserId())
@@ -447,13 +514,111 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
                 .authorId(testUser.getUserId())
                 .type(ActivityType.MATCHED)
                 .matchId(matchId)
-                .subjectPetId(petId)
+                .subjectPetId(pet.getPetId())
                 .partnerPetId(UUID.randomUUID())
                 .build());
 
         mockMvc.perform(get("/api/notifications"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].payload.alreadyShared", is(true)));
+    }
+
+    @Test
+    void inbox_endedAlreadySharedTrueAfterRelationshipEndedActivity() throws Exception {
+        notificationRepository.deleteAll();
+        UUID matchId = UUID.randomUUID();
+        User initiator = userRepository.save(TestDataUtil.createTestUser("endedShareInitiator"));
+        Pet pet = petRepository.save(TestDataUtil.createTestPet(
+                initiator.getUserId(), "EndedPet", PetSpecies.CAT, Gender.FEMALE, 12));
+
+        java.util.Map<String, Object> endedPayload = new java.util.HashMap<>();
+        endedPayload.put("matchId", matchId);
+        endedPayload.put("petId", pet.getPetId());
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(initiator.getUserId())
+                .type(NotificationType.PET_PARTNER_ENDED)
+                .message("A and B are no longer partners")
+                .status(NotificationStatus.UNREAD)
+                .payload(endedPayload)
+                .createdAt(Instant.now())
+                .build());
+
+        activityRepository.save(Activity.builder()
+                .authorId(testUser.getUserId())
+                .type(ActivityType.RELATIONSHIP_ENDED)
+                .matchId(matchId)
+                .subjectPetId(pet.getPetId())
+                .partnerPetId(UUID.randomUUID())
+                .build());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].payload.alreadyShared", is(true)));
+    }
+
+    @Test
+    void softDeletedNotification_hiddenFromInbox_andMarkReadReturns404() throws Exception {
+        notificationRepository.deleteAll();
+        Notification n = notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(testUser.getUserId())
+                .type(NotificationType.NEW_FOLLOWER)
+                .message("will be deleted")
+                .status(NotificationStatus.UNREAD)
+                .payload(new java.util.HashMap<>())
+                .createdAt(Instant.now())
+                .build());
+        UUID id = n.getNotificationId();
+
+        mockMvc.perform(delete("/api/notifications/{notificationId}", id))
+                .andExpect(status().isOk());
+
+        assertTrue(notificationRepository.findById(id).isEmpty());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(put("/api/notifications/mark-read/{notificationId}", id))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void markAsRead_alreadyRead_returns400() throws Exception {
+        mockMvc.perform(put("/api/notifications/mark-read/{notificationId}", testNotification2.getNotificationId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Notification not found or already read"));
+    }
+
+    @Test
+    void inbox_doesNotLeakOtherUsersNotifications() throws Exception {
+        notificationRepository.deleteAll();
+        User other = userRepository.save(TestDataUtil.createTestUser("otherInboxUser"));
+        notificationRepository.save(Notification.builder()
+                .recipientId(other.getUserId())
+                .initiatorId(testUser.getUserId())
+                .type(NotificationType.NEW_FOLLOWER)
+                .message("secret for other")
+                .status(NotificationStatus.UNREAD)
+                .payload(new java.util.HashMap<>())
+                .createdAt(Instant.now())
+                .build());
+        notificationRepository.save(Notification.builder()
+                .recipientId(testUser.getUserId())
+                .initiatorId(other.getUserId())
+                .type(NotificationType.NEW_FOLLOWER)
+                .message("mine")
+                .status(NotificationStatus.UNREAD)
+                .payload(new java.util.HashMap<>())
+                .createdAt(Instant.now())
+                .build());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].message", is("mine")))
+                .andExpect(jsonPath("$.content[*].message", not(hasItem("secret for other"))));
     }
 
     public void setupSecurityContext(User user) {

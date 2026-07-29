@@ -18,6 +18,7 @@ class NotificationPayloadUtilTest {
         assertEquals(id, NotificationPayloadUtil.asUuid(id.toString()));
         assertNull(NotificationPayloadUtil.asUuid(null));
         assertNull(NotificationPayloadUtil.asUuid(""));
+        assertNull(NotificationPayloadUtil.asUuid("   "));
         assertThrows(IllegalArgumentException.class, () -> NotificationPayloadUtil.asUuid("not-a-uuid"));
     }
 
@@ -25,7 +26,9 @@ class NotificationPayloadUtilTest {
     void readUuid_fromPayload() {
         UUID id = UUID.randomUUID();
         assertEquals(id, NotificationPayloadUtil.readUuid(Map.of("k", id.toString()), "k"));
+        assertEquals(id, NotificationPayloadUtil.readUuid(Map.of("k", id), "k"));
         assertNull(NotificationPayloadUtil.readUuid(null, "k"));
         assertNull(NotificationPayloadUtil.readUuid(Map.of(), "k"));
+        assertNull(NotificationPayloadUtil.readUuid(Map.of("k", "  "), "k"));
     }
 }

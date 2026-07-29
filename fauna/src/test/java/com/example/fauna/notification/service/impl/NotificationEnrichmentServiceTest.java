@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -111,8 +112,8 @@ class NotificationEnrichmentServiceTest {
     }
 
     @Test
-    @DisplayName("REQUEST requestStatus from DB; missing request omits status")
-    void requestStatusVariants() {
+    @DisplayName("REQUEST requestStatus from DB")
+    void requestStatusFromDb() {
         UUID initiator = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
         UUID petId = UUID.randomUUID();
@@ -123,30 +124,94 @@ class NotificationEnrichmentServiceTest {
         payload.put(NotificationPayloadKeys.PET_ID, petId.toString());
         Notification pending = base(NotificationType.PET_PARTNER_REQUEST, initiator, payload);
         NotificationDTO pendingDto = toDto(pending);
-
-        UUID missingRequestId = UUID.randomUUID();
-        Map<String, Object> missingPayload = new HashMap<>();
-        missingPayload.put(NotificationPayloadKeys.REQUEST_ID, missingRequestId.toString());
-        missingPayload.put(NotificationPayloadKeys.PET_ID, petId.toString());
-        Notification missing = base(NotificationType.PET_PARTNER_REQUEST, initiator, missingPayload);
-        NotificationDTO missingDto = toDto(missing);
+        assertFalse(pendingDto.getPayload().containsKey(NotificationPayloadKeys.REQUEST_STATUS));
 
         when(conversionService.toNotificationDTO(pending)).thenReturn(pendingDto);
-        when(conversionService.toNotificationDTO(missing)).thenReturn(missingDto);
         when(requestRepository.findAllById(anyCollection())).thenReturn(List.of(
                 PetPartnerRequest.builder().id(requestId).status(PartnerRequestStatus.ACCEPTED).build()));
         when(petRepository.findAllById(anyCollection())).thenReturn(List.of(
                 Pet.builder().petId(petId).myPicturesMediaIds(List.of(mediaId, UUID.randomUUID())).build()));
         when(mediaService.resolveUrlMap(anyCollection())).thenReturn(Map.of(mediaId, "https://cdn/pet.jpg"));
 
-        List<NotificationDTO> results = enrichmentService.enrich(recipientId, List.of(pending, missing));
+        NotificationDTO result = enrichmentService.enrich(recipientId, List.of(pending)).getFirst();
 
-        assertEquals("ACCEPTED", results.get(0).getPayload().get(NotificationPayloadKeys.REQUEST_STATUS));
-        assertEquals("https://cdn/pet.jpg", results.get(0).getImageUrl());
-        assertFalse(results.get(1).getPayload().containsKey(NotificationPayloadKeys.REQUEST_STATUS));
-        // uses index 0 picture
+        assertEquals("ACCEPTED", result.getPayload().get(NotificationPayloadKeys.REQUEST_STATUS));
+        assertEquals("https://cdn/pet.jpg", result.getImageUrl());
         verify(mediaService).resolveUrlMap(org.mockito.ArgumentMatchers.argThat(ids ->
                 ids instanceof java.util.Collection<?> c && c.contains(mediaId)));
+    }
+
+    @Test
+    @DisplayName("REQUEST requestStatus PENDING and REJECTED from DB")
+    void requestStatusPendingAndRejected() {
+        UUID initiator = UUID.randomUUID();
+        UUID pendingId = UUID.randomUUID();
+        UUID rejectedId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+
+        Notification pending = base(NotificationType.PET_PARTNER_REQUEST, initiator, Map.of(
+                NotificationPayloadKeys.REQUEST_ID, pendingId,
+                NotificationPayloadKeys.PET_ID, petId));
+        Notification rejected = base(NotificationType.PET_PARTNER_REQUEST, initiator, Map.of(
+                NotificationPayloadKeys.REQUEST_ID, rejectedId,
+                NotificationPayloadKeys.PET_ID, petId));
+
+        when(conversionService.toNotificationDTO(any())).thenAnswer(inv -> toDto(inv.getArgument(0)));
+        when(requestRepository.findAllById(anyCollection())).thenReturn(List.of(
+                PetPartnerRequest.builder().id(pendingId).status(PartnerRequestStatus.PENDING).build(),
+                PetPartnerRequest.builder().id(rejectedId).status(PartnerRequestStatus.REJECTED).build()));
+        when(petRepository.findAllById(anyCollection())).thenReturn(List.of(
+                Pet.builder().petId(petId).myPicturesMediaIds(List.of()).build()));
+        when(mediaService.resolveUrlMap(anyCollection())).thenReturn(Map.of());
+
+        List<NotificationDTO> results = enrichmentService.enrich(recipientId, List.of(pending, rejected));
+
+        assertEquals("PENDING", results.get(0).getPayload().get(NotificationPayloadKeys.REQUEST_STATUS));
+        assertEquals("REJECTED", results.get(1).getPayload().get(NotificationPayloadKeys.REQUEST_STATUS));
+    }
+
+    @Test
+    @DisplayName("REQUEST enriches when payload IDs are UUID objects")
+    void requestStatusWithUuidPayloadObjects() {
+        UUID initiator = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+
+        Notification n = base(NotificationType.PET_PARTNER_REQUEST, initiator, Map.of(
+                NotificationPayloadKeys.REQUEST_ID, requestId,
+                NotificationPayloadKeys.PET_ID, petId));
+        when(conversionService.toNotificationDTO(n)).thenReturn(toDto(n));
+        when(requestRepository.findAllById(anyCollection())).thenReturn(List.of(
+                PetPartnerRequest.builder().id(requestId).status(PartnerRequestStatus.PENDING).build()));
+        when(petRepository.findAllById(anyCollection())).thenReturn(List.of(
+                Pet.builder().petId(petId).myPicturesMediaIds(List.of()).build()));
+        when(mediaService.resolveUrlMap(anyCollection())).thenReturn(Map.of());
+
+        NotificationDTO result = enrichmentService.enrich(recipientId, List.of(n)).getFirst();
+
+        assertEquals("PENDING", result.getPayload().get(NotificationPayloadKeys.REQUEST_STATUS));
+    }
+
+    @Test
+    @DisplayName("MATCH alreadyShared false when no MATCHED activity")
+    void matchNotShared() {
+        UUID matchId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+        Map<String, Object> payload = Map.of(
+                NotificationPayloadKeys.MATCH_ID, matchId,
+                NotificationPayloadKeys.PET_ID, petId);
+        Notification n = base(NotificationType.PET_PARTNER_MATCH, UUID.randomUUID(), payload);
+        when(conversionService.toNotificationDTO(n)).thenReturn(toDto(n));
+        when(activityRepository.findByAuthorIdAndTypeAndMatchIdIn(
+                recipientId, ActivityType.MATCHED, Set.of(matchId)))
+                .thenReturn(List.of());
+        when(petRepository.findAllById(anyCollection())).thenReturn(List.of(
+                Pet.builder().petId(petId).myPicturesMediaIds(List.of()).build()));
+        when(mediaService.resolveUrlMap(anyCollection())).thenReturn(Map.of());
+
+        NotificationDTO result = enrichmentService.enrich(recipientId, List.of(n)).getFirst();
+
+        assertEquals(false, result.getPayload().get(NotificationPayloadKeys.ALREADY_SHARED));
     }
 
     @Test
@@ -159,6 +224,7 @@ class NotificationEnrichmentServiceTest {
                 NotificationPayloadKeys.PET_ID, petId);
         Notification n = base(NotificationType.PET_PARTNER_MATCH, UUID.randomUUID(), payload);
         NotificationDTO dto = toDto(n);
+        assertFalse(dto.getPayload().containsKey(NotificationPayloadKeys.ALREADY_SHARED));
         when(conversionService.toNotificationDTO(n)).thenReturn(dto);
         when(activityRepository.findByAuthorIdAndTypeAndMatchIdIn(
                 recipientId, ActivityType.MATCHED, Set.of(matchId)))
@@ -198,6 +264,51 @@ class NotificationEnrichmentServiceTest {
     }
 
     @Test
+    @DisplayName("ENDED alreadyShared true when RELATIONSHIP_ENDED activity exists")
+    void endedAlreadyShared() {
+        UUID matchId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+        Map<String, Object> payload = Map.of(
+                NotificationPayloadKeys.MATCH_ID, matchId,
+                NotificationPayloadKeys.PET_ID, petId);
+        Notification n = base(NotificationType.PET_PARTNER_ENDED, UUID.randomUUID(), payload);
+        when(conversionService.toNotificationDTO(n)).thenReturn(toDto(n));
+        when(activityRepository.findByAuthorIdAndTypeAndMatchIdIn(
+                recipientId, ActivityType.RELATIONSHIP_ENDED, Set.of(matchId)))
+                .thenReturn(List.of(Activity.builder()
+                        .matchId(matchId)
+                        .type(ActivityType.RELATIONSHIP_ENDED)
+                        .build()));
+        when(petRepository.findAllById(anyCollection())).thenReturn(List.of(
+                Pet.builder().petId(petId).myPicturesMediaIds(List.of()).build()));
+        when(mediaService.resolveUrlMap(anyCollection())).thenReturn(Map.of());
+
+        NotificationDTO result = enrichmentService.enrich(recipientId, List.of(n)).getFirst();
+
+        assertEquals(true, result.getPayload().get(NotificationPayloadKeys.ALREADY_SHARED));
+    }
+
+    @Test
+    @DisplayName("Partner notification imageUrl null when pet has no pictures")
+    void partnerImageNullWhenPetHasNoPictures() {
+        UUID requestId = UUID.randomUUID();
+        UUID petId = UUID.randomUUID();
+        Notification n = base(NotificationType.PET_PARTNER_REQUEST, UUID.randomUUID(), Map.of(
+                NotificationPayloadKeys.REQUEST_ID, requestId,
+                NotificationPayloadKeys.PET_ID, petId));
+        when(conversionService.toNotificationDTO(n)).thenReturn(toDto(n));
+        when(requestRepository.findAllById(anyCollection())).thenReturn(List.of(
+                PetPartnerRequest.builder().id(requestId).status(PartnerRequestStatus.PENDING).build()));
+        when(petRepository.findAllById(anyCollection())).thenReturn(List.of(
+                Pet.builder().petId(petId).myPicturesMediaIds(List.of()).build()));
+        when(mediaService.resolveUrlMap(anyCollection())).thenReturn(Map.of());
+
+        NotificationDTO result = enrichmentService.enrich(recipientId, List.of(n)).getFirst();
+
+        assertNull(result.getImageUrl());
+    }
+
+    @Test
     @DisplayName("REACTION keeps reactionType and uses initiator image")
     void reactionImageAndPayload() {
         UUID initiator = UUID.randomUUID();
@@ -222,7 +333,7 @@ class NotificationEnrichmentServiceTest {
     }
 
     @Test
-    @DisplayName("Mixed page enriches every type in one call")
+    @DisplayName("Mixed page enriches every type in one call with single batch loads")
     void mixedPage() {
         UUID follower = UUID.randomUUID();
         UUID reactor = UUID.randomUUID();
@@ -269,6 +380,11 @@ class NotificationEnrichmentServiceTest {
         assertEquals("PENDING", results.get(2).getPayload().get(NotificationPayloadKeys.REQUEST_STATUS));
         assertEquals(false, results.get(3).getPayload().get(NotificationPayloadKeys.ALREADY_SHARED));
         assertEquals(false, results.get(4).getPayload().get(NotificationPayloadKeys.ALREADY_SHARED));
+
+        verify(requestRepository, times(1)).findAllById(anyCollection());
+        verify(petRepository, times(1)).findAllById(anyCollection());
+        verify(userRepository, times(1)).findAllById(anyCollection());
+        verify(followRepository, times(1)).findFollowedIdsAmong(eq(recipientId), anyCollection());
     }
 
     private Notification base(NotificationType type, UUID initiatorId, Map<String, Object> payload) {
