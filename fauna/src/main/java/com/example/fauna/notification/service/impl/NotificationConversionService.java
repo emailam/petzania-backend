@@ -7,6 +7,8 @@ import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
+
 @Service
 @AllArgsConstructor
 @Transactional
@@ -15,13 +17,15 @@ public class NotificationConversionService implements INotificationConversionSer
     public NotificationDTO toNotificationDTO(Notification notification) {
         return NotificationDTO.builder()
                 .notificationId(notification.getNotificationId())
+                .initiatorId(notification.getInitiatorId())
                 .recipientId(notification.getRecipientId())
-                .entityId(notification.getEntityId())
                 .type(notification.getType())
                 .message(notification.getMessage())
                 .status(notification.getStatus())
                 .createdAt(notification.getCreatedAt())
-                .initiatorId(notification.getInitiatorId())
+                .payload(notification.getPayload() == null
+                        ? new HashMap<>()
+                        : new HashMap<>(notification.getPayload()))
                 .build();
     }
 }

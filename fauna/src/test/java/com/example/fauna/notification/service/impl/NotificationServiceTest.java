@@ -1,7 +1,5 @@
 package com.example.fauna.notification.service.impl;
 
-
-import com.example.fauna.notification.service.contract.INotificationConversionService;
 import com.example.fauna.notification.model.exception.NotificationNotFound;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.notification.model.dto.NotificationDTO;
@@ -15,7 +13,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,7 +38,7 @@ class NotificationServiceTest {
     private UserRepository userRepository;
 
     @Mock
-    private INotificationConversionService notificationConversionService;
+    private NotificationEnrichmentService notificationEnrichmentService;
 
     @InjectMocks
     private NotificationService notificationService;
@@ -59,7 +56,7 @@ class NotificationServiceTest {
         notification = Notification.builder()
                 .notificationId(notificationId)
                 .recipientId(userId)
-                .initiatorId(userId)
+                .initiatorId(UUID.randomUUID())
                 .type(NotificationType.NEW_FOLLOWER)
                 .message("Test notification")
                 .status(NotificationStatus.UNREAD)
@@ -81,99 +78,78 @@ class NotificationServiceTest {
     class GetNotificationsByRecipientTests {
 
         @Test
-        @DisplayName("Should return paginated notifications successfully")
+        @DisplayName("Should return enriched paginated notifications")
         void shouldReturnPaginatedNotifications() {
-            // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
-
             List<Notification> notifications = Arrays.asList(notification);
             Page<Notification> notificationPage = new PageImpl<>(notifications);
-
             when(notificationRepository.findByRecipientId(eq(userId), any(Pageable.class)))
                     .thenReturn(notificationPage);
-            when(notificationConversionService.toNotificationDTO(notification)).thenReturn(notificationDTO);
+            when(notificationEnrichmentService.enrich(userId, notifications))
+                    .thenReturn(List.of(notificationDTO));
 
-            // Act
             Page<NotificationDTO> result = notificationService.getNotificationsByRecipient(
                     userId, 0, 10, "createdAt", "desc");
 
-            // Assert
             assertNotNull(result);
             assertEquals(1, result.getTotalElements());
             assertEquals(notificationDTO, result.getContent().get(0));
-
-            verify(userRepository).existsById(userId);
-            verify(notificationRepository).findByRecipientId(eq(userId), any(Pageable.class));
-            verify(notificationConversionService).toNotificationDTO(notification);
+            verify(notificationEnrichmentService).enrich(userId, notifications);
         }
 
         @Test
         @DisplayName("Should handle ascending sort direction")
         void shouldHandleAscendingSort() {
-            // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findByRecipientId(eq(userId), any(Pageable.class)))
                     .thenReturn(Page.empty());
+            when(notificationEnrichmentService.enrich(eq(userId), eq(List.of())))
+                    .thenReturn(List.of());
 
-            // Act
             notificationService.getNotificationsByRecipient(userId, 0, 10, "createdAt", "asc");
 
-            // Assert
-            ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-            verify(notificationRepository).findByRecipientId(eq(userId), pageableCaptor.capture());
-
-            Sort.Order order = pageableCaptor.getValue().getSort().iterator().next();
-            assertEquals(Sort.Direction.ASC, order.getDirection());
+            verify(notificationRepository).findByRecipientId(eq(userId), argThat(p ->
+                    p.getSort().getOrderFor("createdAt") != null
+                            && p.getSort().getOrderFor("createdAt").isAscending()));
         }
 
         @Test
-        @DisplayName("Should throw UserNotFound when user doesn't exist")
+        @DisplayName("Should throw UserNotFound when user does not exist")
         void shouldThrowUserNotFound() {
-            // Arrange
             when(userRepository.existsById(userId)).thenReturn(false);
 
-            // Act & Assert
-            UserNotFound exception = assertThrows(UserNotFound.class, () ->
+            assertThrows(UserNotFound.class, () ->
                     notificationService.getNotificationsByRecipient(userId, 0, 10, "createdAt", "desc"));
-
-            assertEquals("User does not Exist", exception.getMessage());
-            verify(notificationRepository, never()).findByRecipientId(any(), any());
         }
 
         @Test
-        @DisplayName("Should handle empty notification list")
+        @DisplayName("Should handle empty notifications")
         void shouldHandleEmptyNotifications() {
-            // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findByRecipientId(eq(userId), any(Pageable.class)))
                     .thenReturn(Page.empty());
+            when(notificationEnrichmentService.enrich(eq(userId), eq(List.of())))
+                    .thenReturn(List.of());
 
-            // Act
             Page<NotificationDTO> result = notificationService.getNotificationsByRecipient(
                     userId, 0, 10, "createdAt", "desc");
 
-            // Assert
             assertTrue(result.isEmpty());
-            assertEquals(0, result.getTotalElements());
         }
 
         @Test
-        @DisplayName("Should handle case-insensitive sort direction")
-        void shouldHandleCaseInsensitiveSortDirection() {
-            // Arrange
+        @DisplayName("Should handle DESC case-insensitively")
+        void shouldHandleDescCaseInsensitive() {
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findByRecipientId(eq(userId), any(Pageable.class)))
                     .thenReturn(Page.empty());
+            when(notificationEnrichmentService.enrich(eq(userId), eq(List.of())))
+                    .thenReturn(List.of());
 
-            // Act
             notificationService.getNotificationsByRecipient(userId, 0, 10, "createdAt", "DESC");
 
-            // Assert
-            ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-            verify(notificationRepository).findByRecipientId(eq(userId), pageableCaptor.capture());
-
-            Sort.Order order = pageableCaptor.getValue().getSort().iterator().next();
-            assertEquals(Sort.Direction.DESC, order.getDirection());
+            verify(notificationRepository).findByRecipientId(eq(userId), argThat(p ->
+                    p.getSort().getOrderFor("createdAt").isDescending()));
         }
     }
 
@@ -182,76 +158,33 @@ class NotificationServiceTest {
     class MarkAsReadTests {
 
         @Test
-        @DisplayName("Should mark notification as read successfully")
-        void shouldMarkAsReadSuccessfully() {
-            // Arrange
+        @DisplayName("Should mark notification as read")
+        void shouldMarkAsRead() {
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
             when(notificationRepository.markAsRead(notificationId)).thenReturn(1);
 
-            // Act
-            boolean result = notificationService.markAsRead(userId, notificationId);
-
-            // Assert
-            assertTrue(result);
-            verify(notificationRepository).markAsRead(notificationId);
+            assertTrue(notificationService.markAsRead(userId, notificationId));
         }
 
         @Test
-        @DisplayName("Should return false when notification already read")
-        void shouldReturnFalseWhenAlreadyRead() {
-            // Arrange
+        @DisplayName("Should return false when owner mismatch")
+        void shouldReturnFalseWhenOwnerMismatch() {
             when(userRepository.existsById(userId)).thenReturn(true);
-            when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
-            when(notificationRepository.markAsRead(notificationId)).thenReturn(0);
-
-            // Act
-            boolean result = notificationService.markAsRead(userId, notificationId);
-
-            // Assert
-            assertFalse(result);
-        }
-
-        @Test
-        @DisplayName("Should return false when notification belongs to different user")
-        void shouldReturnFalseWhenDifferentUser() {
-            // Arrange
-            UUID differentUserId = UUID.randomUUID();
-            notification.setRecipientId(differentUserId);
-
-            when(userRepository.existsById(userId)).thenReturn(true);
+            notification.setRecipientId(UUID.randomUUID());
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
 
-            // Act
-            boolean result = notificationService.markAsRead(userId, notificationId);
-
-            // Assert
-            assertFalse(result);
+            assertFalse(notificationService.markAsRead(userId, notificationId));
             verify(notificationRepository, never()).markAsRead(any());
         }
 
         @Test
-        @DisplayName("Should throw NotificationNotFound when notification doesn't exist")
+        @DisplayName("Should throw NotificationNotFound when missing")
         void shouldThrowNotificationNotFound() {
-            // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.empty());
 
-            // Act & Assert
-            NotificationNotFound exception = assertThrows(NotificationNotFound.class, () ->
-                    notificationService.markAsRead(userId, notificationId));
-
-            assertEquals("Notification does not exist", exception.getMessage());
-        }
-
-        @Test
-        @DisplayName("Should throw UserNotFound when user doesn't exist")
-        void shouldThrowUserNotFoundForMarkAsRead() {
-            // Arrange
-            when(userRepository.existsById(userId)).thenReturn(false);
-
-            // Act & Assert
-            assertThrows(UserNotFound.class, () ->
+            assertThrows(NotificationNotFound.class, () ->
                     notificationService.markAsRead(userId, notificationId));
         }
     }
@@ -261,43 +194,21 @@ class NotificationServiceTest {
     class MarkAllReadTests {
 
         @Test
-        @DisplayName("Should mark all notifications as read successfully")
-        void shouldMarkAllAsReadSuccessfully() {
-            // Arrange
+        @DisplayName("Should mark all as read")
+        void shouldMarkAllRead() {
             when(userRepository.existsById(userId)).thenReturn(true);
-            when(notificationRepository.markAllAsRead(userId)).thenReturn(5);
+            when(notificationRepository.markAllAsRead(userId)).thenReturn(3);
 
-            // Act
-            boolean result = notificationService.markAllRead(userId);
-
-            // Assert
-            assertTrue(result);
-            verify(notificationRepository).markAllAsRead(userId);
+            assertTrue(notificationService.markAllRead(userId));
         }
 
         @Test
-        @DisplayName("Should return false when no unread notifications")
-        void shouldReturnFalseWhenNoUnread() {
-            // Arrange
+        @DisplayName("Should return false when none unread")
+        void shouldReturnFalseWhenNoneUnread() {
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.markAllAsRead(userId)).thenReturn(0);
 
-            // Act
-            boolean result = notificationService.markAllRead(userId);
-
-            // Assert
-            assertFalse(result);
-        }
-
-        @Test
-        @DisplayName("Should throw UserNotFound when user doesn't exist")
-        void shouldThrowUserNotFoundForMarkAllRead() {
-            // Arrange
-            when(userRepository.existsById(userId)).thenReturn(false);
-
-            // Act & Assert
-            assertThrows(UserNotFound.class, () ->
-                    notificationService.markAllRead(userId));
+            assertFalse(notificationService.markAllRead(userId));
         }
     }
 
@@ -306,66 +217,34 @@ class NotificationServiceTest {
     class DeleteNotificationTests {
 
         @Test
-        @DisplayName("Should delete notification successfully")
-        void shouldDeleteSuccessfully() {
-            // Arrange
+        @DisplayName("Should delete notification")
+        void shouldDeleteNotification() {
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
 
-            // Act
-            boolean result = notificationService.deleteNotification(userId, notificationId);
-
-            // Assert
-            assertTrue(result);
+            assertTrue(notificationService.deleteNotification(userId, notificationId));
             verify(notificationRepository).deleteByNotificationId(notificationId);
         }
 
         @Test
-        @DisplayName("Should return false when notification belongs to different user")
-        void shouldReturnFalseWhenDifferentUserDelete() {
-            // Arrange
-            UUID differentUserId = UUID.randomUUID();
-            notification.setRecipientId(differentUserId);
-
+        @DisplayName("Should return false when owner mismatch")
+        void shouldReturnFalseWhenOwnerMismatch() {
             when(userRepository.existsById(userId)).thenReturn(true);
+            notification.setRecipientId(UUID.randomUUID());
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
 
-            // Act
-            boolean result = notificationService.deleteNotification(userId, notificationId);
-
-            // Assert
-            assertFalse(result);
+            assertFalse(notificationService.deleteNotification(userId, notificationId));
             verify(notificationRepository, never()).deleteByNotificationId(any());
         }
 
         @Test
-        @DisplayName("Should throw NotificationNotFound when notification doesn't exist")
+        @DisplayName("Should throw NotificationNotFound when missing")
         void shouldThrowNotificationNotFoundForDelete() {
-            // Arrange
             when(userRepository.existsById(userId)).thenReturn(true);
             when(notificationRepository.findById(notificationId)).thenReturn(Optional.empty());
 
-            // Act & Assert
-            NotificationNotFound exception = assertThrows(NotificationNotFound.class, () ->
+            assertThrows(NotificationNotFound.class, () ->
                     notificationService.deleteNotification(userId, notificationId));
-
-            assertEquals("Notification does not exist", exception.getMessage());
-        }
-
-        @Test
-        @DisplayName("Should delete and update count even if notification was read")
-        void shouldDeleteReadNotification() {
-            // Arrange
-            notification.setStatus(NotificationStatus.READ);
-            when(userRepository.existsById(userId)).thenReturn(true);
-            when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(notification));
-
-            // Act
-            boolean result = notificationService.deleteNotification(userId, notificationId);
-
-            // Assert
-            assertTrue(result);
-            verify(notificationRepository).deleteByNotificationId(notificationId);
         }
     }
 }

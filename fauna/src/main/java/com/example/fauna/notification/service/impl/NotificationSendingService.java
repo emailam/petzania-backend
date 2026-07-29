@@ -9,9 +9,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@Transactional
 public class NotificationSendingService {
 
     private final NotificationRepository notificationRepository;
@@ -20,7 +23,6 @@ public class NotificationSendingService {
     /**
      * Partner paths: notification must persist or the caller transaction fails.
      */
-    @Transactional
     public void sendNotificationStrict(NotificationEventDTO event) {
         persist(event);
     }
@@ -28,19 +30,12 @@ public class NotificationSendingService {
     /**
      * Follow / activity reaction: main action may succeed even if notify fails.
      */
-    @Transactional
     public void sendNotificationBestEffort(NotificationEventDTO event) {
         try {
             persist(event);
         } catch (Exception ex) {
             log.error("notification failed", ex);
         }
-    }
-
-    /** @deprecated use {@link #sendNotificationBestEffort} or {@link #sendNotificationStrict} */
-    @Transactional
-    public void sendNotification(NotificationEventDTO event) {
-        sendNotificationBestEffort(event);
     }
 
     private void persist(NotificationEventDTO event) {
@@ -53,9 +48,9 @@ public class NotificationSendingService {
         notificationRepository.save(Notification.builder()
                 .recipientId(event.getRecipientId())
                 .initiatorId(event.getInitiatorId())
-                .entityId(event.getEntityId())
                 .type(event.getType())
                 .message(event.getMessage())
+                .payload(event.getPayload() == null ? new HashMap<>() : new HashMap<>(event.getPayload()))
                 .build());
     }
 }

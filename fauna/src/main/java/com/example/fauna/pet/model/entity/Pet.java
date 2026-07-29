@@ -62,6 +62,7 @@ public class Pet {
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "pets_pictures_media_ids", joinColumns = @JoinColumn(name = "pet_id"))
     @Column(name = "picture_media_id")
+    @OrderColumn(name = "pictures_order")
     private List<UUID> myPicturesMediaIds;
 
     @Column(name = "user_id", nullable = false)

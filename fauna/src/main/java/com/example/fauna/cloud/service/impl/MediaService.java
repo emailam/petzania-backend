@@ -61,6 +61,22 @@ public class MediaService {
         return urls.isEmpty() ? null : urls.getFirst();
     }
 
+    public Map<UUID, String> resolveUrlMap(Collection<UUID> mediaIds) {
+        if (mediaIds == null || mediaIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Media> mediaById = mediaRepository.findAllById(mediaIds).stream()
+                .collect(Collectors.toMap(Media::getMediaId, Function.identity()));
+        Map<UUID, String> urls = new HashMap<>();
+        for (UUID mediaId : mediaIds) {
+            Media media = mediaById.get(mediaId);
+            if (media != null) {
+                urls.put(mediaId, cloudStorageConfig.getCdnUrl() + "/" + media.getKey());
+            }
+        }
+        return urls;
+    }
+
     public List<String> resolveUrls(List<UUID> mediaIds) {
         if (mediaIds == null || mediaIds.isEmpty()) {
             return List.of();

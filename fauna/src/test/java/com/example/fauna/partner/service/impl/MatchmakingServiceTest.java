@@ -239,7 +239,8 @@ class MatchmakingServiceTest {
         PartnerRequestDTO dto = matchmakingService.createRequest(u1, req(p1, p2));
 
         assertNotNull(dto.getRequestId());
-        verify(notificationPublisher).sendPartnerRequestNotification(eq(u2), eq(u1), eq(p1), eq("Rex"));
+        verify(notificationPublisher).sendPartnerRequestNotification(
+                eq(u2), eq(u1), eq(saved.getId()), eq(p1), eq("Rex"), eq("Bella"));
         verify(feedCache).evict(p1);
         verify(feedCache).evict(p2);
     }
@@ -272,7 +273,8 @@ class MatchmakingServiceTest {
 
         assertEquals(PartnerRequestStatus.ACCEPTED, result.getStatus());
         verify(requestRepository).cancelOtherPendingForPets(eq(requestId), eq(Set.of(p1, p2)));
-        verify(notificationPublisher, times(2)).sendPartnerMatchNotification(any(), any(), any(), anyString());
+        verify(notificationPublisher, times(2)).sendPartnerMatchNotification(
+                any(), any(), any(), any(), anyString(), anyString());
         verify(feedCache).evictAll();
     }
 
@@ -308,7 +310,8 @@ class MatchmakingServiceTest {
         matchmakingService.endMatch(u1, matchId);
 
         verify(feedCache).evictAll();
-        verify(notificationPublisher).sendPartnerEndedNotification(eq(u2), eq(u1), eq(p1), eq("Rex"));
+        verify(notificationPublisher).sendPartnerEndedNotification(
+                eq(u2), eq(u1), eq(matchId), eq(p1), eq("Rex"), eq("Bella"));
     }
 
     private void stubValidPair() {

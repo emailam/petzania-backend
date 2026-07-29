@@ -130,7 +130,7 @@ public class SocialService implements ISocialService {
                     .build());
         }
 
-        notificationPublisher.sendNewFollowerNotification(followerId, followedId, newFollow.getId(), follower.getUsername());
+        notificationPublisher.sendNewFollowerNotification(followerId, followedId, follower.getUsername());
         return socialConversionService.mapToFollowDTO(newFollow);
     }
 

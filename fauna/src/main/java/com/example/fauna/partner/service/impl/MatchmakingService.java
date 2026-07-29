@@ -162,7 +162,8 @@ public class MatchmakingService implements IMatchmakingService {
         feedCache.evict(fromPetId);
         feedCache.evict(toPetId);
 
-        notificationPublisher.sendPartnerRequestNotification(toOwnerId, userId, fromPetId, fromPet.getName());
+        notificationPublisher.sendPartnerRequestNotification(
+                toOwnerId, userId, request.getId(), fromPetId, fromPet.getName(), toPet.getName());
 
         return conversionService.mapToRequestDTO(request, fromPet, toPet);
     }
@@ -213,9 +214,9 @@ public class MatchmakingService implements IMatchmakingService {
         feedCache.evictAll();
 
         notificationPublisher.sendPartnerMatchNotification(
-                request.getFromOwnerId(), userId, toPet.getPetId(), toPet.getName());
+                request.getFromOwnerId(), userId, match.getId(), toPet.getPetId(), toPet.getName(), fromPet.getName());
         notificationPublisher.sendPartnerMatchNotification(
-                userId, request.getFromOwnerId(), fromPet.getPetId(), fromPet.getName());
+                userId, request.getFromOwnerId(), match.getId(), fromPet.getPetId(), fromPet.getName(), toPet.getName());
 
         return conversionService.mapToRequestDTO(request, fromPet, toPet);
     }
@@ -313,7 +314,7 @@ public class MatchmakingService implements IMatchmakingService {
         Pet myPet = petA.getUserId().equals(userId) ? petA : petB;
         Pet partnerPet = petA.getUserId().equals(userId) ? petB : petA;
         notificationPublisher.sendPartnerEndedNotification(
-                otherOwnerId, userId, myPet.getPetId(), myPet.getName());
+                otherOwnerId, userId, matchId, myPet.getPetId(), myPet.getName(), partnerPet.getName());
 
         return conversionService.mapToMatchDTO(match, myPet.getPetId(), partnerPet);
     }

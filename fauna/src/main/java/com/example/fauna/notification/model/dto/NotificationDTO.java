@@ -9,6 +9,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Data
@@ -19,10 +21,12 @@ public class NotificationDTO {
     private UUID notificationId;
     private UUID initiatorId;
     private UUID recipientId;
-    private UUID entityId;
     private NotificationType type;
     @Size(max = 255, message = "Message must not exceed 255 characters.")
     private String message;
     private NotificationStatus status;
     private Instant createdAt;
+    private String imageUrl;
+    @Builder.Default
+    private Map<String, Object> payload = new HashMap<>();
 }
