@@ -1,6 +1,5 @@
 package com.example.fauna.activity.model.dto;
 
-import com.example.fauna._common.annotation.ValidEnum;
 import com.example.fauna.activity.model.enums.ActivityType;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -16,7 +15,6 @@ import java.util.UUID;
 @AllArgsConstructor
 public class ShareActivityDTO {
     @NotNull
-    @ValidEnum(enumClass = ActivityType.class)
     private ActivityType type;
 
     private UUID matchId;

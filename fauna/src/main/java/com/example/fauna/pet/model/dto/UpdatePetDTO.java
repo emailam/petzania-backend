@@ -1,7 +1,6 @@
 package com.example.fauna.pet.model.dto;
 
 import com.example.fauna.cloud.constant.CloudConstants;
-import com.example.fauna._common.annotation.ValidEnum;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -28,7 +27,6 @@ public class UpdatePetDTO {
     @Size(max = 255, message = "Description must not exceed 255 characters.")
     private String description;
 
-    @ValidEnum(enumClass = Gender.class, message = "Invalid gender value.")
     private Gender gender;
 
     @Past(message = "Date of birth must be in the past.")
@@ -37,7 +35,6 @@ public class UpdatePetDTO {
     @Size(max = 64, message = "Breed must not exceed 64 characters.")
     private String breed;
 
-    @ValidEnum(enumClass = PetSpecies.class, message = "Invalid species value.")
     private PetSpecies species;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)

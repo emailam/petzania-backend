@@ -1,7 +1,6 @@
 package com.example.fauna.pet.model.dto;
 
 import com.example.fauna.cloud.constant.CloudConstants;
-import com.example.fauna._common.annotation.ValidEnum;
 import com.example.fauna.pet.model.enums.PetSpecies;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.validation.ValidBreedForSpecies;
@@ -35,7 +34,6 @@ public class PetDTO {
     private String description;
 
     @NotNull(message = "Gender is required.")
-    @ValidEnum(enumClass = Gender.class, message = "Invalid gender value.")
     private Gender gender;
 
     @NotNull(message = "Date of birth is required.")
@@ -50,7 +48,6 @@ public class PetDTO {
     private String breed;
 
     @NotNull(message = "Species is required.")
-    @ValidEnum(enumClass = PetSpecies.class, message = "Invalid species value.")
     private PetSpecies species;
 
     @Builder.Default

@@ -343,6 +343,7 @@ public class UserService implements IUserService {
             throw new UserAlreadySystematicallyBlocked("User is blocked already");
         } else {
             user.setBlocked(true);
+            userCoreCacheService.evict(user.getUserId());
             sendDeactivationMessage(user.getEmail());
         }
     }
@@ -352,6 +353,7 @@ public class UserService implements IUserService {
         User user = userRepository.findByEmailIgnoreCase(systemBlockUserDTO.getEmail()).orElseThrow(() -> new UserNotFound("User does not exist"));
         if (user.isBlocked()) {
             user.setBlocked(false);
+            userCoreCacheService.evict(user.getUserId());
         } else {
             throw new UserAlreadySystematicallyUnblocked(("User is unblocked already"));
         }

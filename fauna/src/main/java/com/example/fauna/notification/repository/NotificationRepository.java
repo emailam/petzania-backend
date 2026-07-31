@@ -32,4 +32,11 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     @Modifying
     @Query("UPDATE Notification n SET n.deletedAt = :now WHERE (n.recipientId = :userId OR n.initiatorId = :userId) AND n.deletedAt IS NULL")
     void softDeleteByUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying
+    @Query(value = """
+            UPDATE notifications SET deleted_at = :now
+            WHERE deleted_at IS NULL AND payload->>'petId' = CAST(:petId AS text)
+            """, nativeQuery = true)
+    void softDeleteByPetId(@Param("petId") UUID petId, @Param("now") Instant now);
 }

@@ -4,6 +4,7 @@ import com.example.fauna.activity.repository.ActivityReactionRepository;
 import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.partner.service.impl.PartnerFeedCache;
 import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
@@ -43,6 +44,7 @@ public class PetService implements IPetService {
     private final PetPartnerRequestRepository petPartnerRequestRepository;
     private final ActivityRepository activityRepository;
     private final ActivityReactionRepository activityReactionRepository;
+    private final NotificationRepository notificationRepository;
     private final PartnerFeedCache partnerFeedCache;
 
     @Override
@@ -129,6 +131,7 @@ public class PetService implements IPetService {
         petPartnerRequestRepository.cancelPendingForPets(petIds);
         activityReactionRepository.softDeleteOnActivitiesReferencingPet(petId, now);
         activityRepository.softDeleteByReferencedPet(petId, now);
+        notificationRepository.softDeleteByPetId(petId, now);
         partnerFeedCache.evict(petId);
         petRepository.deleteById(petId);
     }
