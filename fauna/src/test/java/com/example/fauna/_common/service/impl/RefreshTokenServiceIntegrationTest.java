@@ -56,6 +56,31 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void deleteExpiredTokens_removesOnlyExpiredAndClearsCache() {
+        RevokedToken expired = new RevokedToken();
+        expired.setToken("expired-revoked-token");
+        expired.setTokenType(RevokedTokenType.REFRESH);
+        expired.setExpirationTime(new Date(System.currentTimeMillis() - 60_000L));
+        revokedTokenRepository.save(expired);
+
+        RevokedToken active = new RevokedToken();
+        active.setToken("active-revoked-token");
+        active.setTokenType(RevokedTokenType.REFRESH);
+        active.setExpirationTime(new Date(System.currentTimeMillis() + 86_400_000L));
+        revokedTokenRepository.save(active);
+
+        assertTrue(refreshTokenService.isTokenRevoked("expired-revoked-token"));
+
+        refreshTokenService.deleteExpiredTokens();
+
+        assertFalse(revokedTokenRepository.findByToken("expired-revoked-token").isPresent());
+        assertTrue(revokedTokenRepository.findByToken("active-revoked-token").isPresent());
+        // @CacheEvict(allEntries = true) — stale cached true must not survive cleanup
+        assertFalse(refreshTokenService.isTokenRevoked("expired-revoked-token"));
+        assertTrue(refreshTokenService.isTokenRevoked("active-revoked-token"));
+    }
+
+    @Test
     void logout_revokesAccessToken_andStoresType() throws Exception {
         User user = userService.saveUser(TestDataUtil.createTestUser("revokedAccessUser"));
         String accessToken = obtainAccessToken(user.getEmail(), DEFAULT_PASSWORD);

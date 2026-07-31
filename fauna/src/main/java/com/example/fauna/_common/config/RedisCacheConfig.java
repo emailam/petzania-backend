@@ -37,8 +37,8 @@ public class RedisCacheConfig {
                 .withCacheConfiguration(REVOKED_TOKENS_CACHE_NAME, refreshTokenConfig)
                 .withCacheConfiguration(APP_CONFIG_CACHE_NAME, appConfigCacheConfig)
                 .withCacheConfiguration(PETS_CACHE_NAME, petsConfig)
-                .withCacheConfiguration(USER_CORE_CACHE_NAME, userCoreConfig)
                 .withCacheConfiguration(PARTNER_FEED_CACHE_NAME, partnerFeedConfig)
+                .withCacheConfiguration(USER_CORE_CACHE_NAME, userCoreConfig)
                 .build();
     }
 
