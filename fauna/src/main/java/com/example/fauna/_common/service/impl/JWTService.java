@@ -82,7 +82,6 @@ public class JWTService {
     }
 
     public Key getKey() {
-        // Replace with a secure key
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         return Keys.hmacShaKeyFor(keyBytes);
     }
@@ -133,7 +132,6 @@ public class JWTService {
             return extractExpiration(token).before(new Date());
         } catch (io.jsonwebtoken.ExpiredJwtException ex) {
             // If the JWT is expired
-            log.warn("token expired");
             return true;
         }
     }
