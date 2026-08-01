@@ -28,6 +28,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -224,6 +226,62 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isNoContent());
 
         authAs(follower);
+        mockMvc.perform(get("/api/activities/feed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void deleteActivity_byAuthor_softDeletesReactions() throws Exception {
+        User author = createUser("delauth3");
+        User reactor = createUser("delreac3");
+        UUID activityId = shareNewPet(author);
+
+        authAs(reactor);
+        mockMvc.perform(put("/api/activities/" + activityId + "/reactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(UpdateActivityReactionDTO.builder()
+                                .reactionType(ActivityReactionType.LOVE)
+                                .build())))
+                .andExpect(status().isOk());
+
+        authAs(author);
+        mockMvc.perform(delete("/api/activities/" + activityId))
+                .andExpect(status().isNoContent());
+
+        Integer softDeleted = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM activity_reactions WHERE activity_id = ? AND deleted_at IS NOT NULL",
+                Integer.class,
+                activityId);
+        Integer stillActive = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM activity_reactions WHERE activity_id = ? AND deleted_at IS NULL",
+                Integer.class,
+                activityId);
+        assertEquals(1, softDeleted);
+        assertEquals(0, stillActive);
+    }
+
+    @Test
+    void blockFollowedAuthor_removesFollowAndDropsTheirActivityFromFeed() throws Exception {
+        User author = createUser("blkfeedauth");
+        User viewer = createUser("blkfeedview");
+        followRepository.save(Follow.builder()
+                .followerId(viewer.getUserId())
+                .followedId(author.getUserId())
+                .build());
+        UUID activityId = shareNewPet(author);
+
+        authAs(viewer);
+        mockMvc.perform(get("/api/activities/feed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].activityId").value(activityId.toString()));
+
+        mockMvc.perform(post("/api/friends/block/" + author.getUserId()))
+                .andExpect(status().isCreated());
+
+        assertFalse(followRepository.existsByFollowerIdAndFollowedId(viewer.getUserId(), author.getUserId()));
+
         mockMvc.perform(get("/api/activities/feed"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));

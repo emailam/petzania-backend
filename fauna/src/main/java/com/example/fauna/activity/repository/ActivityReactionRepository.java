@@ -81,6 +81,13 @@ public interface ActivityReactionRepository extends JpaRepository<ActivityReacti
     @Modifying
     @Query("""
             UPDATE ActivityReaction r SET r.deletedAt = :now
+            WHERE r.deletedAt IS NULL AND r.activityId = :activityId
+            """)
+    void softDeleteByActivityId(@Param("activityId") UUID activityId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("""
+            UPDATE ActivityReaction r SET r.deletedAt = :now
             WHERE r.deletedAt IS NULL
               AND r.activityId IN (SELECT a.id FROM Activity a WHERE a.authorId = :userId)
             """)
