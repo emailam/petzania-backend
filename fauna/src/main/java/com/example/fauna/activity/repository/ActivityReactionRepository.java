@@ -47,6 +47,7 @@ public interface ActivityReactionRepository extends JpaRepository<ActivityReacti
             """,
             countQuery = """
             SELECT COUNT(*) FROM activity_reactions r
+            JOIN users u ON u.user_id = r.user_id AND u.deleted_at IS NULL
             WHERE r.activity_id = :activityId
               AND r.deleted_at IS NULL
               AND NOT EXISTS (
