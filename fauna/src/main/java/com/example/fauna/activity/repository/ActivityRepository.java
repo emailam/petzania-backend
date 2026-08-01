@@ -26,14 +26,8 @@ public interface ActivityRepository extends JpaRepository<Activity, UUID> {
     @Query("""
             SELECT a FROM Activity a
             WHERE a.authorId IN :authorIds
-              AND NOT EXISTS (
-                    SELECT 1 FROM Block b
-                    WHERE (b.blockerId = :viewerId AND b.blockedId = a.authorId)
-                       OR (b.blockerId = a.authorId AND b.blockedId = :viewerId)
-              )
             """)
     Page<Activity> findFeedForViewer(
-            @Param("viewerId") UUID viewerId,
             @Param("authorIds") Collection<UUID> authorIds,
             Pageable pageable);
 

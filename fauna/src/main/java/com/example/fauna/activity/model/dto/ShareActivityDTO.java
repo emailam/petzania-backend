@@ -17,6 +17,8 @@ public class ShareActivityDTO {
     @NotNull
     private ActivityType type;
 
+    // null for new pet
     private UUID matchId;
+    // null for match / ended
     private UUID subjectPetId;
 }

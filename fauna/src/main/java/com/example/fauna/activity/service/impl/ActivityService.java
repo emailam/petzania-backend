@@ -34,6 +34,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +75,7 @@ public class ActivityService implements IActivityService {
         if (!activity.getAuthorId().equals(authorId)) {
             throw new UserAccessDenied("Only the author can delete this activity");
         }
+        reactionRepository.softDeleteByActivityId(activityId, Instant.now());
         activityRepository.delete(activity);
     }
 
@@ -84,7 +86,7 @@ public class ActivityService implements IActivityService {
             return Page.empty(PageRequest.of(page, size));
         }
         Page<Activity> activities = activityRepository.findFeedForViewer(
-                viewerId, following, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                following, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return activities.map(a -> toDto(a, viewerId));
     }
 
@@ -222,14 +224,6 @@ public class ActivityService implements IActivityService {
         User partnerOwner = activity.getPartnerOwnerId() == null ? null
                 : userRepository.findById(activity.getPartnerOwnerId()).orElse(null);
 
-        List<PetDTO> siblings = List.of();
-        if (activity.getType() == ActivityType.NEW_PET && activity.getSubjectPetId() != null) {
-            siblings = petRepository.findByUserId(activity.getAuthorId()).stream()
-                    .filter(p -> !p.getPetId().equals(activity.getSubjectPetId()))
-                    .map(petConversionService::mapToPetDTO)
-                    .toList();
-        }
-
         Map<ActivityReactionType, Long> counts = reactionCounts(activity.getId());
         ActivityReactionType viewerReaction = reactionRepository
                 .findByActivityIdAndUserId(activity.getId(), viewerId)
@@ -237,7 +231,7 @@ public class ActivityService implements IActivityService {
                 .orElse(null);
 
         return conversionService.mapToActivityDTO(
-                activity, author, subjectPet, partnerPet, partnerOwner, siblings, counts, viewerReaction);
+                activity, author, subjectPet, partnerPet, partnerOwner, counts, viewerReaction);
     }
 
     private Map<ActivityReactionType, Long> reactionCounts(UUID activityId) {

@@ -48,7 +48,7 @@ public class ActivityController {
     @RateLimit
     public ResponseEntity<Page<ActivityDTO>> getFeed(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "10") int size) {
         UUID userId = SecurityUtils.getCurrentUser().getUserId();
         return ResponseEntity.ok(activityService.getFeed(userId, page, size));
     }

@@ -47,6 +47,7 @@ public interface ActivityReactionRepository extends JpaRepository<ActivityReacti
             """,
             countQuery = """
             SELECT COUNT(*) FROM activity_reactions r
+            JOIN users u ON u.user_id = r.user_id AND u.deleted_at IS NULL
             WHERE r.activity_id = :activityId
               AND r.deleted_at IS NULL
               AND NOT EXISTS (
@@ -77,6 +78,13 @@ public interface ActivityReactionRepository extends JpaRepository<ActivityReacti
     @Modifying
     @Query("UPDATE ActivityReaction r SET r.deletedAt = :now WHERE r.userId = :userId AND r.deletedAt IS NULL")
     void softDeleteByUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("""
+            UPDATE ActivityReaction r SET r.deletedAt = :now
+            WHERE r.deletedAt IS NULL AND r.activityId = :activityId
+            """)
+    void softDeleteByActivityId(@Param("activityId") UUID activityId, @Param("now") Instant now);
 
     @Modifying
     @Query("""
