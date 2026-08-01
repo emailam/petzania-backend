@@ -23,13 +23,19 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -1024,5 +1030,196 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].userId").value(kept.getUserId().toString()));
+    }
+
+    @Test
+    void shareNewPet_concurrentDoubleShare_oneRow() throws Exception {
+        User author = createUser("concshr");
+        Pet subject = createPet(author.getUserId(), Gender.MALE);
+        String body = objectMapper.writeValueAsString(ShareActivityDTO.builder()
+                .type(ActivityType.NEW_PET)
+                .subjectPetId(subject.getPetId())
+                .build());
+
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2);
+        AtomicInteger created = new AtomicInteger();
+
+        Runnable task = () -> {
+            try {
+                start.await(30, TimeUnit.SECONDS);
+                authAs(author);
+                MvcResult result = mockMvc.perform(post("/api/activities/share")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                        .andReturn();
+                if (result.getResponse().getStatus() == 201) {
+                    created.incrementAndGet();
+                }
+            } catch (Exception ignored) {
+                // uniqueness race may surface as exception; DB assert is source of truth
+            } finally {
+                done.countDown();
+            }
+        };
+
+        Thread t1 = new Thread(task);
+        Thread t2 = new Thread(task);
+        t1.start();
+        t2.start();
+        start.countDown();
+        assertTrue(done.await(30, TimeUnit.SECONDS));
+
+        Integer rows = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM activities
+                WHERE author_id = ? AND type = 'NEW_PET' AND subject_pet_id = ? AND deleted_at IS NULL
+                """,
+                Integer.class,
+                author.getUserId(),
+                subject.getPetId());
+        assertEquals(1, rows);
+        assertTrue(created.get() >= 1);
+    }
+
+    @Test
+    void react_concurrentDoubleFirstReact_oneRow() throws Exception {
+        User author = createUser("concrct");
+        User reactor = createUser("concreac");
+        UUID activityId = shareNewPet(author);
+        String body = reactionBody(ActivityReactionType.LIKE);
+
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2);
+        AtomicInteger ok = new AtomicInteger();
+
+        Runnable task = () -> {
+            try {
+                start.await(30, TimeUnit.SECONDS);
+                authAs(reactor);
+                MvcResult result = mockMvc.perform(put("/api/activities/" + activityId + "/reactions")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                        .andReturn();
+                if (result.getResponse().getStatus() == 200) {
+                    ok.incrementAndGet();
+                }
+            } catch (Exception ignored) {
+                // uniqueness race may surface as exception; DB assert is source of truth
+            } finally {
+                done.countDown();
+            }
+        };
+
+        Thread t1 = new Thread(task);
+        Thread t2 = new Thread(task);
+        t1.start();
+        t2.start();
+        start.countDown();
+        assertTrue(done.await(30, TimeUnit.SECONDS));
+
+        Integer rows = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM activity_reactions
+                WHERE activity_id = ? AND user_id = ? AND deleted_at IS NULL
+                """,
+                Integer.class,
+                activityId,
+                reactor.getUserId());
+        assertEquals(1, rows);
+        assertTrue(ok.get() >= 1);
+    }
+
+    @Test
+    void getFeed_sizeZeroOrNegative_badRequest() throws Exception {
+        User viewer = createUser("pgfeed0");
+        authAs(viewer);
+
+        mockMvc.perform(get("/api/activities/feed").param("page", "0").param("size", "0"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/activities/feed").param("page", "0").param("size", "-1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getReactors_sizeZero_badRequest() throws Exception {
+        User author = createUser("pgreact");
+        UUID activityId = shareNewPet(author);
+        authAs(author);
+
+        mockMvc.perform(get("/api/activities/" + activityId + "/reactions")
+                        .param("page", "0")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/activities/" + activityId + "/reactions")
+                        .param("page", "0")
+                        .param("size", "-1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getFeed_largeSize_returnsOk() throws Exception {
+        User author = createUser("pglarge");
+        User follower = createUser("pgfolow");
+        followRepository.save(Follow.builder()
+                .followerId(follower.getUserId())
+                .followedId(author.getUserId())
+                .build());
+        shareNewPet(author);
+        shareNewPet(author);
+        shareNewPet(author);
+
+        authAs(follower);
+        String feed = mockMvc.perform(get("/api/activities/feed").param("page", "0").param("size", "100"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(objectMapper.readTree(feed).get("content").size() <= 100);
+    }
+
+    @Test
+    void shareNewPet_setsCreatedAtNearNow() throws Exception {
+        User author = createUser("timeauth");
+        Pet subject = createPet(author.getUserId(), Gender.MALE);
+        Instant before = Instant.now().minusSeconds(5);
+
+        authAs(author);
+        String shared = mockMvc.perform(post("/api/activities/share")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ShareActivityDTO.builder()
+                                .type(ActivityType.NEW_PET)
+                                .subjectPetId(subject.getPetId())
+                                .build())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.createdAt").exists())
+                .andReturn().getResponse().getContentAsString();
+
+        Instant createdAt = Instant.parse(objectMapper.readTree(shared).get("createdAt").asText());
+        Instant after = Instant.now().plusSeconds(5);
+        assertFalse(createdAt.isBefore(before));
+        assertFalse(createdAt.isAfter(after));
+        assertTrue(Duration.between(createdAt, Instant.now()).abs().getSeconds() < 5);
+    }
+
+    @Test
+    void react_setsReactionCreatedAtNearNow() throws Exception {
+        User author = createUser("timerect");
+        User reactor = createUser("timereac");
+        UUID activityId = shareNewPet(author);
+        Instant before = Instant.now().minusSeconds(5);
+
+        reactAs(reactor, activityId, ActivityReactionType.LIKE);
+
+        authAs(author);
+        String reactors = mockMvc.perform(get("/api/activities/" + activityId + "/reactions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].createdAt").exists())
+                .andReturn().getResponse().getContentAsString();
+
+        Instant createdAt = Instant.parse(
+                objectMapper.readTree(reactors).get("content").get(0).get("createdAt").asText());
+        Instant after = Instant.now().plusSeconds(5);
+        assertFalse(createdAt.isBefore(before));
+        assertFalse(createdAt.isAfter(after));
+        assertTrue(Duration.between(createdAt, Instant.now()).abs().getSeconds() < 5);
     }
 }
