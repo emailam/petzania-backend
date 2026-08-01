@@ -22,8 +22,10 @@ public class ActivityDTO {
     private Instant createdAt;
     private ActivityAuthorDTO author;
 
-    // match / ended (partner* null for NEW_PET)
+    // new_pet and match/ended
     private PetDTO subjectPet;
+    
+    // match / ended (partner* null for NEW_PET)
     private PetDTO partnerPet;
     private ActivityAuthorDTO partnerOwner;
 
