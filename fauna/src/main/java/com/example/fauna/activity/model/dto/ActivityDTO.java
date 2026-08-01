@@ -9,7 +9,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,12 +19,15 @@ import java.util.UUID;
 public class ActivityDTO {
     private UUID activityId;
     private ActivityType type;
+    private Instant createdAt;
     private ActivityAuthorDTO author;
+
+    // match / ended (partner* null for NEW_PET)
     private PetDTO subjectPet;
     private PetDTO partnerPet;
     private ActivityAuthorDTO partnerOwner;
-    private List<PetDTO> siblingPets;
+
+    // reactions
     private Map<ActivityReactionType, Long> reactionCounts;
     private ActivityReactionType viewerReaction;
-    private Instant createdAt;
 }

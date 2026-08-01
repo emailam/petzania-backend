@@ -93,7 +93,7 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
                         .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("NEW_PET"))
-                .andExpect(jsonPath("$.siblingPets.length()").value(1))
+                .andExpect(jsonPath("$.subjectPet.petId").value(subject.getPetId().toString()))
                 .andReturn().getResponse().getContentAsString();
         String activityId = objectMapper.readTree(first).get("activityId").asText();
 

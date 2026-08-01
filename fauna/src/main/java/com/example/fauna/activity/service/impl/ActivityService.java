@@ -222,14 +222,6 @@ public class ActivityService implements IActivityService {
         User partnerOwner = activity.getPartnerOwnerId() == null ? null
                 : userRepository.findById(activity.getPartnerOwnerId()).orElse(null);
 
-        List<PetDTO> siblings = List.of();
-        if (activity.getType() == ActivityType.NEW_PET && activity.getSubjectPetId() != null) {
-            siblings = petRepository.findByUserId(activity.getAuthorId()).stream()
-                    .filter(p -> !p.getPetId().equals(activity.getSubjectPetId()))
-                    .map(petConversionService::mapToPetDTO)
-                    .toList();
-        }
-
         Map<ActivityReactionType, Long> counts = reactionCounts(activity.getId());
         ActivityReactionType viewerReaction = reactionRepository
                 .findByActivityIdAndUserId(activity.getId(), viewerId)
@@ -237,7 +229,7 @@ public class ActivityService implements IActivityService {
                 .orElse(null);
 
         return conversionService.mapToActivityDTO(
-                activity, author, subjectPet, partnerPet, partnerOwner, siblings, counts, viewerReaction);
+                activity, author, subjectPet, partnerPet, partnerOwner, counts, viewerReaction);
     }
 
     private Map<ActivityReactionType, Long> reactionCounts(UUID activityId) {

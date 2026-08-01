@@ -13,7 +13,6 @@ import com.example.fauna.user.model.entity.User;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Map;
 
 @Service
@@ -41,7 +40,6 @@ public class ActivityConversionService implements IActivityConversionService {
             PetDTO subjectPet,
             PetDTO partnerPet,
             User partnerOwner,
-            List<PetDTO> siblingPets,
             Map<ActivityReactionType, Long> reactionCounts,
             ActivityReactionType viewerReaction) {
         return ActivityDTO.builder()
@@ -51,7 +49,6 @@ public class ActivityConversionService implements IActivityConversionService {
                 .subjectPet(subjectPet)
                 .partnerPet(partnerPet)
                 .partnerOwner(mapAuthor(partnerOwner))
-                .siblingPets(siblingPets)
                 .reactionCounts(reactionCounts)
                 .viewerReaction(viewerReaction)
                 .createdAt(activity.getCreatedAt())
