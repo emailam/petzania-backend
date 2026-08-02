@@ -263,11 +263,13 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
                 arguments(HttpMethod.GET, "/api/payment/status", "ADMIN", ExpectedSecurity.ALLOWED),
 
                 // admin create/delete — SUPER_ADMIN only
+                // (delete allow path covered with real JWT in AdminControllerIntegrationTests;
+                //  mock user is not AdminPrincipal)
                 arguments(HttpMethod.POST, "/api/admin/create", "ADMIN", ExpectedSecurity.FORBIDDEN),
                 arguments(HttpMethod.POST, "/api/admin/create", "SUPER_ADMIN", ExpectedSecurity.ALLOWED),
                 arguments(HttpMethod.POST, "/api/admin/create", "USER", ExpectedSecurity.FORBIDDEN),
                 arguments(HttpMethod.DELETE, "/api/admin/delete/00000000-0000-0000-0000-000000000001", "ADMIN", ExpectedSecurity.FORBIDDEN),
-                arguments(HttpMethod.DELETE, "/api/admin/delete/00000000-0000-0000-0000-000000000001", "SUPER_ADMIN", ExpectedSecurity.ALLOWED),
+                arguments(HttpMethod.DELETE, "/api/admin/delete/00000000-0000-0000-0000-000000000001", "USER", ExpectedSecurity.FORBIDDEN),
 
                 // config PUT — SUPER_ADMIN only (allow path covered with real JWT; mock user is not AdminPrincipal)
                 arguments(HttpMethod.PUT, "/api/config/maintenance", "ADMIN", ExpectedSecurity.FORBIDDEN),
