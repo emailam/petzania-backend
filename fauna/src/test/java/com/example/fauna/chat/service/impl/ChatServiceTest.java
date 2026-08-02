@@ -65,6 +65,7 @@ class ChatServiceTest {
         when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.empty());
         when(chatRepository.save(any())).thenReturn(chat);
         when(userChatRepository.existsByChatIdAndUserId(any(), any())).thenReturn(false);
+        when(userChatRepository.saveAndFlush(any(UserChat.class))).thenAnswer(inv -> inv.getArgument(0));
         when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
 
         ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
@@ -160,6 +161,30 @@ class ChatServiceTest {
         assertNotNull(result);
         verify(chatRepository, times(1)).save(any());
         verify(chatRepository, times(2)).findByUsers(user1Id, user2Id);
+    }
+
+    @Test
+    void createChatIfNotExists_userChatDuplicate_continues() {
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Chat chat = Chat.builder().chatId(chatId).user1Id(user1Id).user2Id(user2Id).build();
+        ChatDTO chatDTO = new ChatDTO();
+
+        when(userRepository.existsById(user1Id)).thenReturn(true);
+        when(userRepository.existsById(user2Id)).thenReturn(true);
+        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
+        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
+        when(userChatRepository.existsByChatIdAndUserId(chatId, user1Id)).thenReturn(false);
+        when(userChatRepository.existsByChatIdAndUserId(chatId, user2Id)).thenReturn(false);
+        when(userChatRepository.saveAndFlush(any(UserChat.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate user chat"));
+        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+
+        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
+
+        assertNotNull(result);
+        verify(userChatRepository, times(2)).saveAndFlush(any(UserChat.class));
     }
 
     @Test

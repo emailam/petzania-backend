@@ -17,8 +17,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -181,5 +185,59 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isForbidden());
 
         assertTrue(userChatRepository.existsById(userBChatAB.getUserChatId()));
+    }
+
+    @Test
+    void createChatIfNotExists_concurrentDoubleCreate_oneChatBothOk() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2);
+        AtomicInteger created = new AtomicInteger();
+
+        Runnable task = () -> {
+            try {
+                start.await(30, TimeUnit.SECONDS);
+                authAs(userA);
+                MvcResult result = mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
+                        .andReturn();
+                if (result.getResponse().getStatus() == 201) {
+                    created.incrementAndGet();
+                }
+            } catch (Exception ignored) {
+                // uniqueness race handled in service; DB assert is source of truth
+            } finally {
+                done.countDown();
+            }
+        };
+
+        Thread t1 = new Thread(task);
+        Thread t2 = new Thread(task);
+        t1.start();
+        t2.start();
+        start.countDown();
+        assertTrue(done.await(30, TimeUnit.SECONDS));
+
+        Integer chatRows = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM chats
+                WHERE deleted_at IS NULL
+                  AND ((user1_id = ? AND user2_id = ?) OR (user1_id = ? AND user2_id = ?))
+                """,
+                Integer.class,
+                userA.getUserId(), userC.getUserId(),
+                userC.getUserId(), userA.getUserId());
+        Integer userChatRows = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM user_chats uc
+                JOIN chats c ON c.chat_id = uc.chat_id
+                WHERE uc.deleted_at IS NULL AND c.deleted_at IS NULL
+                  AND ((c.user1_id = ? AND c.user2_id = ?) OR (c.user1_id = ? AND c.user2_id = ?))
+                """,
+                Integer.class,
+                userA.getUserId(), userC.getUserId(),
+                userC.getUserId(), userA.getUserId());
+
+        assertEquals(1, chatRows);
+        assertEquals(2, userChatRows);
+        assertEquals(2, created.get());
     }
 }

@@ -68,12 +68,16 @@ public class ChatService implements IChatService {
 
         for (UUID participantId : List.of(user1Id, user2Id)) {
             if (!userChatRepository.existsByChatIdAndUserId(chat.getChatId(), participantId)) {
-                userChatRepository.save(UserChat.builder()
-                        .chatId(chat.getChatId())
-                        .userId(participantId)
-                        .pinned(false)
-                        .muted(false)
-                        .build());
+                try {
+                    userChatRepository.saveAndFlush(UserChat.builder()
+                            .chatId(chat.getChatId())
+                            .userId(participantId)
+                            .pinned(false)
+                            .muted(false)
+                            .build());
+                } catch (DataIntegrityViolationException ignored) {
+                    // concurrent create already inserted this inbox row
+                }
             }
         }
 
