@@ -29,11 +29,12 @@ public class AdminControllerIntegrationTests extends IntegrationTestBase {
 
     private String superAdminToken;
     private String adminToken;
+    private UUID superAdminId;
 
     @BeforeEach
     public void setup() throws Exception {
-        Admin superAdmin = AdminTestData.createSuperAdmin("superAdminA");
-        adminService.saveAdmin(superAdmin);
+        Admin superAdmin = adminService.saveAdmin(AdminTestData.createSuperAdmin("superAdminA"));
+        superAdminId = superAdmin.getAdminId();
         superAdminToken = obtainAdminToken(superAdmin.getUsername(), DEFAULT_PASSWORD);
 
         Admin admin = AdminTestData.createAdmin("adminA");
@@ -181,6 +182,14 @@ public class AdminControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    public void testDeleteAdminById_Self_ShouldReturnForbidden() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/admin/delete/{id}", superAdminId)
+                        .header("Authorization", superAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(MockMvcResultMatchers.status().isForbidden());
+    }
+
+    @Test
     public void testDeleteAdminById_AsRegularAdmin_ShouldReturnForbidden() throws Exception {
         Admin adminToDelete = AdminTestData.createAdmin("adminB");
         Admin savedAdmin = adminService.saveAdmin(adminToDelete);
@@ -206,6 +215,31 @@ public class AdminControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.tokenDTO").exists())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.adminId").value(admin.getAdminId().toString()));
+    }
+
+    @Test
+    public void testAdminLogin_WrongPassword_ShouldReturnBadRequest() throws Exception {
+        Admin admin = AdminTestData.createAdmin("adminB");
+        adminService.saveAdmin(admin);
+
+        LoginAdminDTO loginAdminDTO = new LoginAdminDTO();
+        loginAdminDTO.setUsername(admin.getUsername());
+        loginAdminDTO.setPassword("WrongPass123!");
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginAdminDTO)))
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+    }
+
+    @Test
+    public void testGetAllAdmins_AsAdmin_ShouldReturnOk() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/admin/get-all")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[?(@.username=='superAdminA')]").exists())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[?(@.username=='adminA')]").exists());
     }
 
     @Test
@@ -274,6 +308,77 @@ public class AdminControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(adminLogoutDTO)))
                 .andExpect(MockMvcResultMatchers.status().isOk());
+    }
+
+    @Test
+    public void testAdminLogout_MissingRefresh_ShouldReturnUnauthorized() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/logout")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AdminLogoutDTO("adminA", null))))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+    }
+
+    @Test
+    public void testAdminLogout_ThenRefresh_ShouldFail() throws Exception {
+        Admin admin = AdminTestData.createAdmin("adminB");
+        adminService.saveAdmin(admin);
+
+        LoginAdminDTO loginAdminDTO = new LoginAdminDTO();
+        loginAdminDTO.setUsername(admin.getUsername());
+        loginAdminDTO.setPassword(DEFAULT_PASSWORD);
+
+        MvcResult loginResult = mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginAdminDTO)))
+                .andReturn();
+
+        JsonNode tokens = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("tokenDTO");
+        String accessToken = tokens.get("accessToken").asText();
+        String refreshToken = tokens.get("refreshToken").asText();
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/logout")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AdminLogoutDTO(admin.getUsername(), refreshToken))))
+                .andExpect(MockMvcResultMatchers.status().isOk());
+
+        RefreshTokenDTO refreshTokenDTO = new RefreshTokenDTO();
+        refreshTokenDTO.setRefreshToken(refreshToken);
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(refreshTokenDTO)))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+    }
+
+    @Test
+    public void testAdminLogout_ThenAccess_ShouldFail() throws Exception {
+        Admin admin = AdminTestData.createAdmin("adminB");
+        adminService.saveAdmin(admin);
+
+        LoginAdminDTO loginAdminDTO = new LoginAdminDTO();
+        loginAdminDTO.setUsername(admin.getUsername());
+        loginAdminDTO.setPassword(DEFAULT_PASSWORD);
+
+        MvcResult loginResult = mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginAdminDTO)))
+                .andReturn();
+
+        JsonNode tokens = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("tokenDTO");
+        String accessToken = tokens.get("accessToken").asText();
+        String refreshToken = tokens.get("refreshToken").asText();
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/admin/logout")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AdminLogoutDTO(admin.getUsername(), refreshToken))))
+                .andExpect(MockMvcResultMatchers.status().isOk());
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/admin/get-all")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
     }
 
     @Test

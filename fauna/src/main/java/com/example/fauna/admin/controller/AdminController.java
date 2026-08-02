@@ -104,7 +104,8 @@ public class AdminController {
     @DeleteMapping("/delete/{id}")
     @RateLimit
     public ResponseEntity<Void> deleteAdminById(@PathVariable("id") UUID adminId) {
-        adminService.deleteById(adminId);
+        AdminPrincipal principal = (AdminPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        adminService.deleteById(adminId, principal.getAdminId());
         return ResponseEntity.noContent().build();
     }
 

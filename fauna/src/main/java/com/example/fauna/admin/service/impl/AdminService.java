@@ -126,7 +126,10 @@ public class AdminService implements IAdminService {
     }
 
     @Override
-    public void deleteById(UUID adminId) {
+    public void deleteById(UUID adminId, UUID currentAdminId) {
+        if (adminId.equals(currentAdminId)) {
+            throw new UserAccessDenied("You cannot delete your own account");
+        }
         if (!adminRepository.existsById(adminId)) {
             throw new AdminNotFound("Admin not found with ID: " + adminId);
         }
