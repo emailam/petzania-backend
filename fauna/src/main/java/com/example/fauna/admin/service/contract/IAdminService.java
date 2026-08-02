@@ -25,7 +25,7 @@ public interface IAdminService {
 
     Admin saveAdmin(Admin admin);
 
-    void deleteById(UUID adminId);
+    void deleteById(UUID adminId, UUID currentAdminId);
 
     TokenDTO refreshToken(String refreshToken);
 }

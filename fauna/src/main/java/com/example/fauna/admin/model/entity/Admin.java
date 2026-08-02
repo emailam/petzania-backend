@@ -21,8 +21,7 @@ import java.util.UUID;
 @Table(
         name = "admins",
         indexes = {
-                @Index(name = "idx_admin_username", columnList = "username"),
-                @Index(name = "idx_admin_role", columnList = "role")
+                @Index(name = "idx_admin_username", columnList = "username")
         }
 )
 @SQLDelete(sql = "UPDATE admins SET deleted_at = now() WHERE admin_id = ?")

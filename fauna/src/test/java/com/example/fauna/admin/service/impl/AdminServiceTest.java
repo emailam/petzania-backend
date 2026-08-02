@@ -16,6 +16,7 @@ import com.example.fauna.admin.model.exception.AdminUsernameAlreadyExists;
 import com.example.fauna.admin.model.misc.AdminPrincipal;
 import com.example.fauna.admin.repository.AdminRepository;
 import com.example.fauna.admin.service.contract.IAdminConversionService;
+import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -25,6 +26,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -80,6 +82,26 @@ class AdminServiceTest {
     }
 
     @Test
+    void login_superAdmin_usesRoleSuperAdmin() {
+        LoginAdminDTO dto = new LoginAdminDTO();
+        dto.setUsername("super");
+        dto.setPassword("pass");
+        Admin admin = Admin.builder().adminId(UUID.randomUUID()).username("super").password("pass").role(AdminRole.SUPER_ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        Authentication auth = mock(Authentication.class);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(auth.getPrincipal()).thenReturn(principal);
+        when(jwtService.generateAccessToken("super", "ROLE_SUPER_ADMIN")).thenReturn("access");
+        when(jwtService.generateRefreshToken("super", "ROLE_SUPER_ADMIN")).thenReturn("refresh");
+
+        AdminResponseLoginDTO result = adminService.login(dto);
+
+        assertEquals("access", result.getTokenDTO().getAccessToken());
+        verify(jwtService).generateAccessToken("super", "ROLE_SUPER_ADMIN");
+        verify(jwtService).generateRefreshToken("super", "ROLE_SUPER_ADMIN");
+    }
+
+    @Test
     void login_badCredentials_throws() {
         LoginAdminDTO dto = new LoginAdminDTO();
         dto.setUsername("admin");
@@ -108,6 +130,25 @@ class AdminServiceTest {
     @Test
     void refreshToken_null_throws() {
         assertThrows(RefreshTokenNotValid.class, () -> adminService.refreshToken(null));
+    }
+
+    @Test
+    void refreshToken_blank_throws() {
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.refreshToken("   "));
+    }
+
+    @Test
+    void refreshToken_notRefreshTyp_throws() {
+        when(jwtService.isRefreshToken("access")).thenReturn(false);
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.refreshToken("access"));
+    }
+
+    @Test
+    void refreshToken_jwtException_throws() {
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
+        when(jwtService.extractEmail("refresh")).thenThrow(new JwtException("bad"));
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.refreshToken("refresh"));
     }
 
     @Test
@@ -150,6 +191,12 @@ class AdminServiceTest {
     }
 
     @Test
+    void getAllAdmins_empty() {
+        when(adminRepository.findAll()).thenReturn(List.of());
+        assertTrue(adminService.getAllAdmins().isEmpty());
+    }
+
+    @Test
     void logout_success() {
         AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
         Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
@@ -159,6 +206,69 @@ class AdminServiceTest {
         when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(refreshTokenService.saveToken("refresh")).thenReturn(true);
+        assertDoesNotThrow(() -> adminService.logout(dto, principal, null));
+        verify(refreshTokenService).saveToken("refresh");
+    }
+
+    @Test
+    void logout_blankRefresh_throws() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("admin", "  ");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.logout(dto, new AdminPrincipal(admin), null));
+        verify(refreshTokenService, never()).saveToken(any());
+    }
+
+    @Test
+    void logout_nonAdminRole_throws() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        when(jwtService.extractEmail("refresh")).thenReturn("admin");
+        when(jwtService.extractRole("refresh")).thenReturn("ROLE_USER");
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.logout(dto, new AdminPrincipal(admin), null));
+        verify(refreshTokenService, never()).saveToken(any());
+    }
+
+    @Test
+    void logout_jwtException_throws() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        when(jwtService.extractEmail("refresh")).thenThrow(new JwtException("bad"));
+        assertThrows(RefreshTokenNotValid.class, () -> adminService.logout(dto, new AdminPrincipal(admin), null));
+        verify(refreshTokenService, never()).saveToken(any());
+    }
+
+    @Test
+    void logout_withAccessToken_revokesBoth() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        when(jwtService.extractEmail("refresh")).thenReturn("admin");
+        when(jwtService.extractRole("refresh")).thenReturn("ROLE_ADMIN");
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
+        when(refreshTokenService.saveToken("refresh")).thenReturn(true);
+        when(jwtService.isAccessToken("access")).thenReturn(true);
+        when(refreshTokenService.isTokenRevoked("access")).thenReturn(false);
+        when(refreshTokenService.saveToken("access")).thenReturn(true);
+
+        assertDoesNotThrow(() -> adminService.logout(dto, principal, "access"));
+
+        verify(refreshTokenService).saveToken("refresh");
+        verify(refreshTokenService).saveToken("access");
+    }
+
+    @Test
+    void logout_subjectCaseInsensitive_ok() {
+        AdminLogoutDTO dto = new AdminLogoutDTO("admin", "refresh");
+        Admin admin = Admin.builder().username("admin").password("pass").role(AdminRole.ADMIN).build();
+        AdminPrincipal principal = new AdminPrincipal(admin);
+        when(jwtService.extractEmail("refresh")).thenReturn("Admin");
+        when(jwtService.extractRole("refresh")).thenReturn("ROLE_SUPER_ADMIN");
+        when(jwtService.isRefreshToken("refresh")).thenReturn(true);
+        when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
+        when(refreshTokenService.saveToken("refresh")).thenReturn(true);
+
         assertDoesNotThrow(() -> adminService.logout(dto, principal, null));
         verify(refreshTokenService).saveToken("refresh");
     }
@@ -225,6 +335,18 @@ class AdminServiceTest {
     }
 
     @Test
+    void saveAdmin_encodesPassword() {
+        Admin admin = Admin.builder().username("admin").password("PlainPass1!").role(AdminRole.ADMIN).build();
+        when(adminRepository.findByUsernameIgnoreCase("admin")).thenReturn(Optional.empty());
+        when(adminRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Admin saved = adminService.saveAdmin(admin);
+
+        assertNotEquals("PlainPass1!", saved.getPassword());
+        assertTrue(new BCryptPasswordEncoder(12).matches("PlainPass1!", saved.getPassword()));
+    }
+
+    @Test
     void saveAdmin_usernameExists_throws() {
         Admin admin = Admin.builder().adminId(UUID.randomUUID()).username("admin").password("pass").role(AdminRole.ADMIN).build();
         when(adminRepository.findByUsernameIgnoreCase("admin")).thenReturn(Optional.of(admin));
@@ -234,15 +356,23 @@ class AdminServiceTest {
     @Test
     void deleteById_success() {
         UUID id = UUID.randomUUID();
+        UUID currentId = UUID.randomUUID();
         when(adminRepository.existsById(id)).thenReturn(true);
         doNothing().when(adminRepository).deleteById(id);
-        assertDoesNotThrow(() -> adminService.deleteById(id));
+        assertDoesNotThrow(() -> adminService.deleteById(id, currentId));
     }
 
     @Test
     void deleteById_notFound_throws() {
         UUID id = UUID.randomUUID();
         when(adminRepository.existsById(id)).thenReturn(false);
-        assertThrows(AdminNotFound.class, () -> adminService.deleteById(id));
+        assertThrows(AdminNotFound.class, () -> adminService.deleteById(id, UUID.randomUUID()));
+    }
+
+    @Test
+    void deleteById_self_throws() {
+        UUID id = UUID.randomUUID();
+        assertThrows(UserAccessDenied.class, () -> adminService.deleteById(id, id));
+        verify(adminRepository, never()).deleteById(any());
     }
 }
