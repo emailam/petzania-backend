@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -68,8 +69,12 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
     void createChatIfNotExists_createsSharedChat() throws Exception {
         mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.user1Id").value(userA.getUserId().toString()))
-                .andExpect(jsonPath("$.user2Id").value(userC.getUserId().toString()));
+                .andExpect(jsonPath("$.otherUserId").value(userC.getUserId().toString()))
+                .andExpect(jsonPath("$.otherUserName").value(userC.getName()))
+                .andExpect(jsonPath("$.otherUserOnline").value(false))
+                .andExpect(jsonPath("$.lastMessageTimestamp").doesNotExist())
+                .andExpect(jsonPath("$.user1Id").doesNotExist())
+                .andExpect(jsonPath("$.user2Id").doesNotExist());
 
         assertEquals(2, chatRepository.count());
     }
@@ -100,8 +105,8 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(get("/api/chats/{chatId}", chatAB.getChatId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
-                .andExpect(jsonPath("$.user1Id").value(userA.getUserId().toString()))
-                .andExpect(jsonPath("$.user2Id").value(userB.getUserId().toString()));
+                .andExpect(jsonPath("$.otherUserId").value(userB.getUserId().toString()))
+                .andExpect(jsonPath("$.otherUserName").value(userB.getName()));
     }
 
     @Test
@@ -120,6 +125,15 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
 
     @Test
     void getChats_returnsChatsSharedWithCurrentUser() throws Exception {
+        Instant sentAt = Instant.parse("2026-08-02T10:15:30Z");
+        messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content("See you at the park")
+                .sentAt(sentAt)
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .build());
         chatRepository.save(Chat.builder()
                 .user1Id(userB.getUserId())
                 .user2Id(userC.getUserId())
@@ -128,7 +142,14 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(get("/api/chats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].chatId").value(chatAB.getChatId().toString()));
+                .andExpect(jsonPath("$[0].chatId").value(chatAB.getChatId().toString()))
+                .andExpect(jsonPath("$[0].otherUserId").value(userB.getUserId().toString()))
+                .andExpect(jsonPath("$[0].otherUserName").value(userB.getName()))
+                .andExpect(jsonPath("$[0].lastMessageContent").value("See you at the park"))
+                .andExpect(jsonPath("$[0].lastMessageTimestamp").value(sentAt.toString()))
+                .andExpect(jsonPath("$[0].lastMessageStatus").value("SENT"))
+                .andExpect(jsonPath("$[0].lastMessageFromCurrentUser").value(true))
+                .andExpect(jsonPath("$[0].lastMessageFile").value(false));
     }
 
     @Test

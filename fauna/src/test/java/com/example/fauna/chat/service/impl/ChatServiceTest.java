@@ -1,14 +1,18 @@
 package com.example.fauna.chat.service.impl;
 
 import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna._common.service.contract.IPresenceService;
 import com.example.fauna.chat.model.dto.ChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
+import com.example.fauna.chat.model.entity.Message;
+import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.model.exception.ChatNotFound;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.chat.repository.MessageRepository;
-import com.example.fauna.chat.service.contract.IChatConversionService;
+import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.social.util.BlockGuard;
+import com.example.fauna.user.model.entity.User;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +23,9 @@ import org.mockito.MockitoAnnotations;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,7 +45,8 @@ class ChatServiceTest {
     @Mock private MessageRepository messageRepository;
     @Mock private BlockGuard blockGuard;
     @Mock private UserRepository userRepository;
-    @Mock private IChatConversionService chatConversionService;
+    @Mock private MediaService mediaService;
+    @Mock private IPresenceService presenceService;
 
     private ChatService chatService;
 
@@ -51,7 +58,9 @@ class ChatServiceTest {
                 messageRepository,
                 blockGuard,
                 userRepository,
-                chatConversionService
+                new ChatConversionService(),
+                mediaService,
+                presenceService
         );
     }
 
@@ -60,18 +69,19 @@ class ChatServiceTest {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
         Chat chat = Chat.builder().chatId(UUID.randomUUID()).user1Id(user1Id).user2Id(user2Id).build();
-        ChatDTO chatDTO = new ChatDTO();
+        User otherUser = user(user2Id, "user2");
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
         when(chatRepository.findByUsers(user1Id, user2Id))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(chat));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+        stubEmptyChatEnrichment(chat, otherUser);
 
         ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
 
         assertNotNull(result);
+        assertEquals(user2Id, result.getOtherUserId());
         verify(chatRepository).insertIfAbsent(any(UUID.class), eq(user1Id), eq(user2Id), any(Instant.class));
     }
 
@@ -80,12 +90,11 @@ class ChatServiceTest {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
         Chat chat = Chat.builder().chatId(UUID.randomUUID()).user1Id(user2Id).user2Id(user1Id).build();
-        ChatDTO chatDTO = new ChatDTO();
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
         when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+        stubEmptyChatEnrichment(chat, user(user2Id, "user2"));
 
         assertNotNull(chatService.createChatIfNotExists(user1Id, user2Id));
         verify(chatRepository, never()).insertIfAbsent(any(), any(), any(), any());
@@ -125,17 +134,53 @@ class ChatServiceTest {
     @Test
     void getChatsForUser_returnsParticipantChats() {
         UUID userId = UUID.randomUUID();
-        Chat first = Chat.builder().chatId(UUID.randomUUID()).build();
-        Chat second = Chat.builder().chatId(UUID.randomUUID()).build();
-        ChatDTO firstDTO = ChatDTO.builder().chatId(first.getChatId()).build();
-        ChatDTO secondDTO = ChatDTO.builder().chatId(second.getChatId()).build();
+        UUID firstOtherId = UUID.randomUUID();
+        UUID secondOtherId = UUID.randomUUID();
+        Chat first = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(userId)
+                .user2Id(firstOtherId)
+                .build();
+        Chat second = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(secondOtherId)
+                .user2Id(userId)
+                .build();
+        User firstOther = user(firstOtherId, "first");
+        User secondOther = user(secondOtherId, "second");
+        Instant sentAt = Instant.now();
+        Message lastMessage = Message.builder()
+                .chatId(first.getChatId())
+                .senderId(userId)
+                .content("Latest message")
+                .sentAt(sentAt)
+                .status(MessageStatus.SENT)
+                .build();
 
         when(userRepository.existsById(userId)).thenReturn(true);
         when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of(first, second));
-        when(chatConversionService.mapToChatDTO(first)).thenReturn(firstDTO);
-        when(chatConversionService.mapToChatDTO(second)).thenReturn(secondDTO);
+        when(userRepository.findAllById(Set.of(firstOtherId, secondOtherId)))
+                .thenReturn(List.of(firstOther, secondOther));
+        when(messageRepository.findLatestMessagesForChats(Set.of(first.getChatId(), second.getChatId())))
+                .thenReturn(List.of(lastMessage));
+        when(mediaService.resolveUrlMap(Set.of())).thenReturn(Map.of());
+        when(presenceService.isOnline(firstOtherId)).thenReturn(true);
 
-        assertEquals(List.of(firstDTO, secondDTO), chatService.getChatsForUser(userId));
+        List<ChatDTO> result = chatService.getChatsForUser(userId);
+
+        assertEquals(List.of(first.getChatId(), second.getChatId()),
+                result.stream().map(ChatDTO::getChatId).toList());
+        assertEquals(firstOtherId, result.getFirst().getOtherUserId());
+        assertEquals("Latest message", result.getFirst().getLastMessageContent());
+        assertEquals(sentAt, result.getFirst().getLastMessageTimestamp());
+        assertEquals(MessageStatus.SENT, result.getFirst().getLastMessageStatus());
+        assertEquals(true, result.getFirst().isLastMessageFromCurrentUser());
+        assertEquals(true, result.getFirst().isOtherUserOnline());
+        assertEquals(secondOtherId, result.get(1).getOtherUserId());
+        assertEquals(null, result.get(1).getLastMessageTimestamp());
+
+        verify(userRepository).findAllById(Set.of(firstOtherId, secondOtherId));
+        verify(messageRepository).findLatestMessagesForChats(Set.of(first.getChatId(), second.getChatId()));
     }
 
     @Test
@@ -152,12 +197,14 @@ class ChatServiceTest {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
         Chat chat = Chat.builder().chatId(chatId).user1Id(user1Id).user2Id(user2Id).build();
-        ChatDTO dto = new ChatDTO();
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(dto);
+        when(userRepository.findAllById(Set.of(user2Id))).thenReturn(List.of(user(user2Id, "user2")));
+        when(userRepository.findAllById(Set.of(user1Id))).thenReturn(List.of(user(user1Id, "user1")));
+        when(messageRepository.findLatestMessagesForChats(Set.of(chatId))).thenReturn(List.of());
+        when(mediaService.resolveUrlMap(Set.of())).thenReturn(Map.of());
 
-        assertNotNull(chatService.getChatById(chatId, user1Id));
-        assertNotNull(chatService.getChatById(chatId, user2Id));
+        assertEquals(user2Id, chatService.getChatById(chatId, user1Id).getOtherUserId());
+        assertEquals(user1Id, chatService.getChatById(chatId, user2Id).getOtherUserId());
     }
 
     @Test
@@ -224,5 +271,19 @@ class ChatServiceTest {
                 () -> chatService.deleteChatById(chatId, UUID.randomUUID()));
         verify(chatRepository, never()).delete(any());
         verify(messageRepository, never()).softDeleteByChatId(any(), any());
+    }
+
+    private void stubEmptyChatEnrichment(Chat chat, User otherUser) {
+        when(userRepository.findAllById(Set.of(otherUser.getUserId()))).thenReturn(List.of(otherUser));
+        when(messageRepository.findLatestMessagesForChats(Set.of(chat.getChatId()))).thenReturn(List.of());
+        when(mediaService.resolveUrlMap(Set.of())).thenReturn(Map.of());
+    }
+
+    private User user(UUID userId, String username) {
+        return User.builder()
+                .userId(userId)
+                .username(username)
+                .name("Name " + username)
+                .build();
     }
 }

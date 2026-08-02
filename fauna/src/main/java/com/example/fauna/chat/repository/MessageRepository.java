@@ -52,7 +52,7 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
     // One latest (non-deleted) message per chat in a single round trip (avoids N+1 in chat list).
     @Query(value = "SELECT DISTINCT ON (chat_id) * FROM messages "
             + "WHERE chat_id IN (:chatIds) AND deleted_at IS NULL "
-            + "ORDER BY chat_id, sent_at DESC", nativeQuery = true)
+            + "ORDER BY chat_id, sent_at DESC, message_id DESC", nativeQuery = true)
     List<Message> findLatestMessagesForChats(@Param("chatIds") Collection<UUID> chatIds);
 
     Optional<Message> findByChatIdAndSenderIdAndClientMessageId(

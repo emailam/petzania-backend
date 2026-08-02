@@ -1,15 +1,19 @@
 package com.example.fauna.chat.service.impl;
 
-import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.MessageRepository;
+import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.example.fauna._common.service.contract.IPresenceService;
 import com.example.fauna.chat.model.dto.ChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
+import com.example.fauna.chat.model.entity.Message;
 import com.example.fauna.chat.model.exception.ChatNotFound;
+import com.example.fauna.chat.repository.ChatRepository;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.service.contract.IChatConversionService;
 import com.example.fauna.chat.service.contract.IChatService;
-import com.example.fauna._common.model.exception.UserAccessDenied;
-import com.example.fauna.user.model.exception.UserNotFound;
+import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.social.util.BlockGuard;
+import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -18,7 +22,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @AllArgsConstructor
@@ -30,6 +39,8 @@ public class ChatService implements IChatService {
     private final BlockGuard blockGuard;
     private final UserRepository userRepository;
     private final IChatConversionService chatConversionService;
+    private final MediaService mediaService;
+    private final IPresenceService presenceService;
 
     @Override
     public ChatDTO createChatIfNotExists(UUID user1Id, UUID user2Id) {
@@ -54,7 +65,7 @@ public class ChatService implements IChatService {
                     .orElseThrow(() -> new ChatNotFound("Chat could not be created"));
         }
 
-        return chatConversionService.mapToChatDTO(chat);
+        return enrichChats(List.of(chat), user1Id).getFirst();
     }
 
     @Override
@@ -63,15 +74,13 @@ public class ChatService implements IChatService {
             throw new UserNotFound("User not found with id: " + userId);
         }
 
-        return chatRepository.findAllByParticipant(userId).stream()
-                .map(chatConversionService::mapToChatDTO)
-                .toList();
+        return enrichChats(chatRepository.findAllByParticipant(userId), userId);
     }
 
     @Override
     public ChatDTO getChatById(UUID chatId, UUID userId) {
         Chat chat = requireParticipant(chatId, userId);
-        return chatConversionService.mapToChatDTO(chat);
+        return enrichChats(List.of(chat), userId).getFirst();
     }
 
     @Override
@@ -91,5 +100,62 @@ public class ChatService implements IChatService {
         }
 
         return chat;
+    }
+
+    private List<ChatDTO> enrichChats(List<Chat> chats, UUID currentUserId) {
+        if (chats.isEmpty()) {
+            return List.of();
+        }
+
+        Set<UUID> otherUserIds = chats.stream()
+                .map(chat -> getOtherParticipantId(chat, currentUserId))
+                .collect(Collectors.toSet());
+        Map<UUID, User> usersById = userRepository.findAllById(otherUserIds).stream()
+                .collect(Collectors.toMap(User::getUserId, Function.identity()));
+        if (usersById.size() != otherUserIds.size()) {
+            throw new UserNotFound("A chat participant no longer exists");
+        }
+
+        Set<UUID> chatIds = chats.stream()
+                .map(Chat::getChatId)
+                .collect(Collectors.toSet());
+        Map<UUID, Message> latestMessagesByChatId = messageRepository
+                .findLatestMessagesForChats(chatIds)
+                .stream()
+                .collect(Collectors.toMap(Message::getChatId, Function.identity()));
+
+        Set<UUID> profileMediaIds = usersById.values().stream()
+                .map(User::getProfilePictureMediaId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> imageUrlsByMediaId = mediaService.resolveUrlMap(profileMediaIds);
+        Map<UUID, Boolean> onlineByUserId = otherUserIds.stream()
+                .collect(Collectors.toMap(Function.identity(), presenceService::isOnline));
+
+        return chats.stream()
+                .map(chat -> {
+                    UUID otherUserId = getOtherParticipantId(chat, currentUserId);
+                    User otherUser = usersById.get(otherUserId);
+                    UUID profileMediaId = otherUser.getProfilePictureMediaId();
+                    return chatConversionService.mapToChatDTO(
+                            chat,
+                            currentUserId,
+                            otherUser,
+                            latestMessagesByChatId.get(chat.getChatId()),
+                            profileMediaId != null ? imageUrlsByMediaId.get(profileMediaId) : null,
+                            onlineByUserId.get(otherUserId)
+                    );
+                })
+                .toList();
+    }
+
+    private UUID getOtherParticipantId(Chat chat, UUID userId) {
+        if (chat.getUser1Id().equals(userId)) {
+            return chat.getUser2Id();
+        }
+        if (chat.getUser2Id().equals(userId)) {
+            return chat.getUser1Id();
+        }
+        throw new UserAccessDenied("You can only access your chats");
     }
 }
