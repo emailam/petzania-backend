@@ -3,8 +3,6 @@ package com.example.fauna.chat.controller;
 
 import com.example.fauna.chat.model.dto.ChatDTO;
 import com.example.fauna.chat.service.contract.IChatService;
-import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
-import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna._common.util.SecurityUtils;
@@ -48,39 +46,20 @@ public class ChatController {
     @Operation(summary = "Get all chats for the current user")
     @GetMapping
     @RateLimit
-    public ResponseEntity<List<ChatDTO>> getUserChats() {
+    public ResponseEntity<List<ChatDTO>> getChats() {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
         return ResponseEntity.ok(chatService.getChatsForUser(userId));
     }
 
-    @Operation(summary = "Get a specific userChat by chat ID for the current user")
-    @GetMapping("/{chatId}/user-chat")
+    @Operation(summary = "Delete a chat for both participants")
+    @DeleteMapping("/{chatId}")
     @RateLimit
-    public ResponseEntity<UserChatDTO> getUserChatByChatId(@PathVariable(name = "chatId") UUID chatId) {
+    public ResponseEntity<Void> deleteChatById(@PathVariable(name = "chatId") UUID chatId) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
-        return ResponseEntity.ok(chatService.getUserChatById(chatId, userId));
-    }
-
-    @Operation(summary = "Partially update a user chat (like renaming, muting, etc.)")
-    @PatchMapping("/{chatId}")
-    @RateLimit
-    public ResponseEntity<UserChatDTO> partialUpdateUserChat(@PathVariable(name = "chatId") UUID chatId,
-                                                      @RequestBody UpdateUserChatDTO updateUserChatDTO) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        return ResponseEntity.ok(chatService.partialUpdateUserChat(chatId, userId, updateUserChatDTO));
-    }
-
-    @Operation(summary = "Delete a user chat entry (without affecting the other user)")
-    @DeleteMapping("/user/{userChatId}")
-    @RateLimit
-    public ResponseEntity<Void> deleteUserChatById(@PathVariable(name = "userChatId") UUID userChatId) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        chatService.deleteUserChatById(userChatId, userId);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        chatService.deleteChatById(chatId, userId);
+        return ResponseEntity.noContent().build();
     }
 }
 

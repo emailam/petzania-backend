@@ -4,9 +4,6 @@ import com.example.fauna.admin.model.entity.Admin;
 import com.example.fauna.admin.model.enums.AdminRole;
 import com.example.fauna.chat.model.entity.Chat;
 import com.example.fauna.chat.model.entity.Message;
-import com.example.fauna.chat.model.entity.MessageReaction;
-import com.example.fauna.chat.model.entity.UserChat;
-import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.enums.NotificationStatus;
@@ -89,10 +86,6 @@ public final class TestDataUtil {
                 .build();
     }
 
-    public static UserChat userChat(UUID chatId, UUID userId) {
-        return UserChat.builder().chatId(chatId).userId(userId).pinned(false).muted(false).build();
-    }
-
     public static Message message(UUID chatId, UUID senderId, String content) {
         return Message.builder()
                 .chatId(chatId)
@@ -103,10 +96,6 @@ public final class TestDataUtil {
                 .isEdited(false)
                 .sentAt(Instant.now())
                 .build();
-    }
-
-    public static MessageReaction messageReaction(UUID userId, UUID messageId, MessageReact reactionType) {
-        return MessageReaction.builder().userId(userId).messageId(messageId).reactionType(reactionType).build();
     }
 
     public static Notification createTestNotification(UUID recipientId, NotificationType type, String message,

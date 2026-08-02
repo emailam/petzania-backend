@@ -1,83 +1,102 @@
 package com.example.fauna.chat.service.impl;
 
 import com.example.fauna._common.model.exception.UserAccessDenied;
-import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.chat.model.dto.ChatDTO;
-import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
-import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
-import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.exception.ChatNotFound;
-import com.example.fauna.chat.model.exception.UserChatNotFound;
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.service.contract.IChatConversionService;
+import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.social.util.BlockGuard;
 import com.example.fauna.user.model.exception.UserNotFound;
 import com.example.fauna.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ChatServiceTest {
 
     @Mock private ChatRepository chatRepository;
-    @Mock private UserChatRepository userChatRepository;
+    @Mock private MessageRepository messageRepository;
     @Mock private BlockGuard blockGuard;
     @Mock private UserRepository userRepository;
     @Mock private IChatConversionService chatConversionService;
 
-    @InjectMocks
     private ChatService chatService;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        chatService = new ChatService(
+                chatRepository,
+                messageRepository,
+                blockGuard,
+                userRepository,
+                chatConversionService
+        );
     }
 
     @Test
-    void createChatIfNotExists_success() {
+    void createChatIfNotExists_createsChat() {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
-        Chat chat = Chat.builder().user1Id(user1Id).user2Id(user2Id).build();
+        Chat chat = Chat.builder().chatId(UUID.randomUUID()).user1Id(user1Id).user2Id(user2Id).build();
         ChatDTO chatDTO = new ChatDTO();
 
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
-        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.empty());
-        when(chatRepository.save(any())).thenReturn(chat);
-        when(userChatRepository.existsByChatIdAndUserId(any(), any())).thenReturn(false);
-        when(userChatRepository.saveAndFlush(any(UserChat.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(chatRepository.findByUsers(user1Id, user2Id))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(chat));
         when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
 
         ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
 
         assertNotNull(result);
-        verify(chatRepository, times(1)).save(any());
+        verify(chatRepository).insertIfAbsent(any(UUID.class), eq(user1Id), eq(user2Id), any(Instant.class));
+    }
+
+    @Test
+    void createChatIfNotExists_returnsExistingChat() {
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+        Chat chat = Chat.builder().chatId(UUID.randomUUID()).user1Id(user2Id).user2Id(user1Id).build();
+        ChatDTO chatDTO = new ChatDTO();
+
+        when(userRepository.existsById(user1Id)).thenReturn(true);
+        when(userRepository.existsById(user2Id)).thenReturn(true);
+        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
+        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+
+        assertNotNull(chatService.createChatIfNotExists(user1Id, user2Id));
+        verify(chatRepository, never()).insertIfAbsent(any(), any(), any(), any());
     }
 
     @Test
     void createChatIfNotExists_selfChat_throws() {
         UUID userId = UUID.randomUUID();
-        assertThrows(IllegalArgumentException.class, () -> chatService.createChatIfNotExists(userId, userId));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> chatService.createChatIfNotExists(userId, userId));
     }
 
     @Test
@@ -85,7 +104,9 @@ class ChatServiceTest {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
         when(userRepository.existsById(user1Id)).thenReturn(false);
-        assertThrows(UserNotFound.class, () -> chatService.createChatIfNotExists(user1Id, user2Id));
+
+        assertThrows(UserNotFound.class,
+                () -> chatService.createChatIfNotExists(user1Id, user2Id));
     }
 
     @Test
@@ -94,213 +115,114 @@ class ChatServiceTest {
         UUID user2Id = UUID.randomUUID();
         when(userRepository.existsById(user1Id)).thenReturn(true);
         when(userRepository.existsById(user2Id)).thenReturn(true);
-        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(user1Id, user2Id);
-        assertThrows(SocialBlockingExist.class, () -> chatService.createChatIfNotExists(user1Id, user2Id));
+        doThrow(new SocialBlockingExist("blocked"))
+                .when(blockGuard).assertNotBlocked(user1Id, user2Id);
+
+        assertThrows(SocialBlockingExist.class,
+                () -> chatService.createChatIfNotExists(user1Id, user2Id));
     }
 
     @Test
-    void createChatIfNotExists_alreadyExists_returnsExisting() {
-        UUID user1Id = UUID.randomUUID();
-        UUID user2Id = UUID.randomUUID();
-        Chat chat = Chat.builder().user1Id(user1Id).user2Id(user2Id).build();
-        ChatDTO chatDTO = new ChatDTO();
+    void getChatsForUser_returnsParticipantChats() {
+        UUID userId = UUID.randomUUID();
+        Chat first = Chat.builder().chatId(UUID.randomUUID()).build();
+        Chat second = Chat.builder().chatId(UUID.randomUUID()).build();
+        ChatDTO firstDTO = ChatDTO.builder().chatId(first.getChatId()).build();
+        ChatDTO secondDTO = ChatDTO.builder().chatId(second.getChatId()).build();
 
-        when(userRepository.existsById(user1Id)).thenReturn(true);
-        when(userRepository.existsById(user2Id)).thenReturn(true);
-        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
-        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
-        when(userChatRepository.existsByChatIdAndUserId(any(), any())).thenReturn(true);
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of(first, second));
+        when(chatConversionService.mapToChatDTO(first)).thenReturn(firstDTO);
+        when(chatConversionService.mapToChatDTO(second)).thenReturn(secondDTO);
 
-        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
-
-        assertNotNull(result);
-        verify(chatRepository, never()).save(any());
+        assertEquals(List.of(firstDTO, secondDTO), chatService.getChatsForUser(userId));
     }
 
     @Test
-    void createChatIfNotExists_reversedOrder_returnsExisting() {
-        UUID user1Id = UUID.randomUUID();
-        UUID user2Id = UUID.randomUUID();
-        Chat chat = Chat.builder().user1Id(user2Id).user2Id(user1Id).build();
-        ChatDTO chatDTO = new ChatDTO();
+    void getChatsForUser_unknownUser_throws() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.existsById(userId)).thenReturn(false);
 
-        when(userRepository.existsById(user1Id)).thenReturn(true);
-        when(userRepository.existsById(user2Id)).thenReturn(true);
-        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
-        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
-        when(userChatRepository.existsByChatIdAndUserId(any(), eq(user1Id))).thenReturn(true);
-        when(userChatRepository.existsByChatIdAndUserId(any(), eq(user2Id))).thenReturn(true);
-
-        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
-
-        assertNotNull(result);
-        verify(chatRepository, never()).save(any());
+        assertThrows(UserNotFound.class, () -> chatService.getChatsForUser(userId));
     }
 
     @Test
-    void createChatIfNotExists_handlesDuplicateConstraint() {
-        UUID user1Id = UUID.randomUUID();
-        UUID user2Id = UUID.randomUUID();
-        Chat existingChat = Chat.builder().user1Id(user1Id).user2Id(user2Id).build();
-        ChatDTO chatDTO = new ChatDTO();
-
-        when(userRepository.existsById(user1Id)).thenReturn(true);
-        when(userRepository.existsById(user2Id)).thenReturn(true);
-        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
-        when(chatRepository.findByUsers(user1Id, user2Id))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(existingChat));
-        when(chatRepository.save(any())).thenThrow(new DataIntegrityViolationException("duplicate chat pair"));
-        when(chatConversionService.mapToChatDTO(existingChat)).thenReturn(chatDTO);
-        when(userChatRepository.existsByChatIdAndUserId(any(), any())).thenReturn(true);
-
-        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
-
-        assertNotNull(result);
-        verify(chatRepository, times(1)).save(any());
-        verify(chatRepository, times(2)).findByUsers(user1Id, user2Id);
-    }
-
-    @Test
-    void createChatIfNotExists_userChatDuplicate_continues() {
-        UUID user1Id = UUID.randomUUID();
-        UUID user2Id = UUID.randomUUID();
+    void getChatById_allowsEitherParticipant() {
         UUID chatId = UUID.randomUUID();
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
         Chat chat = Chat.builder().chatId(chatId).user1Id(user1Id).user2Id(user2Id).build();
-        ChatDTO chatDTO = new ChatDTO();
-
-        when(userRepository.existsById(user1Id)).thenReturn(true);
-        when(userRepository.existsById(user2Id)).thenReturn(true);
-        doNothing().when(blockGuard).assertNotBlocked(user1Id, user2Id);
-        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.of(chat));
-        when(userChatRepository.existsByChatIdAndUserId(chatId, user1Id)).thenReturn(false);
-        when(userChatRepository.existsByChatIdAndUserId(chatId, user2Id)).thenReturn(false);
-        when(userChatRepository.saveAndFlush(any(UserChat.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate user chat"));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
-
-        ChatDTO result = chatService.createChatIfNotExists(user1Id, user2Id);
-
-        assertNotNull(result);
-        verify(userChatRepository, times(2)).saveAndFlush(any(UserChat.class));
-    }
-
-    @Test
-    void getChatById_success() {
-        UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UUID otherUserId = UUID.randomUUID();
-        Chat chat = Chat.builder().chatId(chatId).user1Id(userId).user2Id(otherUserId).build();
-        ChatDTO chatDTO = new ChatDTO();
-
+        ChatDTO dto = new ChatDTO();
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
+        when(chatConversionService.mapToChatDTO(chat)).thenReturn(dto);
 
-        ChatDTO result = chatService.getChatById(chatId, userId);
-        assertNotNull(result);
-    }
-
-    @Test
-    void getChatById_user2Access_success() {
-        UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        Chat chat = Chat.builder().chatId(chatId).user1Id(UUID.randomUUID()).user2Id(userId).build();
-        ChatDTO chatDTO = new ChatDTO();
-        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
-        when(chatConversionService.mapToChatDTO(chat)).thenReturn(chatDTO);
-        ChatDTO result = chatService.getChatById(chatId, userId);
-        assertNotNull(result);
+        assertNotNull(chatService.getChatById(chatId, user1Id));
+        assertNotNull(chatService.getChatById(chatId, user2Id));
     }
 
     @Test
     void getChatById_notFound_throws() {
         UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
         when(chatRepository.findById(chatId)).thenReturn(Optional.empty());
-        assertThrows(ChatNotFound.class, () -> chatService.getChatById(chatId, userId));
+
+        assertThrows(ChatNotFound.class,
+                () -> chatService.getChatById(chatId, UUID.randomUUID()));
     }
 
     @Test
-    void getChatById_accessDenied_throws() {
+    void getChatById_nonParticipant_throws() {
         UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        Chat chat = Chat.builder().chatId(chatId).user1Id(UUID.randomUUID()).user2Id(UUID.randomUUID()).build();
+        Chat chat = Chat.builder()
+                .chatId(chatId)
+                .user1Id(UUID.randomUUID())
+                .user2Id(UUID.randomUUID())
+                .build();
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
-        assertThrows(UserAccessDenied.class, () -> chatService.getChatById(chatId, userId));
+
+        assertThrows(UserAccessDenied.class,
+                () -> chatService.getChatById(chatId, UUID.randomUUID()));
     }
 
     @Test
-    void getUserChatById_success() {
+    void deleteChatById_softDeletesChildrenThenSharedChat() {
         UUID chatId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        UserChat userChat = UserChat.builder().build();
-        UserChatDTO userChatDTO = new UserChatDTO();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
-        when(chatConversionService.mapToUserChatDTO(userChat)).thenReturn(userChatDTO);
-        UserChatDTO result = chatService.getUserChatById(chatId, userId);
-        assertNotNull(result);
+        Chat chat = Chat.builder()
+                .chatId(chatId)
+                .user1Id(userId)
+                .user2Id(UUID.randomUUID())
+                .build();
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+
+        chatService.deleteChatById(chatId, userId);
+
+        InOrder deletionOrder = inOrder(messageRepository, chatRepository);
+        deletionOrder.verify(messageRepository).softDeleteByChatId(eq(chatId), any(Instant.class));
+        deletionOrder.verify(chatRepository).delete(chat);
     }
 
     @Test
-    void getUserChatById_notFound_throws() {
+    void deleteChatById_notFound_throws() {
         UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.empty());
-        assertThrows(UserChatNotFound.class, () -> chatService.getUserChatById(chatId, userId));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.empty());
+
+        assertThrows(ChatNotFound.class,
+                () -> chatService.deleteChatById(chatId, UUID.randomUUID()));
     }
 
     @Test
-    void partialUpdateUserChat_success() {
+    void deleteChatById_nonParticipant_throwsWithoutDeleting() {
         UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UpdateUserChatDTO updateDTO = new UpdateUserChatDTO();
-        UserChat userChat = UserChat.builder().build();
-        UserChatDTO userChatDTO = new UserChatDTO();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
-        when(userChatRepository.save(userChat)).thenReturn(userChat);
-        when(chatConversionService.mapToUserChatDTO(userChat)).thenReturn(userChatDTO);
-        UserChatDTO result = chatService.partialUpdateUserChat(chatId, userId, updateDTO);
-        assertNotNull(result);
-    }
+        Chat chat = Chat.builder()
+                .chatId(chatId)
+                .user1Id(UUID.randomUUID())
+                .user2Id(UUID.randomUUID())
+                .build();
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
 
-    @Test
-    void partialUpdateUserChat_notFound_throws() {
-        UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UpdateUserChatDTO updateDTO = new UpdateUserChatDTO();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.empty());
-        assertThrows(UserChatNotFound.class, () -> chatService.partialUpdateUserChat(chatId, userId, updateDTO));
-    }
-
-    @Test
-    void deleteUserChatById_success() {
-        UUID userChatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        UserChat userChat = UserChat.builder().userId(userId).chatId(chatId).userChatId(userChatId).build();
-        when(userChatRepository.findById(userChatId)).thenReturn(Optional.of(userChat));
-
-        chatService.deleteUserChatById(userChatId, userId);
-
-        verify(userChatRepository).deleteById(userChatId);
-    }
-
-    @Test
-    void deleteUserChatById_notFound_throws() {
-        UUID userChatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        when(userChatRepository.findById(userChatId)).thenReturn(Optional.empty());
-        assertThrows(UserChatNotFound.class, () -> chatService.deleteUserChatById(userChatId, userId));
-    }
-
-    @Test
-    void deleteUserChatById_accessDenied_throws() {
-        UUID userChatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UserChat userChat = UserChat.builder().userId(UUID.randomUUID()).build();
-        when(userChatRepository.findById(userChatId)).thenReturn(Optional.of(userChat));
-        assertThrows(UserAccessDenied.class, () -> chatService.deleteUserChatById(userChatId, userId));
+        assertThrows(UserAccessDenied.class,
+                () -> chatService.deleteChatById(chatId, UUID.randomUUID()));
+        verify(chatRepository, never()).delete(any());
+        verify(messageRepository, never()).softDeleteByChatId(any(), any());
     }
 }

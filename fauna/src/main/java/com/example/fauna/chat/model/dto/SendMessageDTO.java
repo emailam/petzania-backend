@@ -24,8 +24,6 @@ public class SendMessageDTO {
     @Size(max = 1000)
     private String content;
 
-    private UUID replyToMessageId;
-
     private UUID mediaId;
 
     private boolean isFile;

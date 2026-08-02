@@ -2,13 +2,9 @@ package com.example.fauna.user.controller;
 
 import com.example.fauna.chat.model.entity.Chat;
 import com.example.fauna.chat.model.entity.Message;
-import com.example.fauna.chat.model.entity.MessageReaction;
-import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.MessageReactionRepository;
 import com.example.fauna.chat.repository.MessageRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.cloud.model.entity.Media;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.cloud.repository.MediaRepository;
@@ -48,9 +44,7 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
     @Autowired private FollowRepository followRepository;
     @Autowired private BlockRepository blockRepository;
     @Autowired private ChatRepository chatRepository;
-    @Autowired private UserChatRepository userChatRepository;
     @Autowired private MessageRepository messageRepository;
-    @Autowired private MessageReactionRepository messageReactionRepository;
     @Autowired private MediaRepository mediaRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private UserDeletionOrchestrator userDeletionOrchestrator;
@@ -154,32 +148,15 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         Chat unrelatedChat2 = createChat(unrelatedUser1, chatPartner1);
         Chat unrelatedChat3 = createChat(unrelatedUser1, chatPartner2);
 
-        UserChat userChat1 = createUserChat(chat1, userToDelete);
-        UserChat partnerChat1 = createUserChat(chat1, chatPartner1);
-        UserChat userChat2 = createUserChat(chat2, userToDelete);
-        UserChat partnerChat2 = createUserChat(chat2, chatPartner2);
-        UserChat unrelatedUserChat1 = createUserChat(unrelatedChat, unrelatedUser1);
-        UserChat unrelatedUserChat2 = createUserChat(unrelatedChat, unrelatedUser2);
-        UserChat unrelatedUserChat3 = createUserChat(unrelatedChat2, unrelatedUser1);
-        UserChat unrelatedUserChat4 = createUserChat(unrelatedChat2, chatPartner1);
-
         deactivateUser(userToDelete.getUserId());
 
         assertFalse(userRepository.existsById(userToDelete.getUserId()));
-        assertFalse(userChatRepository.existsById(userChat1.getUserChatId()));
-        assertFalse(userChatRepository.existsById(userChat2.getUserChatId()));
-        assertFalse(userChatRepository.existsById(partnerChat1.getUserChatId()));
-        assertFalse(userChatRepository.existsById(partnerChat2.getUserChatId()));
         assertFalse(chatRepository.existsById(chat1.getChatId()));
         assertFalse(chatRepository.existsById(chat2.getChatId()));
 
         assertTrue(chatRepository.existsById(unrelatedChat.getChatId()));
         assertTrue(chatRepository.existsById(unrelatedChat2.getChatId()));
         assertTrue(chatRepository.existsById(unrelatedChat3.getChatId()));
-        assertTrue(userChatRepository.existsById(unrelatedUserChat1.getUserChatId()));
-        assertTrue(userChatRepository.existsById(unrelatedUserChat2.getUserChatId()));
-        assertTrue(userChatRepository.existsById(unrelatedUserChat3.getUserChatId()));
-        assertTrue(userChatRepository.existsById(unrelatedUserChat4.getUserChatId()));
     }
 
     @Test
@@ -192,11 +169,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         Chat chat = createChat(userToDelete, chatPartner);
         Chat unrelatedChat = createChat(unrelatedUser1, unrelatedUser2);
-
-        createUserChat(chat, userToDelete);
-        createUserChat(chat, chatPartner);
-        createUserChat(unrelatedChat, unrelatedUser1);
-        createUserChat(unrelatedChat, unrelatedUser2);
 
         Message userMessage = createMessage(chat, userToDelete, "Message from user to delete");
         Message partnerMessage = createMessage(chat, chatPartner, "Message from partner");
@@ -224,22 +196,16 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         Chat chat = createChat(userToDelete, chatPartner);
         Chat chat2 = createChat(chatPartner, unrelatedUser);
-        createUserChat(chat, userToDelete);
-        createUserChat(chat, chatPartner);
-        createUserChat(chat2, chatPartner);
-        createUserChat(chat2, unrelatedUser);
 
         Message userMessage = createMessage(chat, userToDelete, "User message");
         Message partnerMessage = createMessage(chat, chatPartner, "Partner message");
 
-        MessageReaction userReaction = createReaction(userToDelete, partnerMessage, MessageReact.LIKE);
-        MessageReaction partnerReaction = createReaction(chatPartner, userMessage, MessageReact.LIKE);
+        createReaction(userToDelete, partnerMessage, MessageReact.LIKE);
+        createReaction(chatPartner, userMessage, MessageReact.LIKE);
 
         deactivateUser(userToDelete.getUserId());
 
         assertFalse(userRepository.existsById(userToDelete.getUserId()));
-        assertFalse(messageReactionRepository.existsById(userReaction.getMessageReactionId()));
-        assertFalse(messageReactionRepository.existsById(partnerReaction.getMessageReactionId()));
         assertFalse(messageRepository.existsById(userMessage.getMessageId()));
         assertFalse(messageRepository.existsById(partnerMessage.getMessageId()));
         assertFalse(chatRepository.existsById(chat.getChatId()));
@@ -265,14 +231,12 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         Block blockedByRelation = createBlock(blocker, userToDelete);
 
         Chat chat = createChat(userToDelete, chatPartner);
-        UserChat userChat = createUserChat(chat, userToDelete);
-        UserChat partnerChat = createUserChat(chat, chatPartner);
 
         Message userMessage = createMessage(chat, userToDelete, "Hello");
         Message partnerMessage = createMessage(chat, chatPartner, "Hi back");
 
-        MessageReaction userReaction = createReaction(userToDelete, partnerMessage, MessageReact.LIKE);
-        MessageReaction partnerReaction = createReaction(chatPartner, userMessage, MessageReact.LIKE);
+        createReaction(userToDelete, partnerMessage, MessageReact.LIKE);
+        createReaction(chatPartner, userMessage, MessageReact.LIKE);
 
         assertTrue(userRepository.existsById(userToDelete.getUserId()));
         assertTrue(followRepository.existsById(followRelation.getId()));
@@ -280,9 +244,9 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         assertTrue(blockRepository.existsById(blockRelation.getBlockId()));
         assertTrue(blockRepository.existsById(blockedByRelation.getBlockId()));
         assertTrue(chatRepository.existsById(chat.getChatId()));
-        assertTrue(userChatRepository.existsById(userChat.getUserChatId()));
         assertTrue(messageRepository.existsById(userMessage.getMessageId()));
-        assertTrue(messageReactionRepository.existsById(userReaction.getMessageReactionId()));
+        assertEquals(MessageReact.LIKE, userMessage.getReaction());
+        assertEquals(MessageReact.LIKE, partnerMessage.getReaction());
 
         deactivateUser(userToDelete.getUserId());
 
@@ -291,13 +255,9 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         assertFalse(followRepository.existsById(followedByRelation.getId()));
         assertFalse(blockRepository.existsById(blockRelation.getBlockId()));
         assertFalse(blockRepository.existsById(blockedByRelation.getBlockId()));
-        assertFalse(userChatRepository.existsById(userChat.getUserChatId()));
         assertFalse(messageRepository.existsById(userMessage.getMessageId()));
-        assertFalse(messageReactionRepository.existsById(userReaction.getMessageReactionId()));
-        assertFalse(userChatRepository.existsById(partnerChat.getUserChatId()));
         assertFalse(chatRepository.existsById(chat.getChatId()));
         assertFalse(messageRepository.existsById(partnerMessage.getMessageId()));
-        assertFalse(messageReactionRepository.existsById(partnerReaction.getMessageReactionId()));
 
         assertTrue(userRepository.existsById(followed.getUserId()));
         assertTrue(userRepository.existsById(follower.getUserId()));
@@ -349,13 +309,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         Chat chat2 = createChat(userToDelete, partner2);
         Chat chat3 = createChat(partner2, partner3);
 
-        UserChat userChat1 = createUserChat(chat1, userToDelete);
-        UserChat partnerChat1 = createUserChat(chat1, partner1);
-        UserChat userChat2 = createUserChat(chat2, userToDelete);
-        UserChat partnerChat2 = createUserChat(chat2, partner2);
-        UserChat unrelatedChat3_1 = createUserChat(chat3, partner2);
-        UserChat unrelatedChat3_2 = createUserChat(chat3, partner3);
-
         Message userMsg1 = createMessage(chat1, userToDelete, "First message");
         Message partnerMsg1 = createMessage(chat1, partner1, "Reply 1");
         Message userMsg2 = createMessage(chat1, userToDelete, "Second message");
@@ -365,23 +318,15 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         Message unrelatedMsg = createMessage(chat3, partner2, "Unrelated message");
 
-        MessageReaction userReaction1 = createReaction(userToDelete, partnerMsg1, MessageReact.LIKE);
-        MessageReaction userReaction2 = createReaction(userToDelete, partnerMsg2, MessageReact.LIKE);
+        createReaction(userToDelete, partnerMsg1, MessageReact.LIKE);
+        createReaction(userToDelete, partnerMsg2, MessageReact.LIKE);
         createReaction(partner1, userMsg1, MessageReact.LIKE);
         createReaction(partner2, userMsg3, MessageReact.LIKE);
-        MessageReaction unrelatedReaction = createReaction(partner3, unrelatedMsg, MessageReact.LIKE);
+        createReaction(partner3, unrelatedMsg, MessageReact.LIKE);
 
         deactivateUser(userToDelete.getUserId());
 
         assertFalse(userRepository.existsById(userToDelete.getUserId()));
-
-        assertFalse(userChatRepository.existsById(userChat1.getUserChatId()));
-        assertFalse(userChatRepository.existsById(userChat2.getUserChatId()));
-        assertFalse(userChatRepository.existsById(partnerChat1.getUserChatId()));
-        assertFalse(userChatRepository.existsById(partnerChat2.getUserChatId()));
-
-        assertTrue(userChatRepository.existsById(unrelatedChat3_1.getUserChatId()));
-        assertTrue(userChatRepository.existsById(unrelatedChat3_2.getUserChatId()));
         assertTrue(chatRepository.existsById(chat3.getChatId()));
 
         assertFalse(chatRepository.existsById(chat1.getChatId()));
@@ -394,44 +339,35 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         assertFalse(messageRepository.existsById(partnerMsg1.getMessageId()));
         assertFalse(messageRepository.existsById(partnerMsg2.getMessageId()));
         assertTrue(messageRepository.existsById(unrelatedMsg.getMessageId()));
-
-        assertFalse(messageReactionRepository.existsById(userReaction1.getMessageReactionId()));
-        assertFalse(messageReactionRepository.existsById(userReaction2.getMessageReactionId()));
-
-        assertTrue(messageReactionRepository.existsById(unrelatedReaction.getMessageReactionId()));
+        assertEquals(MessageReact.LIKE,
+                messageRepository.findById(unrelatedMsg.getMessageId()).orElseThrow().getReaction());
     }
 
     @Test
-    void testUserDeletion_WithMessageThreadsAndReplyChains() {
+    void testUserDeletion_WithMessageHistoryAndReactions() {
         String timestamp = String.valueOf(System.currentTimeMillis());
         User userToDelete = createUser("deleteUser_" + timestamp);
         User chatPartner = createUser("chatPartner_" + timestamp);
 
         Chat chat = createChat(userToDelete, chatPartner);
-        createUserChat(chat, userToDelete);
-        createUserChat(chat, chatPartner);
 
-        Message originalMsg = createMessage(chat, userToDelete, "Original message");
-        Message reply1 = createReply(chat, chatPartner, "Reply 1", originalMsg);
-        Message reply2 = createReply(chat, userToDelete, "Reply 2", reply1);
-        Message reply3 = createReply(chat, chatPartner, "Reply 3", reply2);
+        Message message1 = createMessage(chat, userToDelete, "Message 1");
+        Message message2 = createMessage(chat, chatPartner, "Message 2");
+        Message message3 = createMessage(chat, userToDelete, "Message 3");
+        Message message4 = createMessage(chat, chatPartner, "Message 4");
 
-        MessageReaction userReactionOnReply1 = createReaction(userToDelete, reply1, MessageReact.LIKE);
-        MessageReaction partnerReactionOnOriginal = createReaction(chatPartner, originalMsg, MessageReact.LIKE);
-        MessageReaction partnerReactionOnReply2 = createReaction(chatPartner, reply2, MessageReact.LIKE);
+        createReaction(userToDelete, message2, MessageReact.LIKE);
+        createReaction(chatPartner, message1, MessageReact.LIKE);
+        createReaction(chatPartner, message3, MessageReact.LIKE);
 
         deactivateUser(userToDelete.getUserId());
 
         assertFalse(userRepository.existsById(userToDelete.getUserId()));
 
-        assertFalse(messageRepository.existsById(originalMsg.getMessageId()));
-        assertFalse(messageRepository.existsById(reply2.getMessageId()));
-        assertFalse(messageRepository.existsById(reply1.getMessageId()));
-        assertFalse(messageRepository.existsById(reply3.getMessageId()));
-
-        assertFalse(messageReactionRepository.existsById(userReactionOnReply1.getMessageReactionId()));
-        assertFalse(messageReactionRepository.existsById(partnerReactionOnOriginal.getMessageReactionId()));
-        assertFalse(messageReactionRepository.existsById(partnerReactionOnReply2.getMessageReactionId()));
+        assertFalse(messageRepository.existsById(message1.getMessageId()));
+        assertFalse(messageRepository.existsById(message2.getMessageId()));
+        assertFalse(messageRepository.existsById(message3.getMessageId()));
+        assertFalse(messageRepository.existsById(message4.getMessageId()));
     }
 
     @Test
@@ -464,8 +400,6 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         for (User partner : chatPartners) {
             Chat chat = createChat(userToDelete, partner);
-            createUserChat(chat, userToDelete);
-            createUserChat(chat, partner);
 
             Message userMsg = createMessage(chat, userToDelete, "Message to " + partner.getUsername());
             Message partnerMsg = createMessage(chat, partner, "Reply from " + partner.getUsername());
@@ -589,22 +523,15 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
         return chatRepository.save(TestDataUtil.chat(user1.getUserId(), user2.getUserId()));
     }
 
-    private UserChat createUserChat(Chat chat, User user) {
-        return userChatRepository.save(TestDataUtil.userChat(chat.getChatId(), user.getUserId()));
-    }
-
     private Message createMessage(Chat chat, User sender, String content) {
         return messageRepository.save(TestDataUtil.message(chat.getChatId(), sender.getUserId(), content));
     }
 
-    private Message createReply(Chat chat, User sender, String content, Message replyTo) {
-        Message message = TestDataUtil.message(chat.getChatId(), sender.getUserId(), content);
-        message.setReplyToId(replyTo.getMessageId());
+    private Message createReaction(User user, Message message, MessageReact reactionType) {
+        if (message.getSenderId().equals(user.getUserId())) {
+            throw new IllegalArgumentException("A sender cannot react to their own message");
+        }
+        message.setReaction(reactionType);
         return messageRepository.save(message);
-    }
-
-    private MessageReaction createReaction(User user, Message message, MessageReact reactionType) {
-        return messageReactionRepository.save(
-                TestDataUtil.messageReaction(user.getUserId(), message.getMessageId(), reactionType));
     }
 }

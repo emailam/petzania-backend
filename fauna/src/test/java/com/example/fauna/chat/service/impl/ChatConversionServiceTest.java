@@ -1,9 +1,7 @@
 package com.example.fauna.chat.service.impl;
 
 import com.example.fauna.chat.model.dto.ChatDTO;
-import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
-import com.example.fauna.chat.model.entity.UserChat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -52,31 +50,4 @@ class ChatConversionServiceTest {
         assertNull(chatConversionService.mapToChatDTO(null));
     }
 
-    @Test
-    void mapToUserChatDTO_mapsAllFields() {
-        UUID userChatId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-
-        UserChat userChat = UserChat.builder()
-                .userChatId(userChatId)
-                .chatId(chatId)
-                .userId(userId)
-                .pinned(true)
-                .muted(true)
-                .build();
-
-        UserChatDTO dto = chatConversionService.mapToUserChatDTO(userChat);
-
-        assertEquals(userChatId, dto.getUserChatId());
-        assertEquals(chatId, dto.getChatId());
-        assertEquals(userId, dto.getUserId());
-        assertEquals(true, dto.getPinned());
-        assertEquals(true, dto.getMuted());
-    }
-
-    @Test
-    void mapToUserChatDTO_returnsNullWhenUserChatNull() {
-        assertNull(chatConversionService.mapToUserChatDTO(null));
-    }
 }

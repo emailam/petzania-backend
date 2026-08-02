@@ -6,9 +6,7 @@ import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.social.repository.FollowRepository;
-import com.example.fauna.chat.repository.MessageReactionRepository;
 import com.example.fauna.chat.repository.MessageRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.cloud.repository.MediaRepository;
 import com.example.fauna.pet.model.entity.Pet;
@@ -42,9 +40,7 @@ public class UserDeletionOrchestrator {
     private final PetPartnerRequestRepository petPartnerRequestRepository;
     private final MediaRepository mediaRepository;
     private final ChatRepository chatRepository;
-    private final UserChatRepository userChatRepository;
     private final MessageRepository messageRepository;
-    private final MessageReactionRepository messageReactionRepository;
     private final FollowRepository followRepository;
     private final BlockRepository blockRepository;
     private final NotificationRepository notificationRepository;
@@ -61,9 +57,7 @@ public class UserDeletionOrchestrator {
 
         // Chat-scoped data must be soft deleted before the chats themselves, because the
         // subqueries below only see chats that are still active.
-        messageReactionRepository.softDeleteByChatParticipant(userId, now);
         messageRepository.softDeleteByChatParticipant(userId, now);
-        userChatRepository.softDeleteByChatParticipant(userId, now);
         chatRepository.softDeleteByParticipant(userId, now);
 
         // Partner matches/requests must be cleaned before the pets are soft-deleted, otherwise the

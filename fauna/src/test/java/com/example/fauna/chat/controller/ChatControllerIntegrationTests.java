@@ -1,10 +1,10 @@
 package com.example.fauna.chat.controller;
 
-import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
-import com.example.fauna.chat.model.entity.UserChat;
+import com.example.fauna.chat.model.entity.Message;
+import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.entity.User;
@@ -14,10 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -27,27 +25,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc(addFilters = false)
-public class ChatControllerIntegrationTests extends IntegrationTestBase {
+class ChatControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired private UserRepository userRepository;
     @Autowired private ChatRepository chatRepository;
-    @Autowired private UserChatRepository userChatRepository;
+    @Autowired private MessageRepository messageRepository;
 
     private User userA;
     private User userB;
     private User userC;
     private Chat chatAB;
-    private UserChat userAChatAB;
-    private UserChat userBChatAB;
 
     private void authAs(User user) {
         UserPrincipal principal = new UserPrincipal(user);
@@ -61,30 +57,25 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
         userB = userRepository.save(TestDataUtil.createTestUser("userB"));
         userC = userRepository.save(TestDataUtil.createTestUser("userC"));
 
-        authAs(userA);
-
         chatAB = chatRepository.save(Chat.builder()
                 .user1Id(userA.getUserId())
                 .user2Id(userB.getUserId())
                 .build());
-
-        userAChatAB = userChatRepository.save(TestDataUtil.userChat(chatAB.getChatId(), userA.getUserId()));
-        userBChatAB = userChatRepository.save(TestDataUtil.userChat(chatAB.getChatId(), userB.getUserId()));
+        authAs(userA);
     }
 
     @Test
-    void createChatIfNotExists_Success() throws Exception {
+    void createChatIfNotExists_createsSharedChat() throws Exception {
         mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.user1Id").value(userA.getUserId().toString()))
                 .andExpect(jsonPath("$.user2Id").value(userC.getUserId().toString()));
 
         assertEquals(2, chatRepository.count());
-        assertEquals(4, userChatRepository.count());
     }
 
     @Test
-    void createChatIfNotExists_WithExistingChat_ReturnsExistingChat() throws Exception {
+    void createChatIfNotExists_returnsExistingChat() throws Exception {
         mockMvc.perform(post("/api/chats/user/{user2Id}", userB.getUserId()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()));
@@ -93,19 +84,19 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void createChatIfNotExists_WithSelf_ShouldFail() throws Exception {
+    void createChatIfNotExists_rejectsSelfChat() throws Exception {
         mockMvc.perform(post("/api/chats/user/{user2Id}", userA.getUserId()))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void createChatIfNotExists_WithNonExistentUser_ShouldFail() throws Exception {
+    void createChatIfNotExists_rejectsUnknownUser() throws Exception {
         mockMvc.perform(post("/api/chats/user/{user2Id}", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void getChatById_Success() throws Exception {
+    void getChatById_allowsParticipant() throws Exception {
         mockMvc.perform(get("/api/chats/{chatId}", chatAB.getChatId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
@@ -114,31 +105,26 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void getChatById_NonExistentChat_ShouldFail() throws Exception {
+    void getChatById_rejectsNonParticipant() throws Exception {
+        authAs(userC);
+
+        mockMvc.perform(get("/api/chats/{chatId}", chatAB.getChatId()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void getChatById_unknownChatReturnsNotFound() throws Exception {
         mockMvc.perform(get("/api/chats/{chatId}", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void getUserChatByChatId_Success() throws Exception {
-        mockMvc.perform(get("/api/chats/{chatId}/user-chat", chatAB.getChatId()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userChatId").value(userAChatAB.getUserChatId().toString()))
-                .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
-                .andExpect(jsonPath("$.userId").value(userA.getUserId().toString()))
-                .andExpect(jsonPath("$.pinned").value(false))
-                .andExpect(jsonPath("$.muted").value(false))
-                .andExpect(jsonPath("$.unread").doesNotExist());
-    }
+    void getChats_returnsChatsSharedWithCurrentUser() throws Exception {
+        chatRepository.save(Chat.builder()
+                .user1Id(userB.getUserId())
+                .user2Id(userC.getUserId())
+                .build());
 
-    @Test
-    void getUserChatByChatId_NonExistentUserChat_ShouldFail() throws Exception {
-        mockMvc.perform(get("/api/chats/{chatId}/user-chat", UUID.randomUUID()))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void getUserChats_Success() throws Exception {
         mockMvc.perform(get("/api/chats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -146,49 +132,59 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void partialUpdateUserChat_Success() throws Exception {
-        UpdateUserChatDTO updateDTO = new UpdateUserChatDTO();
-        updateDTO.setPinned(true);
-        updateDTO.setMuted(true);
+    void deleteChat_deletesConversationForBothParticipants() throws Exception {
+        Message message = messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content("shared message")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .build());
 
-        mockMvc.perform(patch("/api/chats/{chatId}", chatAB.getChatId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(updateDTO)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.pinned").value(true))
-                .andExpect(jsonPath("$.muted").value(true));
-
-        UserChat updatedUserChat = userChatRepository.findByChatIdAndUserId(
-                chatAB.getChatId(), userA.getUserId()).orElseThrow();
-        assertTrue(updatedUserChat.getPinned());
-        assertTrue(updatedUserChat.getMuted());
-    }
-
-    @Test
-    void deleteUserChatById_Success() throws Exception {
-        mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
+        mockMvc.perform(delete("/api/chats/{chatId}", chatAB.getChatId()))
                 .andExpect(status().isNoContent());
 
-        assertFalse(userChatRepository.existsById(userAChatAB.getUserChatId()));
-        assertTrue(userChatRepository.existsById(userBChatAB.getUserChatId()));
-    }
+        assertFalse(chatRepository.existsById(chatAB.getChatId()));
+        assertFalse(messageRepository.existsById(message.getMessageId()));
 
-    @Test
-    void deleteUserChatById_NonExistentUserChat_ShouldFail() throws Exception {
-        mockMvc.perform(delete("/api/chats/user/{userChatId}", UUID.randomUUID()))
+        authAs(userB);
+        mockMvc.perform(get("/api/chats/{chatId}", chatAB.getChatId()))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void deleteUserChatById_NotOwner_ShouldFail() throws Exception {
-        mockMvc.perform(delete("/api/chats/user/{userChatId}", userBChatAB.getUserChatId()))
+    void deleteChat_rejectsNonParticipant() throws Exception {
+        authAs(userC);
+
+        mockMvc.perform(delete("/api/chats/{chatId}", chatAB.getChatId()))
                 .andExpect(status().isForbidden());
 
-        assertTrue(userChatRepository.existsById(userBChatAB.getUserChatId()));
+        assertTrue(chatRepository.existsById(chatAB.getChatId()));
     }
 
     @Test
-    void createChatIfNotExists_concurrentDoubleCreate_oneChatBothOk() throws Exception {
+    void deleteChat_unknownChatReturnsNotFound() throws Exception {
+        mockMvc.perform(delete("/api/chats/{chatId}", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deletedParticipantsCanCreateFreshChat() throws Exception {
+        UUID deletedChatId = chatAB.getChatId();
+        mockMvc.perform(delete("/api/chats/{chatId}", deletedChatId))
+                .andExpect(status().isNoContent());
+
+        String newChatId = objectMapper.readTree(mockMvc.perform(
+                        post("/api/chats/user/{user2Id}", userB.getUserId()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("chatId").asText();
+
+        assertNotEquals(deletedChatId.toString(), newChatId);
+        assertEquals(1, chatRepository.count());
+    }
+
+    @Test
+    void createChatIfNotExists_concurrentDoubleCreate_createsOneChat() throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(2);
         AtomicInteger created = new AtomicInteger();
@@ -197,25 +193,25 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
             try {
                 start.await(30, TimeUnit.SECONDS);
                 authAs(userA);
-                MvcResult result = mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
-                        .andReturn();
-                if (result.getResponse().getStatus() == 201) {
+                int status = mockMvc.perform(post("/api/chats/user/{user2Id}", userC.getUserId()))
+                        .andReturn().getResponse().getStatus();
+                if (status == 201) {
                     created.incrementAndGet();
                 }
             } catch (Exception ignored) {
-                // uniqueness race handled in service; DB assert is source of truth
+                // Assertions below verify the externally visible result.
             } finally {
                 done.countDown();
             }
         };
 
-        Thread t1 = new Thread(task);
-        Thread t2 = new Thread(task);
-        t1.start();
-        t2.start();
+        Thread first = new Thread(task);
+        Thread second = new Thread(task);
+        first.start();
+        second.start();
         start.countDown();
-        assertTrue(done.await(30, TimeUnit.SECONDS));
 
+        assertTrue(done.await(30, TimeUnit.SECONDS));
         Integer chatRows = jdbcTemplate.queryForObject(
                 """
                 SELECT COUNT(*) FROM chats
@@ -225,19 +221,8 @@ public class ChatControllerIntegrationTests extends IntegrationTestBase {
                 Integer.class,
                 userA.getUserId(), userC.getUserId(),
                 userC.getUserId(), userA.getUserId());
-        Integer userChatRows = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*) FROM user_chats uc
-                JOIN chats c ON c.chat_id = uc.chat_id
-                WHERE uc.deleted_at IS NULL AND c.deleted_at IS NULL
-                  AND ((c.user1_id = ? AND c.user2_id = ?) OR (c.user1_id = ? AND c.user2_id = ?))
-                """,
-                Integer.class,
-                userA.getUserId(), userC.getUserId(),
-                userC.getUserId(), userA.getUserId());
 
         assertEquals(1, chatRows);
-        assertEquals(2, userChatRows);
         assertEquals(2, created.get());
     }
 }

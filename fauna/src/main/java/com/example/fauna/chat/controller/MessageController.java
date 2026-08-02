@@ -3,7 +3,6 @@ package com.example.fauna.chat.controller;
 import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna.chat.model.dto.*;
 import com.example.fauna.chat.model.enums.MessageReact;
-import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.service.contract.IMessageService;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna._common.util.SecurityUtils;
@@ -49,15 +48,6 @@ public class MessageController {
         return ResponseEntity.ok(historyPage);
     }
 
-    @Operation(summary = "Get a message by its ID")
-    @GetMapping("/{messageId}")
-    @RateLimit
-    public ResponseEntity<MessageDTO> getMessageById(@PathVariable UUID messageId) {
-        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
-        UUID userId = userPrincipal.getUserId();
-        return ResponseEntity.ok(messageService.getMessageById(messageId, userId));
-    }
-
     @Operation(summary = "Edit the content of a message")
     @PatchMapping("/{messageId}/content")
     @RateLimit
@@ -72,30 +62,27 @@ public class MessageController {
         return ResponseEntity.ok(updatedMessage);
     }
 
-    @Operation(summary = "Update the status of a message (e.g., read)")
-    @PatchMapping("/{messageId}/status")
+    @Operation(summary = "Mark incoming messages as read through a message")
+    @PatchMapping("/chat/{chatId}/read/{upToMessageId}")
     @RateLimit
-    public ResponseEntity<MessageDTO> updateMessageStatus(@PathVariable UUID messageId,
-                                                          @RequestBody UpdateMessageStatusDTO updateMessageStatusDTO) {
+    public ResponseEntity<Void> markMessagesRead(@PathVariable UUID chatId,
+                                                 @PathVariable UUID upToMessageId) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
-
-        MessageStatus messageStatus = updateMessageStatusDTO.getMessageStatus();
-        MessageDTO updatedMessage = messageService.updateMessageStatus(messageId, userId, messageStatus);
-        return ResponseEntity.ok(updatedMessage);
+        messageService.markMessagesRead(chatId, upToMessageId, userId);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "React to a message")
     @PutMapping("/{messageId}/reaction")
     @RateLimit
-    public ResponseEntity<MessageReactionDTO> reactToMessage(@PathVariable UUID messageId,
-                                                             @RequestBody UpdateMessageReactDTO updateMessageReact) {
+    public ResponseEntity<MessageDTO> reactToMessage(@PathVariable UUID messageId,
+                                                     @RequestBody UpdateMessageReactDTO updateMessageReact) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
 
         MessageReact messageReact = updateMessageReact.getMessageReact();
-        MessageReactionDTO messageReactionDTO = messageService.reactToMessage(messageId, userId, messageReact);
-        return ResponseEntity.ok(messageReactionDTO);
+        return ResponseEntity.ok(messageService.reactToMessage(messageId, userId, messageReact));
     }
 
     // remove react

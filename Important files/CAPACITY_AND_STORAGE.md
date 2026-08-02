@@ -158,7 +158,7 @@ Row-size method: approximate on-disk bytes ≈ tuple data + overhead. These are 
 | `media` rows | ~10 / user | ~0.3 KB each → ~3 KB | `Media` entity (S3 key + metadata only) |
 | `follows` | 50 / user | ~100 B → ~5 KB | UUID pair row |
 | `notifications` | 100 / user retained | ~200–300 B → ~25 KB | `VARCHAR(255)` message + UUIDs (`V7`) |
-| `chats` + `user_chats` | 20 chats / user | ~0.5 KB → ~10 KB | `V8` schema |
+| `chats` | 20 chats / user | ~0.3 KB → ~6 KB | `Chat` entity + indexes |
 | `messages` | 500 / user lifetime | avg content 100 chars → ~250 B → ~125 KB | `TEXT` content + UUIDs/indexes |
 
 **Ballpark Postgres / user:** ~**0.2 MB** (metadata-heavy chat history dominates).

@@ -1,14 +1,10 @@
 package com.example.fauna.chat.service.impl;
 
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
-import com.example.fauna.chat.model.dto.UserChatDTO;
-import com.example.fauna.chat.repository.UserChatRepository;
+import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.model.dto.ChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
-import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.exception.ChatNotFound;
-import com.example.fauna.chat.model.exception.UserChatNotFound;
 import com.example.fauna.chat.service.contract.IChatConversionService;
 import com.example.fauna.chat.service.contract.IChatService;
 import com.example.fauna._common.model.exception.UserAccessDenied;
@@ -18,13 +14,11 @@ import com.example.fauna.user.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @AllArgsConstructor
@@ -32,7 +26,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ChatService implements IChatService {
     private final ChatRepository chatRepository;
-    private final UserChatRepository userChatRepository;
+    private final MessageRepository messageRepository;
     private final BlockGuard blockGuard;
     private final UserRepository userRepository;
     private final IChatConversionService chatConversionService;
@@ -52,33 +46,12 @@ public class ChatService implements IChatService {
 
         blockGuard.assertNotBlocked(user1Id, user2Id);
 
-        Chat chat = chatRepository.findByUsers(user1Id, user2Id).orElseGet(() -> {
-            try {
-                return chatRepository.save(
-                        Chat.builder()
-                                .user1Id(user1Id)
-                                .user2Id(user2Id)
-                                .build()
-                );
-            } catch (DataIntegrityViolationException ex) {
-                return chatRepository.findByUsers(user1Id, user2Id)
-                        .orElseThrow(() -> ex);
-            }
-        });
-
-        for (UUID participantId : List.of(user1Id, user2Id)) {
-            if (!userChatRepository.existsByChatIdAndUserId(chat.getChatId(), participantId)) {
-                try {
-                    userChatRepository.saveAndFlush(UserChat.builder()
-                            .chatId(chat.getChatId())
-                            .userId(participantId)
-                            .pinned(false)
-                            .muted(false)
-                            .build());
-                } catch (DataIntegrityViolationException ignored) {
-                    // concurrent create already inserted this inbox row
-                }
-            }
+        Chat chat = chatRepository.findByUsers(user1Id, user2Id).orElse(null);
+        if (chat == null) {
+            Instant now = Instant.now();
+            chatRepository.insertIfAbsent(UUID.randomUUID(), user1Id, user2Id, now);
+            chat = chatRepository.findByUsers(user1Id, user2Id)
+                    .orElseThrow(() -> new ChatNotFound("Chat could not be created"));
         }
 
         return chatConversionService.mapToChatDTO(chat);
@@ -90,57 +63,33 @@ public class ChatService implements IChatService {
             throw new UserNotFound("User not found with id: " + userId);
         }
 
-        return userChatRepository.findByUserId(userId)
-                .stream()
-                .map(uc -> chatRepository.findById(uc.getChatId())
-                        .map(chatConversionService::mapToChatDTO)
-                        .orElse(null))
-                .filter(java.util.Objects::nonNull)
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    public UserChatDTO partialUpdateUserChat(UUID chatId, UUID userId, UpdateUserChatDTO updateUserChatDTO) {
-        return userChatRepository.findByChatIdAndUserId(chatId, userId).map(existingUserChat -> {
-            Optional.ofNullable(updateUserChatDTO.getPinned()).ifPresent(existingUserChat::setPinned);
-            Optional.ofNullable(updateUserChatDTO.getMuted()).ifPresent(existingUserChat::setMuted);
-
-            UserChat updatedUserChat = userChatRepository.save(existingUserChat);
-            return chatConversionService.mapToUserChatDTO(updatedUserChat);
-        }).orElseThrow(() -> new UserChatNotFound("User chat does not exist"));
-    }
-
-    @Override
-    public void deleteUserChatById(UUID userChatId, UUID userId) {
-        UserChat userChat = userChatRepository.findById(userChatId)
-                .orElseThrow(() -> new UserChatNotFound("User chat does not exist"));
-        if (!userChat.getUserId().equals(userId)) {
-            throw new UserAccessDenied("You can only delete your chats");
-        }
-
-        userChatRepository.deleteById(userChatId);
+        return chatRepository.findAllByParticipant(userId).stream()
+                .map(chatConversionService::mapToChatDTO)
+                .toList();
     }
 
     @Override
     public ChatDTO getChatById(UUID chatId, UUID userId) {
-        Chat chat = chatRepository.findById(chatId)
-                .orElseThrow(() -> new ChatNotFound("Chat does not exist"));
-        if (!chat.getUser1Id().equals(userId) &&
-                !chat.getUser2Id().equals(userId)) {
-            throw new UserAccessDenied("You can only get your chats");
-        }
-
+        Chat chat = requireParticipant(chatId, userId);
         return chatConversionService.mapToChatDTO(chat);
     }
 
     @Override
-    public UserChatDTO getUserChatById(UUID chatId, UUID userId) {
-        UserChat userChat = userChatRepository
-                .findByChatIdAndUserId(chatId, userId)
-                .orElseThrow(() -> new UserChatNotFound(
-                        String.format("UserChat not found for chatId=%s and userId=%s", chatId, userId)
-                ));
+    public void deleteChatById(UUID chatId, UUID userId) {
+        Chat chat = requireParticipant(chatId, userId);
+        Instant now = Instant.now();
 
-        return chatConversionService.mapToUserChatDTO(userChat);
+        messageRepository.softDeleteByChatId(chatId, now);
+        chatRepository.delete(chat);
+    }
+
+    private Chat requireParticipant(UUID chatId, UUID userId) {
+        Chat chat = chatRepository.findById(chatId)
+                .orElseThrow(() -> new ChatNotFound("Chat does not exist"));
+        if (!chat.getUser1Id().equals(userId) && !chat.getUser2Id().equals(userId)) {
+            throw new UserAccessDenied("You can only access your chats");
+        }
+
+        return chat;
     }
 }

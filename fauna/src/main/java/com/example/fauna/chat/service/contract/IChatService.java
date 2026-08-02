@@ -1,8 +1,6 @@
 package com.example.fauna.chat.service.contract;
 
 
-import com.example.fauna.chat.model.dto.UpdateUserChatDTO;
-import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna.chat.model.dto.ChatDTO;
 
 import java.util.List;
@@ -13,11 +11,7 @@ public interface IChatService {
 
     List<ChatDTO> getChatsForUser(UUID userId);
 
-    UserChatDTO partialUpdateUserChat(UUID chatId, UUID userId, UpdateUserChatDTO updateUserChatDTO);
-
     ChatDTO getChatById(UUID chatId, UUID userId);
 
-    void deleteUserChatById(UUID userChatId, UUID userId);
-
-    UserChatDTO getUserChatById(UUID chatId, UUID userId);
+    void deleteChatById(UUID chatId, UUID userId);
 }

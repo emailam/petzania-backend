@@ -9,7 +9,6 @@ import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.repository.ChatRepository;
 import com.example.fauna.chat.repository.MessageRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.social.model.entity.Block;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.support.IntegrationTestBase;
@@ -35,7 +34,6 @@ class BlockedChatWriteIntegrationTests extends IntegrationTestBase {
 
     @Autowired private IUserService userService;
     @Autowired private ChatRepository chatRepository;
-    @Autowired private UserChatRepository userChatRepository;
     @Autowired private MessageRepository messageRepository;
     @Autowired private BlockRepository blockRepository;
 
@@ -52,8 +50,6 @@ class BlockedChatWriteIntegrationTests extends IntegrationTestBase {
                 .user1Id(userA.getUserId())
                 .user2Id(userB.getUserId())
                 .build());
-        userChatRepository.save(TestDataUtil.userChat(chatAB.getChatId(), userA.getUserId()));
-        userChatRepository.save(TestDataUtil.userChat(chatAB.getChatId(), userB.getUserId()));
         messageFromA = messageRepository.save(Message.builder()
                 .chatId(chatAB.getChatId())
                 .senderId(userA.getUserId())
@@ -76,8 +72,6 @@ class BlockedChatWriteIntegrationTests extends IntegrationTestBase {
     void blocked_canStillReadHistory() throws Exception {
         authAs(userA);
         mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/api/messages/{messageId}", messageFromA.getMessageId()))
                 .andExpect(status().isOk());
     }
 

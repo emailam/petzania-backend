@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,6 +22,24 @@ public interface ChatRepository extends JpaRepository<Chat, UUID> {
         }
         return chat;
     }
+
+    @Query("""
+            SELECT c FROM Chat c
+            WHERE c.user1Id = :userId OR c.user2Id = :userId
+            ORDER BY c.lastMessageTimestamp DESC, c.chatId DESC
+            """)
+    List<Chat> findAllByParticipant(@Param("userId") UUID userId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            INSERT INTO chats (chat_id, user1_id, user2_id, created_at, last_message_timestamp)
+            VALUES (:chatId, :user1Id, :user2Id, :now, :now)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("chatId") UUID chatId,
+                       @Param("user1Id") UUID user1Id,
+                       @Param("user2Id") UUID user2Id,
+                       @Param("now") Instant now);
 
     // Used by the user-deletion cascade (a chat is removed when either participant leaves).
     @Modifying
