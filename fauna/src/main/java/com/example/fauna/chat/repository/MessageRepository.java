@@ -17,6 +17,20 @@ import java.util.UUID;
 public interface MessageRepository extends JpaRepository<Message, UUID> {
     Page<Message> findByChatId(UUID chatId, Pageable pageable);
 
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM messages m
+                JOIN chats c ON c.chat_id = m.chat_id
+                WHERE (c.user1_id = :userId OR c.user2_id = :userId)
+                  AND c.deleted_at IS NULL
+                  AND m.sender_id <> :userId
+                  AND m.status = 'SENT'
+                  AND m.deleted_at IS NULL
+            )
+            """, nativeQuery = true)
+    boolean existsUnreadMessageForUser(@Param("userId") UUID userId);
+
     @Modifying
     @Query("UPDATE Message m SET m.deletedAt = :now WHERE m.chatId IN " +
             "(SELECT c.chatId FROM Chat c WHERE c.user1Id = :userId OR c.user2Id = :userId) AND m.deletedAt IS NULL")

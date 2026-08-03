@@ -2,6 +2,7 @@ package com.example.fauna.notification.repository;
 
 
 import com.example.fauna.notification.model.entity.Notification;
+import com.example.fauna.notification.model.enums.NotificationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +18,8 @@ import java.util.UUID;
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
     Page<Notification> findByRecipientId(UUID recipientId, Pageable pageable);
+
+    boolean existsByRecipientIdAndStatus(UUID recipientId, NotificationStatus status);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Notification n SET n.status = 'READ' WHERE n.notificationId = :notificationId AND n.status = 'UNREAD'")

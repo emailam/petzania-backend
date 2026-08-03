@@ -12,6 +12,8 @@ public interface IMessageService {
 
     Page<MessageDTO> getMessagesByChat(UUID chatId, UUID userId, int page, int size);
 
+    boolean hasUnreadMessages(UUID userId);
+
     void deleteMessage(UUID messageId, UUID userId);
 
     MessageDTO updateMessageContent(UUID messageId, UUID userId, String content);

@@ -1,6 +1,7 @@
 package com.example.fauna.chat.controller;
 
 import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna._common.model.dto.UnreadStatusDTO;
 import com.example.fauna.chat.model.dto.*;
 import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.service.contract.IMessageService;
@@ -46,6 +47,15 @@ public class MessageController {
         UUID userId = userPrincipal.getUserId();
         Page<MessageDTO> historyPage = messageService.getMessagesByChat(chatId, userId, page, size);
         return ResponseEntity.ok(historyPage);
+    }
+
+    @Operation(summary = "Check whether the current user has unread chat messages")
+    @GetMapping("/has-unread")
+    @RateLimit
+    public ResponseEntity<UnreadStatusDTO> hasUnreadMessages() {
+        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
+        boolean hasUnread = messageService.hasUnreadMessages(userPrincipal.getUserId());
+        return ResponseEntity.ok(new UnreadStatusDTO(hasUnread));
     }
 
     @Operation(summary = "Edit the content of a message")

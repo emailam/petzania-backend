@@ -107,6 +107,34 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void hasUnreadMessages_returnsTrueForIncomingSentMessage() throws Exception {
+        authAs(userA);
+
+        mockMvc.perform(get("/api/messages/has-unread"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUnread").value(true));
+    }
+
+    @Test
+    void hasUnreadMessages_ignoresOwnReadAndOtherUsersMessages() throws Exception {
+        messageFromB.setStatus(MessageStatus.READ);
+        messageRepository.save(messageFromB);
+        messageRepository.save(Message.builder()
+                .chatId(chatBC.getChatId())
+                .senderId(userC.getUserId())
+                .content("Unread for B, not A")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .build());
+        authAs(userA);
+
+        mockMvc.perform(get("/api/messages/has-unread"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUnread").value(false));
+    }
+
+    @Test
     void markMessagesRead_updatesIncomingMessagesThroughBoundaryOnly() throws Exception {
         Message olderIncoming = messageRepository.save(Message.builder()
                 .chatId(chatAB.getChatId())

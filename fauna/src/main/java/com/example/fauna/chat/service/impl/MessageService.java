@@ -124,6 +124,11 @@ public class MessageService implements IMessageService {
     }
 
     @Override
+    public boolean hasUnreadMessages(UUID userId) {
+        return messageRepository.existsUnreadMessageForUser(userId);
+    }
+
+    @Override
     public void deleteMessage(UUID messageId, UUID userId) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new MessageNotFound("Message not found"));

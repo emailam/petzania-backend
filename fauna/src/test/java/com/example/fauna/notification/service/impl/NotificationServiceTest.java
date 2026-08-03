@@ -154,6 +154,24 @@ class NotificationServiceTest {
     }
 
     @Nested
+    @DisplayName("hasUnreadNotifications Tests")
+    class HasUnreadNotificationsTests {
+
+        @Test
+        @DisplayName("Should return whether an unread notification exists")
+        void shouldReturnRepositoryResult() {
+            when(notificationRepository.existsByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
+                    .thenReturn(true);
+
+            assertTrue(notificationService.hasUnreadNotifications(userId));
+
+            when(notificationRepository.existsByRecipientIdAndStatus(userId, NotificationStatus.UNREAD))
+                    .thenReturn(false);
+            assertFalse(notificationService.hasUnreadNotifications(userId));
+        }
+    }
+
+    @Nested
     @DisplayName("markAsRead Tests")
     class MarkAsReadTests {
 

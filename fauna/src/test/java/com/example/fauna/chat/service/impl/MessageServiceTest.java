@@ -33,9 +33,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -214,6 +216,17 @@ class MessageServiceTest {
         verify(messageRepository).findByChatId(eq(chatId), pageableCaptor.capture());
         assertEquals("sentAt", pageableCaptor.getValue().getSort().getOrderFor("sentAt").getProperty());
         assertEquals("messageId", pageableCaptor.getValue().getSort().getOrderFor("messageId").getProperty());
+    }
+
+    @Test
+    void hasUnreadMessages_returnsRepositoryResult() {
+        UUID userId = UUID.randomUUID();
+        when(messageRepository.existsUnreadMessageForUser(userId)).thenReturn(true);
+
+        assertTrue(messageService.hasUnreadMessages(userId));
+
+        when(messageRepository.existsUnreadMessageForUser(userId)).thenReturn(false);
+        assertFalse(messageService.hasUnreadMessages(userId));
     }
 
     @Test
