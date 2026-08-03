@@ -689,6 +689,51 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void deleteLatestMessage_reordersInboxUsingPreviousMessageTimestamp() throws Exception {
+        Instant previousMessageTimestamp = Instant.parse("2026-08-01T08:00:00Z");
+        Instant otherChatTimestamp = Instant.parse("2026-08-01T09:00:00Z");
+        Instant deletedMessageTimestamp = Instant.parse("2026-08-01T10:00:00Z");
+
+        messageFromA.setSentAt(previousMessageTimestamp);
+        messageRepository.save(messageFromA);
+        messageFromB.setSentAt(deletedMessageTimestamp);
+        messageRepository.save(messageFromB);
+        chatAB.setLastMessageTimestamp(deletedMessageTimestamp);
+        chatRepository.save(chatAB);
+
+        Chat chatAC = chatRepository.save(Chat.builder()
+                .user1Id(userA.getUserId())
+                .user2Id(userC.getUserId())
+                .build());
+        chatAC.setLastMessageTimestamp(otherChatTimestamp);
+        chatRepository.save(chatAC);
+        messageRepository.save(Message.builder()
+                .chatId(chatAC.getChatId())
+                .senderId(userC.getUserId())
+                .content("A newer remaining conversation")
+                .sentAt(otherChatTimestamp)
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .build());
+
+        authAs(userB);
+        mockMvc.perform(delete("/api/messages/{messageId}", messageFromB.getMessageId()))
+                .andExpect(status().isNoContent());
+
+        assertEquals(previousMessageTimestamp, chatRepository.findById(chatAB.getChatId())
+                .orElseThrow()
+                .getLastMessageTimestamp());
+
+        authAs(userA);
+        mockMvc.perform(get("/api/chats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].chatId").value(chatAC.getChatId().toString()))
+                .andExpect(jsonPath("$[1].chatId").value(chatAB.getChatId().toString()))
+                .andExpect(jsonPath("$[1].lastMessageTimestamp").value(previousMessageTimestamp.toString()));
+    }
+
+    @Test
     void deleteMessage_AnotherUserMessage_ShouldFail() throws Exception {
         authAs(userA);
         mockMvc.perform(delete("/api/messages/{messageId}", messageFromB.getMessageId()))

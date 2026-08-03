@@ -145,6 +145,14 @@ public class MessageService implements IMessageService {
         Instant now = Instant.now();
         messageRepository.touchMessage(messageId, now);
         messageRepository.deleteById(messageId);
+        messageRepository.flush();
+
+        Instant latestRemainingMessageTimestamp = messageRepository
+                .findFirstByChatIdOrderBySentAtDescMessageIdDesc(chat.getChatId())
+                .map(Message::getSentAt)
+                .orElse(chat.getCreatedAt());
+        chat.setLastMessageTimestamp(latestRemainingMessageTimestamp);
+        chatRepository.save(chat);
     }
 
     @Override

@@ -17,6 +17,8 @@ import java.util.UUID;
 public interface MessageRepository extends JpaRepository<Message, UUID> {
     Page<Message> findByChatId(UUID chatId, Pageable pageable);
 
+    Optional<Message> findFirstByChatIdOrderBySentAtDescMessageIdDesc(UUID chatId);
+
     @Query(value = """
             SELECT EXISTS (
                 SELECT 1

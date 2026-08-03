@@ -235,22 +235,57 @@ class MessageServiceTest {
         UUID userId = UUID.randomUUID();
         UUID receiverId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
+        Instant previousMessageTimestamp = Instant.parse("2026-08-01T08:00:00Z");
         Message message = new Message();
         message.setMessageId(messageId);
         message.setStatus(MessageStatus.SENT);
         message.setSenderId(userId);
         message.setChatId(chatId);
+        Message previousMessage = new Message();
+        previousMessage.setSentAt(previousMessageTimestamp);
         Chat chat = new Chat();
         chat.setChatId(chatId);
         chat.setUser1Id(userId);
         chat.setUser2Id(receiverId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(messageRepository.findFirstByChatIdOrderBySentAtDescMessageIdDesc(chatId))
+                .thenReturn(Optional.of(previousMessage));
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
         doNothing().when(messageRepository).deleteById(messageId);
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
         verify(messageRepository).deleteById(messageId);
+        verify(messageRepository).flush();
+        verify(chatRepository).save(chat);
+        assertEquals(previousMessageTimestamp, chat.getLastMessageTimestamp());
+    }
+
+    @Test
+    void deleteMessage_noMessagesRemain_usesChatCreationTimestamp() {
+        UUID messageId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Instant chatCreatedAt = Instant.parse("2026-08-01T07:00:00Z");
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(userId);
+        message.setChatId(chatId);
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(userId);
+        chat.setUser2Id(receiverId);
+        chat.setCreatedAt(chatCreatedAt);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(messageRepository.findFirstByChatIdOrderBySentAtDescMessageIdDesc(chatId))
+                .thenReturn(Optional.empty());
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+
+        assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
+
+        verify(chatRepository).save(chat);
+        assertEquals(chatCreatedAt, chat.getLastMessageTimestamp());
     }
 
     @Test
