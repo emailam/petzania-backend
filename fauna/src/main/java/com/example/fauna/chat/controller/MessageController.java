@@ -9,6 +9,7 @@ import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna._common.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -28,7 +29,7 @@ public class MessageController {
     @Operation(summary = "Send a new message in a chat")
     @PostMapping("/send")
     @RateLimit
-    public ResponseEntity<MessageDTO> sendMessage(@RequestBody SendMessageDTO sendMessageDTO) {
+    public ResponseEntity<MessageDTO> sendMessage(@Valid @RequestBody SendMessageDTO sendMessageDTO) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
         MessageDTO saved = messageService.sendMessage(sendMessageDTO, userId);
@@ -62,7 +63,7 @@ public class MessageController {
     @PatchMapping("/{messageId}/content")
     @RateLimit
     public ResponseEntity<MessageDTO> updateMessageContent(@PathVariable UUID messageId,
-                                                           @RequestBody UpdateMessageContentDTO updateMessageContentDTO) {
+                                                           @Valid @RequestBody UpdateMessageContentDTO updateMessageContentDTO) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
 
@@ -87,7 +88,7 @@ public class MessageController {
     @PutMapping("/{messageId}/reaction")
     @RateLimit
     public ResponseEntity<MessageDTO> reactToMessage(@PathVariable UUID messageId,
-                                                     @RequestBody UpdateMessageReactDTO updateMessageReact) {
+                                                     @Valid @RequestBody UpdateMessageReactDTO updateMessageReact) {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         UUID userId = userPrincipal.getUserId();
 

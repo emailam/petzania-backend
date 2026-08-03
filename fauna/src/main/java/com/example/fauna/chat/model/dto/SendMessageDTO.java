@@ -1,5 +1,8 @@
 package com.example.fauna.chat.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -26,5 +29,12 @@ public class SendMessageDTO {
 
     private UUID mediaId;
 
+    @JsonProperty("isFile")
     private boolean isFile;
+
+    @JsonIgnore
+    @AssertTrue(message = "Text messages must contain non-blank content")
+    public boolean isTextMessageValid() {
+        return isFile || (content != null && !content.isBlank());
+    }
 }

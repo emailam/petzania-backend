@@ -376,6 +376,18 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void updateMessageContent_BlankContent_ShouldFail() throws Exception {
+        authAs(userA);
+        UpdateMessageContentDTO updateDTO = new UpdateMessageContentDTO();
+        updateDTO.setContent("   ");
+
+        mockMvc.perform(patch("/api/messages/{messageId}/content", messageFromA.getMessageId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
     void updateMessageContent_FileMessage_ShouldFail() throws Exception {
         authAs(userA);
         Message fileMessage = messageRepository.save(Message.builder()
@@ -460,6 +472,17 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void reactToMessage_NullReaction_ShouldFail() throws Exception {
+        authAs(userA);
+        UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();
+
+        mockMvc.perform(put("/api/messages/{messageId}/reaction", messageFromB.getMessageId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
     void reactToMessage_UpdateExistingReaction_Success() throws Exception {
         authAs(userA);
         UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();
@@ -482,7 +505,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void sendMessage_WithEmptyContent_ShouldSuccess() throws Exception {
+    void sendMessage_WithEmptyContent_ShouldFail() throws Exception {
         authAs(userA);
         SendMessageDTO sendMessageDTO = new SendMessageDTO();
         sendMessageDTO.setChatId(chatAB.getChatId());
@@ -492,7 +515,21 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
+    void sendMessage_WithWhitespaceContent_ShouldFail() throws Exception {
+        authAs(userA);
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("   ");
+        sendMessageDTO.setFile(false);
+
+        mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -510,6 +547,20 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value(longContent));
+    }
+
+    @Test
+    void sendMessage_WithContentOverLimit_ShouldFail() throws Exception {
+        authAs(userA);
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("a".repeat(1001));
+        sendMessageDTO.setFile(false);
+
+        mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -534,7 +585,8 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.file").value(true));
+                .andExpect(jsonPath("$.isFile").value(true))
+                .andExpect(jsonPath("$.file").doesNotExist());
     }
 
     @Test
