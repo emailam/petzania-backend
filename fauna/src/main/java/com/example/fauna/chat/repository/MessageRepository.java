@@ -71,6 +71,5 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
             + "ORDER BY chat_id, sent_at DESC, message_id DESC", nativeQuery = true)
     List<Message> findLatestMessagesForChats(@Param("chatIds") Collection<UUID> chatIds);
 
-    Optional<Message> findByChatIdAndSenderIdAndClientMessageId(
-            UUID chatId, UUID senderId, UUID clientMessageId);
+    Optional<Message> findByChatIdAndSenderIdAndClientMessageId(UUID chatId, UUID senderId, UUID clientMessageId);
 }
