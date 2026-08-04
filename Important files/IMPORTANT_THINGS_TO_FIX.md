@@ -7,3 +7,5 @@
 - get chats for users is not paginated
 - we gotta cache the user's profile picture bro
 - the online indicator in the chat is just a snapshot, doesn't indicate that the user is currently online.
+- for entities that store pair of users, can we just store them in an order (lowest_user_id, biggest_user_id), to avoid making two queries to check if a row exists between them (follow, chat, etc..).
+- file messages aren't updateable

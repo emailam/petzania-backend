@@ -29,14 +29,18 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ChatServiceTest {
@@ -119,6 +123,31 @@ class ChatServiceTest {
     }
 
     @Test
+    void createChatIfNotExists_user2NotFound_throws() {
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+        when(userRepository.existsById(user1Id)).thenReturn(true);
+        when(userRepository.existsById(user2Id)).thenReturn(false);
+
+        assertThrows(UserNotFound.class,
+                () -> chatService.createChatIfNotExists(user1Id, user2Id));
+        verify(chatRepository, never()).findByUsers(any(), any());
+    }
+
+    @Test
+    void createChatIfNotExists_insertThenMissing_throwsChatNotFound() {
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+        when(userRepository.existsById(user1Id)).thenReturn(true);
+        when(userRepository.existsById(user2Id)).thenReturn(true);
+        when(chatRepository.findByUsers(user1Id, user2Id)).thenReturn(Optional.empty());
+
+        assertThrows(ChatNotFound.class,
+                () -> chatService.createChatIfNotExists(user1Id, user2Id));
+        verify(chatRepository).insertIfAbsent(any(UUID.class), eq(user1Id), eq(user2Id), any(Instant.class));
+    }
+
+    @Test
     void createChatIfNotExists_blocked_throws() {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
@@ -189,6 +218,146 @@ class ChatServiceTest {
         when(userRepository.existsById(userId)).thenReturn(false);
 
         assertThrows(UserNotFound.class, () -> chatService.getChatsForUser(userId));
+    }
+
+    @Test
+    void getChatsForUser_emptyList_skipsEnrichment() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of());
+
+        assertEquals(List.of(), chatService.getChatsForUser(userId));
+        verifyNoInteractions(messageRepository, mediaService, presenceService);
+        verify(userRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void getChatsForUser_missingOtherUser_throws() {
+        UUID userId = UUID.randomUUID();
+        UUID missingOtherId = UUID.randomUUID();
+        Chat chat = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(userId)
+                .user2Id(missingOtherId)
+                .build();
+
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of(chat));
+        when(userRepository.findAllById(Set.of(missingOtherId))).thenReturn(List.of());
+
+        UserNotFound ex = assertThrows(UserNotFound.class, () -> chatService.getChatsForUser(userId));
+        assertEquals("A chat participant no longer exists", ex.getMessage());
+        verify(messageRepository, never()).findLatestMessagesForChats(any());
+    }
+
+    @Test
+    void getChatsForUser_resolvesProfileImageAndIncomingFileLastMessage() {
+        UUID userId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Chat chat = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(userId)
+                .user2Id(otherId)
+                .build();
+        User other = User.builder()
+                .userId(otherId)
+                .username("other")
+                .name("Other User")
+                .profilePictureMediaId(mediaId)
+                .build();
+        Instant sentAt = Instant.parse("2026-01-01T12:00:00Z");
+        Message lastMessage = Message.builder()
+                .chatId(chat.getChatId())
+                .senderId(otherId)
+                .content(null)
+                .sentAt(sentAt)
+                .status(MessageStatus.SENT)
+                .isFile(true)
+                .build();
+
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of(chat));
+        when(userRepository.findAllById(Set.of(otherId))).thenReturn(List.of(other));
+        when(messageRepository.findLatestMessagesForChats(Set.of(chat.getChatId())))
+                .thenReturn(List.of(lastMessage));
+        when(mediaService.resolveUrlMap(Set.of(mediaId)))
+                .thenReturn(Map.of(mediaId, "https://cdn.example/avatar.jpg"));
+        when(presenceService.isOnline(otherId)).thenReturn(false);
+
+        ChatDTO result = chatService.getChatsForUser(userId).getFirst();
+
+        assertEquals(otherId, result.getOtherUserId());
+        assertEquals("Other User", result.getOtherUserName());
+        assertEquals("https://cdn.example/avatar.jpg", result.getOtherUserImageUrl());
+        assertFalse(result.isOtherUserOnline());
+        assertNull(result.getLastMessageContent());
+        assertEquals(sentAt, result.getLastMessageTimestamp());
+        assertEquals(MessageStatus.SENT, result.getLastMessageStatus());
+        assertFalse(result.isLastMessageFromCurrentUser());
+        assertTrue(result.isLastMessageFile());
+        verify(mediaService).resolveUrlMap(Set.of(mediaId));
+    }
+
+    @Test
+    void getChatsForUser_sameOtherUserInTwoChats_loadsUserOnce() {
+        UUID userId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        Chat first = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(userId)
+                .user2Id(otherId)
+                .build();
+        Chat second = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(otherId)
+                .user2Id(userId)
+                .build();
+        User other = user(otherId, "other");
+
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of(first, second));
+        when(userRepository.findAllById(Set.of(otherId))).thenReturn(List.of(other));
+        when(messageRepository.findLatestMessagesForChats(Set.of(first.getChatId(), second.getChatId())))
+                .thenReturn(List.of());
+        when(mediaService.resolveUrlMap(Set.of())).thenReturn(Map.of());
+
+        List<ChatDTO> result = chatService.getChatsForUser(userId);
+
+        assertEquals(2, result.size());
+        assertEquals(otherId, result.get(0).getOtherUserId());
+        assertEquals(otherId, result.get(1).getOtherUserId());
+        verify(userRepository).findAllById(Set.of(otherId));
+    }
+
+    @Test
+    void getChatsForUser_profileMediaUnresolved_returnsNullImageUrl() {
+        UUID userId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Chat chat = Chat.builder()
+                .chatId(UUID.randomUUID())
+                .user1Id(userId)
+                .user2Id(otherId)
+                .build();
+        User other = User.builder()
+                .userId(otherId)
+                .username("other")
+                .name("Other User")
+                .profilePictureMediaId(mediaId)
+                .build();
+
+        when(userRepository.existsById(userId)).thenReturn(true);
+        when(chatRepository.findAllByParticipant(userId)).thenReturn(List.of(chat));
+        when(userRepository.findAllById(Set.of(otherId))).thenReturn(List.of(other));
+        when(messageRepository.findLatestMessagesForChats(Set.of(chat.getChatId())))
+                .thenReturn(List.of());
+        when(mediaService.resolveUrlMap(Set.of(mediaId))).thenReturn(Map.of());
+
+        ChatDTO result = chatService.getChatsForUser(userId).getFirst();
+
+        assertNull(result.getOtherUserImageUrl());
+        verify(mediaService).resolveUrlMap(Set.of(mediaId));
     }
 
     @Test

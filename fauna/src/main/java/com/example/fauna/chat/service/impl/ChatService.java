@@ -110,8 +110,10 @@ public class ChatService implements IChatService {
         Set<UUID> otherUserIds = chats.stream()
                 .map(chat -> getOtherParticipantId(chat, currentUserId))
                 .collect(Collectors.toSet());
+
         Map<UUID, User> usersById = userRepository.findAllById(otherUserIds).stream()
                 .collect(Collectors.toMap(User::getUserId, Function.identity()));
+
         if (usersById.size() != otherUserIds.size()) {
             throw new UserNotFound("A chat participant no longer exists");
         }
@@ -119,6 +121,7 @@ public class ChatService implements IChatService {
         Set<UUID> chatIds = chats.stream()
                 .map(Chat::getChatId)
                 .collect(Collectors.toSet());
+
         Map<UUID, Message> latestMessagesByChatId = messageRepository
                 .findLatestMessagesForChats(chatIds)
                 .stream()
@@ -128,7 +131,9 @@ public class ChatService implements IChatService {
                 .map(User::getProfilePictureMediaId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Map<UUID, String> imageUrlsByMediaId = mediaService.resolveUrlMap(profileMediaIds);
+        
         Map<UUID, Boolean> onlineByUserId = otherUserIds.stream()
                 .collect(Collectors.toMap(Function.identity(), presenceService::isOnline));
 
