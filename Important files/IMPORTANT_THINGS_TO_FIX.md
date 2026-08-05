@@ -10,3 +10,5 @@
 - for entities that store pair of users, can we just store them in an order (lowest_user_id, biggest_user_id), to avoid making two queries to check if a row exists between them (follow, chat, etc..).
 - file messages aren't updateable
 - idempotency is optional in the messages
+- getting messages by chat id doesn't have an index by sentAt, which might be slower when the number of messages grow huge.
+- watchout for data increase in chat & messages specially.
