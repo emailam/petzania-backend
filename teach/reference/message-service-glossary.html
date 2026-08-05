@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MessageService glossary</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>MessageService glossary</h1>
+      <p class="meta">Canonical terms for this teaching track. Prefer these words in lessons and questions.</p>
+    </header>
+
+    <h2>Terms</h2>
+
+    <p><strong>Participant check</strong>:<br />
+    Verifying the caller is <code>user1</code> or <code>user2</code> on the chat before any message access.
+    <em>Avoid</em>: “auth check”, “permission check” (too vague here).</p>
+
+    <p><strong>Block guard</strong>:<br />
+    Rejecting the operation when either user blocks the other via <code>BlockGuard</code>.
+    <em>Avoid</em>: “friendship check”.</p>
+
+    <p><strong>Ownership check</strong>:<br />
+    Verifying the caller is the message sender before edit/delete (and not the sender for react).
+    <em>Avoid</em>: “is mine”.</p>
+
+    <p><strong>Client message id</strong>:<br />
+    Optional UUID from the app; same value on retry returns the existing message instead of inserting a duplicate.
+    <em>Avoid</em>: “request id” (unless you mean HTTP).</p>
+
+    <p><strong>Boundary message</strong>:<br />
+    The message id the client says “I’ve read up through this”; used by mark-read.
+    <em>Avoid</em>: “last seen” without naming the message.</p>
+
+    <p><strong>Inbox timestamp</strong>:<br />
+    <code>Chat.lastMessageTimestamp</code> — sorts the chat list; updated on send and after delete.
+    <em>Avoid</em>: “last activity”.</p>
+
+    <footer>
+      Back to <a href="../lessons/0001-message-service-map.html">Lesson 0001</a> ·
+      <a href="../MISSION.md">Mission</a>
+    </footer>
+  </div>
+</body>
+</html>

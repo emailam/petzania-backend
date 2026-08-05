@@ -4,21 +4,16 @@ import com.example.fauna._common.model.exception.InvalidOperation;
 import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.social.model.exception.SocialBlockingExist;
 import com.example.fauna.chat.model.dto.MessageDTO;
-import com.example.fauna.chat.model.dto.MessageReactionDTO;
 import com.example.fauna.chat.model.dto.SendMessageDTO;
 import com.example.fauna.chat.model.entity.Chat;
 import com.example.fauna.chat.model.entity.Message;
-import com.example.fauna.chat.model.entity.MessageReaction;
-import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
 import com.example.fauna.chat.model.exception.ChatNotFound;
-import com.example.fauna.chat.model.exception.InvalidMessageStatusTransition;
 import com.example.fauna.chat.model.exception.MessageNotFound;
+import com.example.fauna.chat.model.exception.MessageNotUpdatable;
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.MessageReactionRepository;
 import com.example.fauna.chat.repository.MessageRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.chat.service.contract.IMessageConversionService;
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.social.util.BlockGuard;
@@ -39,8 +34,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -54,10 +52,8 @@ class MessageServiceTest {
 
     @Mock private UserRepository userRepository;
     @Mock private ChatRepository chatRepository;
-    @Mock private UserChatRepository userChatRepository;
     @Mock private MessageRepository messageRepository;
     @Mock private BlockGuard blockGuard;
-    @Mock private MessageReactionRepository messageReactionRepository;
     @Mock private IMessageConversionService messageConversionService;
     @Mock private MediaService mediaService;
 
@@ -69,10 +65,8 @@ class MessageServiceTest {
         messageService = new MessageService(
                 userRepository,
                 chatRepository,
-                userChatRepository,
                 messageRepository,
                 blockGuard,
-                messageReactionRepository,
                 messageConversionService,
                 mediaService
         );
@@ -95,13 +89,6 @@ class MessageServiceTest {
         when(userRepository.existsById(senderId)).thenReturn(true);
         doNothing().when(blockGuard).assertNotBlocked(any(), any());
         when(chatRepository.save(any(Chat.class))).thenReturn(chat);
-        UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(senderId).userChatId(UUID.randomUUID()).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, senderId)).thenReturn(Optional.of(senderUserChat));
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, receiverId))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(receiverUserChat));
-        when(userChatRepository.save(any(UserChat.class))).thenReturn(receiverUserChat);
         Message message = Message.builder().chatId(chatId).senderId(senderId).content("Hello").build();
         when(messageRepository.saveAndFlush(any())).thenReturn(message);
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
@@ -109,7 +96,7 @@ class MessageServiceTest {
         MessageDTO result = messageService.sendMessage(sendMessageDTO, senderId);
 
         assertNotNull(result);
-        verify(userChatRepository).save(any(UserChat.class));
+        verify(messageRepository).saveAndFlush(any(Message.class));
     }
 
     @Test
@@ -140,8 +127,6 @@ class MessageServiceTest {
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(userRepository.existsById(senderId)).thenReturn(true);
         doNothing().when(blockGuard).assertNotBlocked(any(), any());
-        when(userChatRepository.findByChatIdAndUserId(chatId, senderId))
-                .thenReturn(Optional.of(UserChat.builder().chatId(chatId).userId(senderId).build()));
         when(messageRepository.findByChatIdAndSenderIdAndClientMessageId(chatId, senderId, clientMessageId))
                 .thenReturn(Optional.of(existing));
         when(messageConversionService.mapToMessageDTO(existing)).thenReturn(existingDto);
@@ -194,27 +179,25 @@ class MessageServiceTest {
     }
 
     @Test
-    void sendMessage_replyFromOtherChat_throws() {
+    void sendMessage_fileMissingMediaId_throws() {
         UUID senderId = UUID.randomUUID();
         UUID receiverId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
-        UUID otherChatId = UUID.randomUUID();
         Chat chat = new Chat();
         chat.setChatId(chatId);
         chat.setUser1Id(senderId);
         chat.setUser2Id(receiverId);
-        Message replyTo = new Message();
-        replyTo.setChatId(otherChatId);
         SendMessageDTO sendMessageDTO = new SendMessageDTO();
         sendMessageDTO.setChatId(chatId);
-        sendMessageDTO.setContent("Reply");
-        sendMessageDTO.setReplyToMessageId(UUID.randomUUID());
+        sendMessageDTO.setFile(true);
+        sendMessageDTO.setMediaId(null);
+
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(userRepository.existsById(senderId)).thenReturn(true);
         doNothing().when(blockGuard).assertNotBlocked(any(), any());
-        when(messageRepository.findById(sendMessageDTO.getReplyToMessageId())).thenReturn(Optional.of(replyTo));
 
         assertThrows(InvalidOperation.class, () -> messageService.sendMessage(sendMessageDTO, senderId));
+        verify(messageRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -223,8 +206,8 @@ class MessageServiceTest {
         UUID userId = UUID.randomUUID();
         Message message = new Message();
         message.setChatId(chatId);
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(UUID.randomUUID()).build()));
         when(messageRepository.findByChatId(eq(chatId), any())).thenReturn(new PageImpl<>(List.of(message)));
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
 
@@ -237,7 +220,8 @@ class MessageServiceTest {
     void getMessagesByChat_userNotInChat_throws() {
         UUID chatId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.empty());
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(UUID.randomUUID()).user2Id(UUID.randomUUID()).build()));
         assertThrows(UserAccessDenied.class, () -> messageService.getMessagesByChat(chatId, userId, 0, 10));
     }
 
@@ -245,8 +229,8 @@ class MessageServiceTest {
     void getMessagesByChat_usesStableSecondarySort() {
         UUID chatId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(UUID.randomUUID()).build()));
         when(messageRepository.findByChatId(eq(chatId), any())).thenReturn(new PageImpl<>(List.of()));
 
         messageService.getMessagesByChat(chatId, userId, 0, 10);
@@ -258,29 +242,14 @@ class MessageServiceTest {
     }
 
     @Test
-    void getMessageById_success() {
-        UUID messageId = UUID.randomUUID();
+    void hasUnreadMessages_returnsRepositoryResult() {
         UUID userId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        Message message = new Message();
-        message.setMessageId(messageId);
-        message.setSenderId(UUID.randomUUID());
-        message.setChatId(chatId);
-        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
+        when(messageRepository.existsUnreadMessageForUser(userId)).thenReturn(true);
 
-        MessageDTO result = messageService.getMessageById(messageId, userId);
-        assertNotNull(result);
-    }
+        assertTrue(messageService.hasUnreadMessages(userId));
 
-    @Test
-    void getMessageById_notFound_throws() {
-        UUID messageId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        when(messageRepository.findById(messageId)).thenReturn(Optional.empty());
-        assertThrows(MessageNotFound.class, () -> messageService.getMessageById(messageId, userId));
+        when(messageRepository.existsUnreadMessageForUser(userId)).thenReturn(false);
+        assertFalse(messageService.hasUnreadMessages(userId));
     }
 
     @Test
@@ -289,53 +258,79 @@ class MessageServiceTest {
         UUID userId = UUID.randomUUID();
         UUID receiverId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
+        Instant previousMessageTimestamp = Instant.parse("2026-08-01T08:00:00Z");
         Message message = new Message();
         message.setMessageId(messageId);
         message.setStatus(MessageStatus.SENT);
         message.setSenderId(userId);
         message.setChatId(chatId);
+        Message previousMessage = new Message();
+        previousMessage.setSentAt(previousMessageTimestamp);
         Chat chat = new Chat();
         chat.setChatId(chatId);
         chat.setUser1Id(userId);
         chat.setUser2Id(receiverId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(messageRepository.findFirstByChatIdOrderBySentAtDescMessageIdDesc(chatId))
+                .thenReturn(Optional.of(previousMessage));
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
-        UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(userId).userChatId(UUID.randomUUID()).build();
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(senderUserChat));
-        when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(receiverUserChat));
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
         doNothing().when(messageRepository).deleteById(messageId);
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
+        verify(messageRepository).touchMessage(eq(messageId), any(Instant.class));
         verify(messageRepository).deleteById(messageId);
+        verify(messageRepository).flush();
+        verify(chatRepository).save(chat);
+        assertEquals(previousMessageTimestamp, chat.getLastMessageTimestamp());
     }
 
     @Test
-    void deleteMessage_skipsNotifyWhenReceiverUserChatMissing() {
+    void deleteMessage_notSender_throws() {
+        UUID messageId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(senderId);
+        message.setChatId(chatId);
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(userId);
+        chat.setUser2Id(senderId);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+
+        assertThrows(UserAccessDenied.class, () -> messageService.deleteMessage(messageId, userId));
+        verify(messageRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void deleteMessage_noMessagesRemain_usesChatCreationTimestamp() {
         UUID messageId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         UUID receiverId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
+        Instant chatCreatedAt = Instant.parse("2026-08-01T07:00:00Z");
         Message message = new Message();
         message.setMessageId(messageId);
-        message.setStatus(MessageStatus.SENT);
         message.setSenderId(userId);
         message.setChatId(chatId);
         Chat chat = new Chat();
         chat.setChatId(chatId);
         chat.setUser1Id(userId);
         chat.setUser2Id(receiverId);
+        chat.setCreatedAt(chatCreatedAt);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(messageRepository.findFirstByChatIdOrderBySentAtDescMessageIdDesc(chatId))
+                .thenReturn(Optional.empty());
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
-        UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(senderUserChat));
-        when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.empty());
-        when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        doNothing().when(messageRepository).deleteById(messageId);
 
         assertDoesNotThrow(() -> messageService.deleteMessage(messageId, userId));
-        verify(messageRepository).deleteById(messageId);
+
+        verify(chatRepository).save(chat);
+        assertEquals(chatCreatedAt, chat.getLastMessageTimestamp());
     }
 
     @Test
@@ -361,8 +356,6 @@ class MessageServiceTest {
         chat.setUser1Id(userId);
         chat.setUser2Id(receiverId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId))
-                .thenReturn(Optional.of(UserChat.builder().chatId(chatId).userId(userId).build()));
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(userId, receiverId);
 
@@ -388,8 +381,6 @@ class MessageServiceTest {
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         when(messageRepository.save(message)).thenReturn(message);
         when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
 
         MessageDTO result = messageService.updateMessageContent(messageId, userId, "new content");
         assertNotNull(result);
@@ -418,8 +409,6 @@ class MessageServiceTest {
         chat.setUser1Id(userId);
         chat.setUser2Id(receiverId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId))
-                .thenReturn(Optional.of(UserChat.builder().chatId(chatId).userId(userId).build()));
         when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
         doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(userId, receiverId);
 
@@ -429,91 +418,113 @@ class MessageServiceTest {
     }
 
     @Test
-    void updateMessageStatus_success() {
-        UUID messageId = UUID.randomUUID();
-        UUID senderId = UUID.randomUUID();
-        UUID receiverId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        Message message = new Message();
-        message.setMessageId(messageId);
-        message.setSenderId(senderId);
-        message.setStatus(MessageStatus.SENT);
-        message.setChatId(chatId);
-        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        when(messageRepository.save(message)).thenReturn(message);
-        when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(receiverId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(userChat));
-
-        MessageDTO result = messageService.updateMessageStatus(messageId, receiverId, MessageStatus.DELIVERED);
-        assertNotNull(result);
-    }
-
-    @Test
-    void updateMessageStatus_read_decrementsUnread() {
-        UUID messageId = UUID.randomUUID();
-        UUID senderId = UUID.randomUUID();
-        UUID receiverId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        Message message = new Message();
-        message.setMessageId(messageId);
-        message.setSenderId(senderId);
-        message.setStatus(MessageStatus.DELIVERED);
-        message.setChatId(chatId);
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).userChatId(UUID.randomUUID()).build();
-        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        when(messageRepository.save(message)).thenReturn(message);
-        when(messageConversionService.mapToMessageDTO(message)).thenReturn(new MessageDTO());
-        when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(receiverUserChat));
-
-        MessageDTO result = messageService.updateMessageStatus(messageId, receiverId, MessageStatus.READ);
-
-        assertNotNull(result);
-    }
-
-    @Test
-    void updateMessageStatus_invalidSentToRead_throws() {
-        UUID messageId = UUID.randomUUID();
-        UUID senderId = UUID.randomUUID();
-        UUID receiverId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        Message message = new Message();
-        message.setMessageId(messageId);
-        message.setSenderId(senderId);
-        message.setStatus(MessageStatus.SENT);
-        message.setChatId(chatId);
-        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        UserChat receiverUserChat = UserChat.builder().chatId(chatId).userId(receiverId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, receiverId)).thenReturn(Optional.of(receiverUserChat));
-
-        assertThrows(InvalidMessageStatusTransition.class,
-                () -> messageService.updateMessageStatus(messageId, receiverId, MessageStatus.READ));
-    }
-
-    @Test
-    void updateMessageStatus_senderCannotChange_throws() {
-        UUID messageId = UUID.randomUUID();
-        UUID senderId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        Message message = new Message();
-        message.setMessageId(messageId);
-        message.setSenderId(senderId);
-        message.setStatus(MessageStatus.SENT);
-        message.setChatId(chatId);
-        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        UserChat senderUserChat = UserChat.builder().chatId(chatId).userId(senderId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, senderId)).thenReturn(Optional.of(senderUserChat));
-
-        assertThrows(UserAccessDenied.class,
-                () -> messageService.updateMessageStatus(messageId, senderId, MessageStatus.DELIVERED));
-    }
-
-    @Test
-    void updateMessageStatus_notFound_throws() {
+    void updateMessageContent_notSender_throws() {
         UUID messageId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(messageRepository.findById(messageId)).thenReturn(Optional.empty());
-        assertThrows(MessageNotFound.class, () -> messageService.updateMessageStatus(messageId, userId, MessageStatus.READ));
+        UUID senderId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(senderId);
+        message.setChatId(chatId);
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(userId);
+        chat.setUser2Id(senderId);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+
+        assertThrows(UserAccessDenied.class,
+                () -> messageService.updateMessageContent(messageId, userId, "edited"));
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void updateMessageContent_file_throws() {
+        UUID messageId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(userId);
+        message.setChatId(chatId);
+        message.setFile(true);
+        Chat chat = new Chat();
+        chat.setChatId(chatId);
+        chat.setUser1Id(userId);
+        chat.setUser2Id(UUID.randomUUID());
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(chat));
+
+        assertThrows(MessageNotUpdatable.class,
+                () -> messageService.updateMessageContent(messageId, userId, "edited"));
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void markMessagesRead_success() {
+        UUID upToMessageId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Instant sentAt = Instant.now();
+        Message boundary = Message.builder()
+                .messageId(upToMessageId)
+                .chatId(chatId)
+                .senderId(senderId)
+                .sentAt(sentAt)
+                .build();
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(senderId).user2Id(receiverId).build()));
+        when(messageRepository.findById(upToMessageId)).thenReturn(Optional.of(boundary));
+
+        messageService.markMessagesRead(chatId, upToMessageId, receiverId);
+
+        verify(messageRepository).markIncomingReadThrough(
+                eq(chatId), eq(receiverId), eq(sentAt), eq(upToMessageId), any(Instant.class));
+    }
+
+    @Test
+    void markMessagesRead_boundaryFromAnotherChat_throws() {
+        UUID userId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        UUID upToMessageId = UUID.randomUUID();
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(UUID.randomUUID()).build()));
+        when(messageRepository.findById(upToMessageId)).thenReturn(Optional.of(Message.builder()
+                .messageId(upToMessageId)
+                .chatId(UUID.randomUUID())
+                .sentAt(Instant.now())
+                .build()));
+
+        assertThrows(InvalidOperation.class,
+                () -> messageService.markMessagesRead(chatId, upToMessageId, userId));
+        verify(messageRepository, never()).markIncomingReadThrough(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void markMessagesRead_boundaryNotFound_throws() {
+        UUID userId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        UUID upToMessageId = UUID.randomUUID();
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(UUID.randomUUID()).build()));
+        when(messageRepository.findById(upToMessageId)).thenReturn(Optional.empty());
+
+        assertThrows(MessageNotFound.class,
+                () -> messageService.markMessagesRead(chatId, upToMessageId, userId));
+    }
+
+    @Test
+    void markMessagesRead_nonParticipant_throws() {
+        UUID userId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(UUID.randomUUID()).user2Id(UUID.randomUUID()).build()));
+
+        assertThrows(UserAccessDenied.class,
+                () -> messageService.markMessagesRead(chatId, UUID.randomUUID(), userId));
+        verify(messageRepository, never()).findById(any());
     }
 
     @Test
@@ -527,17 +538,16 @@ class MessageServiceTest {
         message.setSenderId(senderId);
         message.setChatId(chatId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
-        when(messageReactionRepository.findByMessageId(messageId)).thenReturn(Optional.empty());
-        when(messageReactionRepository.existsIncludingDeleted(messageId)).thenReturn(false);
-        when(userRepository.existsById(userId)).thenReturn(true);
-        MessageReaction reaction = new MessageReaction();
-        when(messageReactionRepository.save(any())).thenReturn(reaction);
-        when(messageConversionService.mapToMessageReactionDTO(reaction)).thenReturn(new MessageReactionDTO());
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(senderId).user2Id(userId).build()));
+        when(messageRepository.save(message)).thenReturn(message);
+        when(messageConversionService.mapToMessageDTO(message))
+                .thenReturn(MessageDTO.builder().reaction(MessageReact.LIKE).build());
 
-        MessageReactionDTO result = messageService.reactToMessage(messageId, userId, MessageReact.LIKE);
-        assertNotNull(result);
+        MessageDTO result = messageService.reactToMessage(messageId, userId, MessageReact.LIKE);
+
+        assertEquals(MessageReact.LIKE, result.getReaction());
+        assertEquals(MessageReact.LIKE, message.getReaction());
     }
 
     @Test
@@ -550,7 +560,8 @@ class MessageServiceTest {
         message.setSenderId(userId);
         message.setChatId(chatId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(new UserChat()));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(UUID.randomUUID()).build()));
         assertThrows(UserAccessDenied.class, () -> messageService.reactToMessage(messageId, userId, MessageReact.LIKE));
     }
 
@@ -563,38 +574,77 @@ class MessageServiceTest {
     }
 
     @Test
-    void removeReaction_success() {
+    void reactToMessage_blocked_throws() {
         UUID messageId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
         Message message = new Message();
         message.setMessageId(messageId);
+        message.setSenderId(senderId);
         message.setChatId(chatId);
-        MessageReaction reaction = new MessageReaction();
-        reaction.setUserId(userId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
-        when(messageReactionRepository.findByMessageId(messageId)).thenReturn(Optional.of(reaction));
-        when(messageConversionService.mapToMessageReactionDTO(reaction)).thenReturn(new MessageReactionDTO());
-        doNothing().when(messageReactionRepository).delete(reaction);
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(senderId).user2Id(userId).build()));
+        doThrow(new SocialBlockingExist("blocked")).when(blockGuard).assertNotBlocked(userId, senderId);
+
+        assertThrows(SocialBlockingExist.class,
+                () -> messageService.reactToMessage(messageId, userId, MessageReact.LIKE));
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void removeReaction_success() {
+        UUID messageId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(senderId);
+        message.setChatId(chatId);
+        message.setReaction(MessageReact.LIKE);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(senderId).build()));
+        when(messageRepository.save(message)).thenReturn(message);
 
         assertDoesNotThrow(() -> messageService.removeReaction(messageId, userId));
-        verify(messageReactionRepository, times(1)).delete(reaction);
+        assertNull(message.getReaction());
+        verify(messageRepository).save(message);
     }
 
     @Test
     void removeReaction_reactionNotFound_throws() {
         UUID messageId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
         UUID chatId = UUID.randomUUID();
         Message message = new Message();
         message.setMessageId(messageId);
+        message.setSenderId(senderId);
         message.setChatId(chatId);
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
-        UserChat userChat = UserChat.builder().chatId(chatId).userId(userId).build();
-        when(userChatRepository.findByChatIdAndUserId(chatId, userId)).thenReturn(Optional.of(userChat));
-        when(messageReactionRepository.findByMessageId(messageId)).thenReturn(Optional.empty());
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(userId).user2Id(senderId).build()));
         assertThrows(MessageNotFound.class, () -> messageService.removeReaction(messageId, userId));
+    }
+
+    @Test
+    void removeReaction_messageSender_throws() {
+        UUID messageId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID chatId = UUID.randomUUID();
+        Message message = new Message();
+        message.setMessageId(messageId);
+        message.setSenderId(senderId);
+        message.setChatId(chatId);
+        message.setReaction(MessageReact.LIKE);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+        when(chatRepository.findById(chatId)).thenReturn(Optional.of(Chat.builder()
+                .chatId(chatId).user1Id(senderId).user2Id(UUID.randomUUID()).build()));
+
+        assertThrows(UserAccessDenied.class, () -> messageService.removeReaction(messageId, senderId));
+        verify(messageRepository, never()).save(any());
     }
 }

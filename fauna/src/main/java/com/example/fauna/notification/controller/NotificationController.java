@@ -1,6 +1,7 @@
 package com.example.fauna.notification.controller;
 
 import com.example.fauna._common.annotation.RateLimit;
+import com.example.fauna._common.model.dto.UnreadStatusDTO;
 import com.example.fauna.notification.service.contract.INotificationService;
 import com.example.fauna.notification.model.dto.NotificationDTO;
 import com.example.fauna.user.model.misc.UserPrincipal;
@@ -35,6 +36,15 @@ public class NotificationController {
         UUID userId = userPrincipal.getUserId();
         Page<NotificationDTO> notifications = notificationService.getNotificationsByRecipient(userId, page, size, sortBy, direction);
         return notifications.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(notifications);
+    }
+
+    @Operation(summary = "Check whether the current user has unread notifications")
+    @GetMapping("/has-unread")
+    @RateLimit
+    public ResponseEntity<UnreadStatusDTO> hasUnreadNotifications() {
+        UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
+        boolean hasUnread = notificationService.hasUnreadNotifications(userPrincipal.getUserId());
+        return ResponseEntity.ok(new UnreadStatusDTO(hasUnread));
     }
 
     @Operation(summary = "Mark notification as read")

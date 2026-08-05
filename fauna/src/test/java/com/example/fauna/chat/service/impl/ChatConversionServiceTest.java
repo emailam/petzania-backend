@@ -1,9 +1,10 @@
 package com.example.fauna.chat.service.impl;
 
 import com.example.fauna.chat.model.dto.ChatDTO;
-import com.example.fauna.chat.model.dto.UserChatDTO;
 import com.example.fauna.chat.model.entity.Chat;
-import com.example.fauna.chat.model.entity.UserChat;
+import com.example.fauna.chat.model.entity.Message;
+import com.example.fauna.chat.model.enums.MessageStatus;
+import com.example.fauna.user.model.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,58 +26,81 @@ class ChatConversionServiceTest {
     @Test
     void mapToChatDTO_mapsAllFields() {
         UUID chatId = UUID.randomUUID();
-        UUID user1Id = UUID.randomUUID();
-        UUID user2Id = UUID.randomUUID();
-        Instant createdAt = Instant.now().minusSeconds(60);
-        Instant lastMessageTimestamp = Instant.now();
+        UUID currentUserId = UUID.randomUUID();
+        UUID otherUserId = UUID.randomUUID();
+        Instant sentAt = Instant.now();
 
         Chat chat = Chat.builder()
                 .chatId(chatId)
-                .user1Id(user1Id)
-                .user2Id(user2Id)
-                .createdAt(createdAt)
-                .lastMessageTimestamp(lastMessageTimestamp)
+                .user1Id(currentUserId)
+                .user2Id(otherUserId)
+                .build();
+        User otherUser = User.builder()
+                .userId(otherUserId)
+                .username("sara")
+                .name("Sara Ahmed")
+                .build();
+        Message lastMessage = Message.builder()
+                .chatId(chatId)
+                .senderId(currentUserId)
+                .content("See you at the park")
+                .sentAt(sentAt)
+                .status(MessageStatus.READ)
+                .isFile(true)
                 .build();
 
-        ChatDTO dto = chatConversionService.mapToChatDTO(chat);
+        ChatDTO dto = chatConversionService.mapToChatDTO(
+                chat,
+                currentUserId,
+                otherUser,
+                lastMessage,
+                "https://cdn.example.com/sara.jpg",
+                true
+        );
 
         assertEquals(chatId, dto.getChatId());
-        assertEquals(user1Id, dto.getUser1Id());
-        assertEquals(user2Id, dto.getUser2Id());
-        assertEquals(createdAt, dto.getCreatedAt());
-        assertEquals(lastMessageTimestamp, dto.getLastMessageTimestamp());
+        assertEquals(otherUserId, dto.getOtherUserId());
+        assertEquals("Sara Ahmed", dto.getOtherUserName());
+        assertEquals("https://cdn.example.com/sara.jpg", dto.getOtherUserImageUrl());
+        assertEquals(true, dto.isOtherUserOnline());
+        assertEquals("See you at the park", dto.getLastMessageContent());
+        assertEquals(sentAt, dto.getLastMessageTimestamp());
+        assertEquals(MessageStatus.READ, dto.getLastMessageStatus());
+        assertEquals(true, dto.isLastMessageFromCurrentUser());
+        assertEquals(true, dto.isLastMessageFile());
+    }
+
+    @Test
+    void mapToChatDTO_usesUsernameAndNullMessageFieldsForEmptyChat() {
+        UUID currentUserId = UUID.randomUUID();
+        User otherUser = User.builder()
+                .userId(UUID.randomUUID())
+                .username("sara")
+                .name(" ")
+                .build();
+
+        ChatDTO dto = chatConversionService.mapToChatDTO(
+                Chat.builder().chatId(UUID.randomUUID()).build(),
+                currentUserId,
+                otherUser,
+                null,
+                null,
+                false
+        );
+
+        assertEquals("sara", dto.getOtherUserName());
+        assertNull(dto.getOtherUserImageUrl());
+        assertNull(dto.getLastMessageContent());
+        assertNull(dto.getLastMessageTimestamp());
+        assertNull(dto.getLastMessageStatus());
+        assertEquals(false, dto.isLastMessageFromCurrentUser());
+        assertEquals(false, dto.isLastMessageFile());
     }
 
     @Test
     void mapToChatDTO_returnsNullWhenChatNull() {
-        assertNull(chatConversionService.mapToChatDTO(null));
+        assertNull(chatConversionService.mapToChatDTO(
+                null, UUID.randomUUID(), null, null, null, false));
     }
 
-    @Test
-    void mapToUserChatDTO_mapsAllFields() {
-        UUID userChatId = UUID.randomUUID();
-        UUID chatId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-
-        UserChat userChat = UserChat.builder()
-                .userChatId(userChatId)
-                .chatId(chatId)
-                .userId(userId)
-                .pinned(true)
-                .muted(true)
-                .build();
-
-        UserChatDTO dto = chatConversionService.mapToUserChatDTO(userChat);
-
-        assertEquals(userChatId, dto.getUserChatId());
-        assertEquals(chatId, dto.getChatId());
-        assertEquals(userId, dto.getUserId());
-        assertEquals(true, dto.getPinned());
-        assertEquals(true, dto.getMuted());
-    }
-
-    @Test
-    void mapToUserChatDTO_returnsNullWhenUserChatNull() {
-        assertNull(chatConversionService.mapToUserChatDTO(null));
-    }
 }

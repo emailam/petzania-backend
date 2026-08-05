@@ -99,6 +99,30 @@ public class NotificationControllerIntegrationTests extends IntegrationTestBase 
     }
 
     @Test
+    void hasUnreadNotifications_returnsTrueForCurrentUser() throws Exception {
+        mockMvc.perform(get("/api/notifications/has-unread"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUnread").value(true));
+    }
+
+    @Test
+    void hasUnreadNotifications_ignoresOtherUsersNotifications() throws Exception {
+        testNotification1.setStatus(NotificationStatus.READ);
+        notificationRepository.save(testNotification1);
+        User other = userRepository.save(TestDataUtil.createTestUser("otherUnreadUser"));
+        notificationRepository.save(TestDataUtil.createTestNotification(
+                other.getUserId(),
+                NotificationType.NEW_FOLLOWER,
+                "Unread for another user",
+                NotificationStatus.UNREAD,
+                Instant.now()));
+
+        mockMvc.perform(get("/api/notifications/has-unread"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUnread").value(false));
+    }
+
+    @Test
     void testGetUserNotifications_CustomPagination() throws Exception {
         mockMvc.perform(get("/api/notifications")
                         .param("page", "0")

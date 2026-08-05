@@ -1,5 +1,6 @@
 package com.example.fauna.chat.model.dto;
 
+import com.example.fauna.chat.model.enums.MessageStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,8 +15,15 @@ import java.util.UUID;
 @Builder
 public class ChatDTO {
     private UUID chatId;
-    private UUID user1Id;
-    private UUID user2Id;
-    private Instant createdAt;
+
+    private UUID otherUserId;
+    private String otherUserName;
+    private String otherUserImageUrl;
+    private boolean otherUserOnline;
+
+    private String lastMessageContent;
     private Instant lastMessageTimestamp;
+    private MessageStatus lastMessageStatus;
+    private boolean lastMessageFromCurrentUser;
+    private boolean lastMessageFile;
 }

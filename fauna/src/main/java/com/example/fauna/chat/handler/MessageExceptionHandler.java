@@ -1,7 +1,6 @@
 package com.example.fauna.chat.handler;
 
 import com.example.fauna._common.handler.ApiExceptionHandler;
-import com.example.fauna.chat.model.exception.InvalidMessageStatusTransition;
 import com.example.fauna.chat.model.exception.MessageNotFound;
 import com.example.fauna.chat.model.exception.MessageNotUpdatable;
 import org.springframework.http.HttpStatus;
@@ -21,11 +20,6 @@ public class MessageExceptionHandler extends ApiExceptionHandler {
 
     @ExceptionHandler(MessageNotUpdatable.class)
     public ResponseEntity<Map<String, Object>> handleMessageNotUpdatable(MessageNotUpdatable ex) {
-        return buildErrorResponse(ex, HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(InvalidMessageStatusTransition.class)
-    public ResponseEntity<Map<String, Object>> handleInvalidMessageStatusTransition(InvalidMessageStatusTransition ex) {
         return buildErrorResponse(ex, HttpStatus.BAD_REQUEST);
     }
 }

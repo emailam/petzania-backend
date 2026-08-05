@@ -3,17 +3,12 @@ package com.example.fauna.chat.controller;
 import com.example.fauna.chat.model.dto.SendMessageDTO;
 import com.example.fauna.chat.model.dto.UpdateMessageContentDTO;
 import com.example.fauna.chat.model.dto.UpdateMessageReactDTO;
-import com.example.fauna.chat.model.dto.UpdateMessageStatusDTO;
 import com.example.fauna.chat.model.entity.Chat;
 import com.example.fauna.chat.model.entity.Message;
-import com.example.fauna.chat.model.entity.MessageReaction;
-import com.example.fauna.chat.model.entity.UserChat;
 import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
-import com.example.fauna.chat.repository.MessageReactionRepository;
 import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.chat.repository.ChatRepository;
-import com.example.fauna.chat.repository.UserChatRepository;
 import com.example.fauna.cloud.model.entity.Media;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.cloud.repository.MediaRepository;
@@ -35,10 +30,14 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -54,9 +53,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     @Autowired private UserRepository userRepository;
     @Autowired private EntityManager entityManager;
     @Autowired private ChatRepository chatRepository;
-    @Autowired private UserChatRepository userChatRepository;
     @Autowired private MessageRepository messageRepository;
-    @Autowired private MessageReactionRepository messageReactionRepository;
     @Autowired private MediaRepository mediaRepository;
 
     private User userA;
@@ -64,12 +61,8 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     private User userC;
     private Chat chatAB;
     private Chat chatBC;
-    private UserChat userAChatAB;
-    private UserChat userBChatAB;
-    private UserChat userBChatBC;
     private Message messageFromA;
     private Message messageFromB;
-    private Message replyMessage;
 
     private void authAs(User user) {
         UserPrincipal principal = new UserPrincipal(user);
@@ -94,11 +87,6 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .user2Id(userC.getUserId())
                 .build());
 
-        userAChatAB = userChatRepository.save(TestDataUtil.userChat(chatAB.getChatId(), userA.getUserId()));
-        userBChatAB = userChatRepository.save(TestDataUtil.userChat(chatAB.getChatId(), userB.getUserId()));
-        userBChatBC = userChatRepository.save(TestDataUtil.userChat(chatBC.getChatId(), userB.getUserId()));
-        userChatRepository.save(TestDataUtil.userChat(chatBC.getChatId(), userC.getUserId()));
-
         messageFromA = messageRepository.save(Message.builder()
                 .chatId(chatAB.getChatId())
                 .senderId(userA.getUserId())
@@ -119,126 +107,80 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .sentAt(Instant.now().minus(5, ChronoUnit.MINUTES))
                 .build());
 
-        replyMessage = messageRepository.save(Message.builder()
-                .chatId(chatAB.getChatId())
-                .senderId(userA.getUserId())
-                .content("This is a reply")
-                .replyToId(messageFromB.getMessageId())
-                .status(MessageStatus.SENT)
-                .isFile(false)
-                .isEdited(false)
-                .sentAt(Instant.now())
-                .build());
     }
 
     @Test
-    void testDeleteUserChat_WithUnreadMessages_UpdatesTotalUnreadCount() throws Exception {
-        Chat chatAC = chatRepository.save(Chat.builder()
-                .user1Id(userA.getUserId())
-                .user2Id(userC.getUserId())
-                .build());
-        userChatRepository.save(TestDataUtil.userChat(chatAC.getChatId(), userA.getUserId()));
-        userChatRepository.save(TestDataUtil.userChat(chatAC.getChatId(), userC.getUserId()));
-
-        authAs(userB);
-        for (int i = 1; i <= 3; i++) {
-            SendMessageDTO msg = new SendMessageDTO();
-            msg.setChatId(chatAB.getChatId());
-            msg.setContent("Message from B " + i);
-            msg.setFile(false);
-            mockMvc.perform(post("/api/messages/send")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(msg)))
-                    .andExpect(status().isOk());
-        }
-        entityManager.clear();
-
-        authAs(userC);
-        for (int i = 1; i <= 2; i++) {
-            SendMessageDTO msg = new SendMessageDTO();
-            msg.setChatId(chatAC.getChatId());
-            msg.setContent("Message from C " + i);
-            msg.setFile(false);
-            mockMvc.perform(post("/api/messages/send")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(msg)))
-                    .andExpect(status().isOk());
-        }
-        entityManager.clear();
-
+    void hasUnreadMessages_returnsTrueForIncomingSentMessage() throws Exception {
         authAs(userA);
 
-        userAChatAB = userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userA.getUserId()).orElseThrow();
-
-        mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
-                .andExpect(status().isNoContent());
-
-        assertFalse(userChatRepository.existsById(userAChatAB.getUserChatId()));
-
-        assertTrue(userChatRepository.findByChatIdAndUserId(chatAC.getChatId(), userA.getUserId()).isPresent());
+        mockMvc.perform(get("/api/messages/has-unread"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUnread").value(true));
     }
 
     @Test
-    void testDeleteUserChat_OtherUserUnaffected() throws Exception {
-        authAs(userA);
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(SendMessageDTO.builder()
-                                .chatId(chatAB.getChatId())
-                                .content("From A to B")
-                                .isFile(false)
-                                .build())))
-                .andExpect(status().isOk());
-        entityManager.clear();
-
-        authAs(userB);
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(SendMessageDTO.builder()
-                                .chatId(chatAB.getChatId())
-                                .content("From B to A")
-                                .isFile(false)
-                                .build())))
-                .andExpect(status().isOk());
-        entityManager.clear();
-
-        authAs(userA);
-        mockMvc.perform(delete("/api/chats/user/{userChatId}", userAChatAB.getUserChatId()))
-                .andExpect(status().isNoContent());
-        entityManager.clear();
-
-        assertTrue(userChatRepository.findById(userBChatAB.getUserChatId()).isPresent());
-    }
-
-    @Test
-    void testReadMessage_DecreasesUnreadCount() throws Exception {
-        authAs(userA);
-        Message message = messageRepository.save(Message.builder()
-                .chatId(chatAB.getChatId())
-                .senderId(userA.getUserId())
-                .content("Unread message")
+    void hasUnreadMessages_ignoresOwnReadAndOtherUsersMessages() throws Exception {
+        messageFromB.setStatus(MessageStatus.READ);
+        messageRepository.save(messageFromB);
+        messageRepository.save(Message.builder()
+                .chatId(chatBC.getChatId())
+                .senderId(userC.getUserId())
+                .content("Unread for B, not A")
                 .status(MessageStatus.SENT)
                 .isFile(false)
                 .isEdited(false)
                 .build());
+        authAs(userA);
+
+        mockMvc.perform(get("/api/messages/has-unread"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUnread").value(false));
+    }
+
+    @Test
+    void markMessagesRead_updatesIncomingMessagesThroughBoundaryOnly() throws Exception {
+        Message olderIncoming = messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content("Older incoming")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(Instant.now().minus(20, ChronoUnit.MINUTES))
+                .build());
+        Message olderOwn = messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userB.getUserId())
+                .content("Older own")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(Instant.now().minus(15, ChronoUnit.MINUTES))
+                .build());
+        Message newerIncoming = messageRepository.save(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content("Newer incoming")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .sentAt(Instant.now().minus(1, ChronoUnit.MINUTES))
+                .build());
 
         authAs(userB);
-        UpdateMessageStatusDTO statusUpdate = new UpdateMessageStatusDTO();
-        statusUpdate.setMessageStatus(MessageStatus.DELIVERED);
-        mockMvc.perform(patch("/api/messages/{messageId}/status", message.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(statusUpdate)))
-                .andExpect(status().isOk());
-
-        statusUpdate.setMessageStatus(MessageStatus.READ);
-        mockMvc.perform(patch("/api/messages/{messageId}/status", message.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(statusUpdate)))
-                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/messages/chat/{chatId}/read/{upToMessageId}",
+                        chatAB.getChatId(), messageFromA.getMessageId()))
+                .andExpect(status().isNoContent());
         entityManager.clear();
 
         assertEquals(MessageStatus.READ,
-                messageRepository.findById(message.getMessageId()).orElseThrow().getStatus());
+                messageRepository.findById(olderIncoming.getMessageId()).orElseThrow().getStatus());
+        assertEquals(MessageStatus.READ,
+                messageRepository.findById(messageFromA.getMessageId()).orElseThrow().getStatus());
+        assertEquals(MessageStatus.SENT,
+                messageRepository.findById(olderOwn.getMessageId()).orElseThrow().getStatus());
+        assertEquals(MessageStatus.SENT,
+                messageRepository.findById(newerIncoming.getMessageId()).orElseThrow().getStatus());
     }
 
     @Test
@@ -280,34 +222,24 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void testMessageStatusTransitions_OnlyREADDecreasesCount() throws Exception {
-        authAs(userA);
-        Message message = messageRepository.save(Message.builder()
-                .chatId(chatAB.getChatId())
-                .senderId(userA.getUserId())
-                .content("Test status transitions")
-                .status(MessageStatus.SENT)
-                .isFile(false)
-                .isEdited(false)
-                .build());
-
+    void markMessagesRead_isIdempotent() throws Exception {
         authAs(userB);
-        UpdateMessageStatusDTO statusUpdate = new UpdateMessageStatusDTO();
-        statusUpdate.setMessageStatus(MessageStatus.DELIVERED);
-        mockMvc.perform(patch("/api/messages/{messageId}/status", message.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(statusUpdate)))
-                .andExpect(status().isOk());
-
-        statusUpdate.setMessageStatus(MessageStatus.READ);
-        mockMvc.perform(patch("/api/messages/{messageId}/status", message.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(statusUpdate)))
-                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/messages/chat/{chatId}/read/{upToMessageId}",
+                        chatAB.getChatId(), messageFromA.getMessageId()))
+                .andExpect(status().isNoContent());
         entityManager.clear();
+        Instant firstReadUpdate = messageRepository.findById(messageFromA.getMessageId())
+                .orElseThrow()
+                .getUpdatedAt();
 
+        mockMvc.perform(patch("/api/messages/chat/{chatId}/read/{upToMessageId}",
+                        chatAB.getChatId(), messageFromA.getMessageId()))
+                .andExpect(status().isNoContent());
+        entityManager.clear();
         assertEquals(MessageStatus.READ,
-                messageRepository.findById(message.getMessageId()).orElseThrow().getStatus());
+                messageRepository.findById(messageFromA.getMessageId()).orElseThrow().getStatus());
+        assertEquals(firstReadUpdate,
+                messageRepository.findById(messageFromA.getMessageId()).orElseThrow().getUpdatedAt());
     }
 
     @Test
@@ -328,7 +260,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.status").value("SENT"));
 
         entityManager.clear();
-        assertEquals(4, messageRepository.count());
+        assertEquals(3, messageRepository.count());
     }
 
     @Test
@@ -367,27 +299,90 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
         assertEquals(firstId, secondId);
         entityManager.clear();
-        assertEquals(4, messageRepository.count()); // 3 fixtures + 1 new (not 2)
+        assertEquals(3, messageRepository.count()); // 2 fixtures + 1 new (not 2)
     }
 
     @Test
-    void sendMessage_WithReply_Success() throws Exception {
-        authAs(userA);
+    void sendMessage_concurrentSameClientMessageId_keepsOneLiveRow() throws Exception {
+        UUID clientMessageId = UUID.randomUUID();
         SendMessageDTO sendMessageDTO = new SendMessageDTO();
         sendMessageDTO.setChatId(chatAB.getChatId());
-        sendMessageDTO.setContent("Reply to message");
+        sendMessageDTO.setContent("Race message");
         sendMessageDTO.setFile(false);
-        sendMessageDTO.setReplyToMessageId(messageFromB.getMessageId());
+        sendMessageDTO.setClientMessageId(clientMessageId);
+        String body = objectMapper.writeValueAsString(sendMessageDTO);
 
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content").value("Reply to message"))
-                .andExpect(jsonPath("$.replyToMessageId").value(messageFromB.getMessageId().toString()));
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2);
+        AtomicInteger ok = new AtomicInteger();
+        AtomicInteger failed = new AtomicInteger();
 
+        Runnable task = () -> {
+            try {
+                start.await(30, TimeUnit.SECONDS);
+                authAs(userA);
+                int status = mockMvc.perform(post("/api/messages/send")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+                if (status == 200) {
+                    ok.incrementAndGet();
+                } else {
+                    failed.incrementAndGet();
+                }
+            } catch (Exception ignored) {
+                failed.incrementAndGet();
+            } finally {
+                done.countDown();
+            }
+        };
+
+        Thread first = new Thread(task);
+        Thread second = new Thread(task);
+        first.start();
+        second.start();
+        start.countDown();
+
+        assertTrue(done.await(30, TimeUnit.SECONDS));
         entityManager.clear();
-        assertEquals(4, messageRepository.count());
+
+        Integer liveRows = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM messages
+                WHERE chat_id = ? AND sender_id = ? AND client_message_id = ?
+                  AND deleted_at IS NULL
+                """,
+                Integer.class,
+                chatAB.getChatId(), userA.getUserId(), clientMessageId);
+
+        assertEquals(1, liveRows, "unique index must keep one live row for the clientMessageId");
+        assertTrue(ok.get() >= 1, "at least one send must succeed");
+        // Current service is check-then-insert: losing race may 500 instead of returning the existing row.
+        assertEquals(2, ok.get() + failed.get());
+    }
+
+    @Test
+    void softDeletedMessage_updateAndReact_returnNotFound() throws Exception {
+        authAs(userA);
+        mockMvc.perform(delete("/api/messages/{messageId}", messageFromA.getMessageId()))
+                .andExpect(status().isNoContent());
+
+        UpdateMessageContentDTO updateDTO = new UpdateMessageContentDTO();
+        updateDTO.setContent("ghost edit");
+        mockMvc.perform(patch("/api/messages/{messageId}/content", messageFromA.getMessageId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isNotFound());
+
+        authAs(userB);
+        mockMvc.perform(put("/api/messages/{messageId}/reaction", messageFromA.getMessageId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(UpdateMessageReactDTO.builder()
+                                .messageReact(MessageReact.LIKE)
+                                .build())))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -404,26 +399,12 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void sendMessage_NonExistentReplyMessage_ShouldFail() throws Exception {
-        authAs(userA);
-        SendMessageDTO sendMessageDTO = new SendMessageDTO();
-        sendMessageDTO.setChatId(chatAB.getChatId());
-        sendMessageDTO.setContent("Reply to non-existent message");
-        sendMessageDTO.setReplyToMessageId(UUID.randomUUID());
-
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
     void getMessagesByChat_Success() throws Exception {
         authAs(userA);
         mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(3)))
-                .andExpect(jsonPath("$.totalElements").value(3));
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.totalElements").value(2));
     }
 
     @Test
@@ -446,7 +427,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .param("size", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(3)))
-                .andExpect(jsonPath("$.totalElements").value(8))
+                .andExpect(jsonPath("$.totalElements").value(7))
                 .andExpect(jsonPath("$.totalPages").value(3));
 
         mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId())
@@ -459,23 +440,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .param("page", "2")
                         .param("size", "3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(2)));
-    }
-
-    @Test
-    void getMessageById_Success() throws Exception {
-        authAs(userA);
-        mockMvc.perform(get("/api/messages/{messageId}", messageFromA.getMessageId()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.messageId").value(messageFromA.getMessageId().toString()))
-                .andExpect(jsonPath("$.content").value("Hello from A"));
-    }
-
-    @Test
-    void getMessageById_NonExistentMessage_ShouldFail() throws Exception {
-        authAs(userA);
-        mockMvc.perform(get("/api/messages/{messageId}", UUID.randomUUID()))
-                .andExpect(status().isNotFound());
+                .andExpect(jsonPath("$.content", hasSize(1)));
     }
 
     @Test
@@ -494,6 +459,18 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         Message updatedMessage = messageRepository.findById(messageFromA.getMessageId()).orElseThrow();
         assertEquals("Updated content", updatedMessage.getContent());
         assertTrue(updatedMessage.isEdited());
+    }
+
+    @Test
+    void updateMessageContent_BlankContent_ShouldFail() throws Exception {
+        authAs(userA);
+        UpdateMessageContentDTO updateDTO = new UpdateMessageContentDTO();
+        updateDTO.setContent("   ");
+
+        mockMvc.perform(patch("/api/messages/{messageId}/content", messageFromA.getMessageId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -538,26 +515,28 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void updateMessageStatus_BySender_ShouldFail() throws Exception {
-        authAs(userA);
-        UpdateMessageStatusDTO updateDTO = new UpdateMessageStatusDTO();
-        updateDTO.setMessageStatus(MessageStatus.DELIVERED);
+    void markMessagesRead_nonParticipant_shouldFail() throws Exception {
+        authAs(userC);
 
-        mockMvc.perform(patch("/api/messages/{messageId}/status", messageFromA.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(updateDTO)))
+        mockMvc.perform(patch("/api/messages/chat/{chatId}/read/{upToMessageId}",
+                        chatAB.getChatId(), messageFromA.getMessageId()))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void updateMessageStatus_SentToRead_ShouldFail() throws Exception {
+    void markMessagesRead_boundaryFromDifferentChat_shouldFail() throws Exception {
+        Message otherChatMessage = messageRepository.save(Message.builder()
+                .chatId(chatBC.getChatId())
+                .senderId(userC.getUserId())
+                .content("Other chat")
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .build());
         authAs(userB);
-        UpdateMessageStatusDTO updateDTO = new UpdateMessageStatusDTO();
-        updateDTO.setMessageStatus(MessageStatus.READ);
 
-        mockMvc.perform(patch("/api/messages/{messageId}/status", messageFromA.getMessageId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(updateDTO)))
+        mockMvc.perform(patch("/api/messages/chat/{chatId}/read/{upToMessageId}",
+                        chatAB.getChatId(), otherChatMessage.getMessageId()))
                 .andExpect(status().isBadRequest());
     }
 
@@ -571,13 +550,22 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDTO)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(userA.getUserId().toString()))
-                .andExpect(jsonPath("$.reactionType").value("LIKE"));
+                .andExpect(jsonPath("$.messageId").value(messageFromB.getMessageId().toString()))
+                .andExpect(jsonPath("$.reaction").value("LIKE"));
 
-        assertEquals(1, messageReactionRepository.count());
-        Optional<MessageReaction> savedReaction = messageReactionRepository.findByMessageId(messageFromB.getMessageId());
-        assertTrue(savedReaction.isPresent());
-        assertEquals(MessageReact.LIKE, savedReaction.get().getReactionType());
+        Message reactedMessage = messageRepository.findById(messageFromB.getMessageId()).orElseThrow();
+        assertEquals(MessageReact.LIKE, reactedMessage.getReaction());
+    }
+
+    @Test
+    void reactToMessage_NullReaction_ShouldFail() throws Exception {
+        authAs(userA);
+        UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();
+
+        mockMvc.perform(put("/api/messages/{messageId}/reaction", messageFromB.getMessageId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -596,16 +584,14 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDTO)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reactionType").value("LOVE"));
+                .andExpect(jsonPath("$.reaction").value("LOVE"));
 
-        assertEquals(1, messageReactionRepository.count());
-        Optional<MessageReaction> updatedReaction = messageReactionRepository.findByMessageId(messageFromB.getMessageId());
-        assertTrue(updatedReaction.isPresent());
-        assertEquals(MessageReact.LOVE, updatedReaction.get().getReactionType());
+        Message updatedMessage = messageRepository.findById(messageFromB.getMessageId()).orElseThrow();
+        assertEquals(MessageReact.LOVE, updatedMessage.getReaction());
     }
 
     @Test
-    void sendMessage_WithEmptyContent_ShouldSuccess() throws Exception {
+    void sendMessage_WithEmptyContent_ShouldFail() throws Exception {
         authAs(userA);
         SendMessageDTO sendMessageDTO = new SendMessageDTO();
         sendMessageDTO.setChatId(chatAB.getChatId());
@@ -615,7 +601,21 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
+    void sendMessage_WithWhitespaceContent_ShouldFail() throws Exception {
+        authAs(userA);
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("   ");
+        sendMessageDTO.setFile(false);
+
+        mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -633,6 +633,20 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value(longContent));
+    }
+
+    @Test
+    void sendMessage_WithContentOverLimit_ShouldFail() throws Exception {
+        authAs(userA);
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setContent("a".repeat(1001));
+        sendMessageDTO.setFile(false);
+
+        mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -657,7 +671,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.file").value(true));
+                .andExpect(jsonPath("$.isFile").value(true));
     }
 
     @Test
@@ -674,7 +688,7 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void removeMessageReaction_Success() throws Exception {
+    void removeReaction_success() throws Exception {
         authAs(userA);
         UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();
         updateDTO.setMessageReact(MessageReact.LIKE);
@@ -687,8 +701,8 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(delete("/api/messages/{messageId}/reaction", messageFromB.getMessageId()))
                 .andExpect(status().isNoContent());
 
-        Optional<MessageReaction> reaction = messageReactionRepository.findByMessageId(messageFromB.getMessageId());
-        assertFalse(reaction.isPresent());
+        Message messageWithoutReaction = messageRepository.findById(messageFromB.getMessageId()).orElseThrow();
+        assertNull(messageWithoutReaction.getReaction());
     }
 
     @Test
@@ -705,59 +719,12 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void sendMessage_AfterReceiverDeletedUserChat_RecreatesChat() throws Exception {
-        userChatRepository.deleteById(userBChatAB.getUserChatId());
-        entityManager.clear();
-
-        assertFalse(userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userB.getUserId()).isPresent());
-
-        authAs(userA);
-        SendMessageDTO sendMessageDTO = new SendMessageDTO();
-        sendMessageDTO.setChatId(chatAB.getChatId());
-        sendMessageDTO.setContent("Chat reappears");
-        sendMessageDTO.setFile(false);
-
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isOk());
-        entityManager.clear();
-
-        assertTrue(userChatRepository.findByChatIdAndUserId(chatAB.getChatId(), userB.getUserId()).isPresent());
-    }
-
-    @Test
-    void sendMessage_ReplyFromOtherChat_ShouldFail() throws Exception {
-        Message messageInOtherChat = messageRepository.save(Message.builder()
-                .chatId(chatBC.getChatId())
-                .senderId(userC.getUserId())
-                .content("Other chat message")
-                .status(MessageStatus.SENT)
-                .isFile(false)
-                .isEdited(false)
-                .build());
-
-        authAs(userA);
-        SendMessageDTO sendMessageDTO = new SendMessageDTO();
-        sendMessageDTO.setChatId(chatAB.getChatId());
-        sendMessageDTO.setContent("Invalid reply");
-        sendMessageDTO.setReplyToMessageId(messageInOtherChat.getMessageId());
-
-        mockMvc.perform(post("/api/messages/send")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void getMessagesByChat_DeterministicOrderWithEqualTimestamps() throws Exception {
         authAs(userA);
         Chat isolatedChat = chatRepository.save(Chat.builder()
                 .user1Id(userA.getUserId())
                 .user2Id(userC.getUserId())
                 .build());
-        userChatRepository.save(TestDataUtil.userChat(isolatedChat.getChatId(), userA.getUserId()));
-        userChatRepository.save(TestDataUtil.userChat(isolatedChat.getChatId(), userC.getUserId()));
 
         Instant sameTimestamp = Instant.parse("2024-01-01T12:00:00Z");
         messageRepository.save(Message.builder()
@@ -804,6 +771,51 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
 
         Optional<Message> deletedMessage = messageRepository.findById(messageFromA.getMessageId());
         assertTrue(deletedMessage.isEmpty());
+    }
+
+    @Test
+    void deleteLatestMessage_reordersInboxUsingPreviousMessageTimestamp() throws Exception {
+        Instant previousMessageTimestamp = Instant.parse("2026-08-01T08:00:00Z");
+        Instant otherChatTimestamp = Instant.parse("2026-08-01T09:00:00Z");
+        Instant deletedMessageTimestamp = Instant.parse("2026-08-01T10:00:00Z");
+
+        messageFromA.setSentAt(previousMessageTimestamp);
+        messageRepository.save(messageFromA);
+        messageFromB.setSentAt(deletedMessageTimestamp);
+        messageRepository.save(messageFromB);
+        chatAB.setLastMessageTimestamp(deletedMessageTimestamp);
+        chatRepository.save(chatAB);
+
+        Chat chatAC = chatRepository.save(Chat.builder()
+                .user1Id(userA.getUserId())
+                .user2Id(userC.getUserId())
+                .build());
+        chatAC.setLastMessageTimestamp(otherChatTimestamp);
+        chatRepository.save(chatAC);
+        messageRepository.save(Message.builder()
+                .chatId(chatAC.getChatId())
+                .senderId(userC.getUserId())
+                .content("A newer remaining conversation")
+                .sentAt(otherChatTimestamp)
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .build());
+
+        authAs(userB);
+        mockMvc.perform(delete("/api/messages/{messageId}", messageFromB.getMessageId()))
+                .andExpect(status().isNoContent());
+
+        assertEquals(previousMessageTimestamp, chatRepository.findById(chatAB.getChatId())
+                .orElseThrow()
+                .getLastMessageTimestamp());
+
+        authAs(userA);
+        mockMvc.perform(get("/api/chats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].chatId").value(chatAC.getChatId().toString()))
+                .andExpect(jsonPath("$[1].chatId").value(chatAB.getChatId().toString()))
+                .andExpect(jsonPath("$[1].lastMessageTimestamp").value(previousMessageTimestamp.toString()));
     }
 
     @Test

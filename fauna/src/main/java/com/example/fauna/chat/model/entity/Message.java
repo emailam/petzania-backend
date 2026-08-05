@@ -1,5 +1,6 @@
 package com.example.fauna.chat.model.entity;
 
+import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -7,6 +8,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
@@ -21,6 +23,7 @@ import java.util.UUID;
         @Index(name = "idx_message_chat", columnList = "chat_id"),
         @Index(name = "idx_message_sender", columnList = "sender_id")
 })
+@DynamicUpdate
 @SQLDelete(sql = "UPDATE messages SET deleted_at = now() WHERE message_id = ?")
 @SQLRestriction("deleted_at IS NULL")
 public class Message {
@@ -46,9 +49,6 @@ public class Message {
     @Column(name = "media_id")
     private UUID mediaId;
 
-    @Column(name = "reply_to_id")
-    private UUID replyToId;
-
     @Column(name = "sent_at", nullable = false)
     private Instant sentAt;
 
@@ -59,6 +59,10 @@ public class Message {
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
     private MessageStatus status = MessageStatus.SENT;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reaction_type", length = 20)
+    private MessageReact reaction;
 
     @Column(name = "is_file", nullable = false)
     private boolean isFile;

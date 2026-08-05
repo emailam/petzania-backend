@@ -8,6 +8,8 @@ import java.util.UUID;
 public interface INotificationService {
     Page<NotificationDTO> getNotificationsByRecipient(UUID recipientId, int page, int size, String sortBy, String direction);
 
+    boolean hasUnreadNotifications(UUID recipientId);
+
     boolean markAsRead(UUID ownerId, UUID notificationId);
 
     boolean markAllRead(UUID ownerId);

@@ -1,5 +1,7 @@
 package com.example.fauna.chat.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,11 +21,10 @@ public class MessageDTO {
     private UUID senderId;
     private UUID clientMessageId;
     private String content;
-    private UUID replyToMessageId;
     private Instant sentAt;
     private MessageStatus status;
+    @JsonProperty("isFile")
     private boolean isFile;
     private boolean isEdited;
-    private boolean deleted;
-    private MessageReactionDTO reaction;
+    private MessageReact reaction;
 }

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0003 — message lifecycle (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>After send: delete, read, react</h1>
+      <p class="meta">Lesson 0003 · Hard · 14 questions · <a href="../MISSION.md">MVP mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Predict outcomes for delete, edit, mark-read, react, list, and unread — without opening the file.
+      Cheat sheet: <a href="../reference/message-lifecycle.html">message-lifecycle</a>.
+      Code: <a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java">MessageService.java</a> from <code>getMessagesByChat</code> down.
+    </p>
+
+    <h2>Knowledge (dense)</h2>
+    <div class="card">
+      <p><strong>Delete:</strong> only sender; touch then soft-delete; inbox time = newest remaining message or chat createdAt.</p>
+      <p><strong>Edit:</strong> only sender; not files; sets <code>isEdited</code>.</p>
+      <p><strong>Mark read:</strong> boundary message must be in that chat; updates <em>incoming</em> SENT through that point (not your own sends).</p>
+      <p><strong>React:</strong> one slot on the message; you cannot react to your own; remove clears it (non-sender only).</p>
+      <p><strong>List:</strong> newest first, <code>messageId</code> breaks ties.</p>
+      <p><strong>Unread dot:</strong> <code>hasUnreadMessages</code> → EXISTS any incoming SENT in your live chats.</p>
+    </div>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">1. User B deletes User A’s message. Result?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Soft-deletes it; inbox timestamp recomputed next</button>
+        <button type="button" data-i="1">UserAccessDenied; only the sender may delete</button>
+        <button type="button" data-i="2">MessageNotUpdatable; deletes require isFile true</button>
+        <button type="button" data-i="3">InvalidOperation; boundary message is required</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">2. Delete last message in a chat. Inbox timestamp becomes?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">null forever until someone sends again soon</button>
+        <button type="button" data-i="1">Instant.MAX so the chat jumps to list top</button>
+        <button type="button" data-i="2">The deleted message’s sentAt kept unchanged</button>
+        <button type="button" data-i="3">The newest remaining sentAt, or chat createdAt</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">3. Why call touchMessage before deleteById?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Bump updated_at; soft-delete SQL may skip PreUpdate</button>
+        <button type="button" data-i="1">Force Redis to drop the unread EXISTS cache key</button>
+        <button type="button" data-i="2">Convert SENT into READ before the row vanishes</button>
+        <button type="button" data-i="3">Validate mediaId still references CHAT_ATTACHMENT</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">4. Edit a file message’s “content”. Server?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Allows it and sets isEdited true for the file</button>
+        <button type="button" data-i="1">Allows it but clears mediaId to keep text only</button>
+        <button type="button" data-i="2">Throws MessageNotUpdatable; files are not editable</button>
+        <button type="button" data-i="3">Throws ChatNotFound; files live outside the chat</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">5. markMessagesRead: boundary from another chat?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Succeeds; only upToMessageId identity matters</button>
+        <button type="button" data-i="1">InvalidOperation; boundary must belong to chat</button>
+        <button type="button" data-i="2">UserAccessDenied; only senders may mark read</button>
+        <button type="button" data-i="3">MessageNotUpdatable; read needs isFile false</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">6. markIncomingReadThrough updates which rows?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Every message in the chat including your sends</button>
+        <button type="button" data-i="1">Only the single boundary message, never older</button>
+        <button type="button" data-i="2">Only file messages; text stays SENT forever</button>
+        <button type="button" data-i="3">Incoming SENT from others through the boundary</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">7. Same sent_at on two incoming msgs; mark through earlier id. Why message_id?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Tie-break so you don’t mark a later same-time row</button>
+        <button type="button" data-i="1">Postgres forbids filtering by sent_at alone ever</button>
+        <button type="button" data-i="2">message_id stores the unread count for the chat</button>
+        <button type="button" data-i="3">It forces reactions to clear when marking read</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">8. Sender tries to react to their own message?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Succeeds; self-react is allowed for LIKE only</button>
+        <button type="button" data-i="1">Succeeds; reaction overwrites content with emoji</button>
+        <button type="button" data-i="2">UserAccessDenied; you cannot react to your own</button>
+        <button type="button" data-i="3">MessageNotFound; own messages have no messageId</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">9. removeReaction when reaction is already null?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">No-op success; save writes null again quietly</button>
+        <button type="button" data-i="1">MessageNotFound with reaction not found message</button>
+        <button type="button" data-i="2">InvalidOperation; must mark read before remove</button>
+        <button type="button" data-i="3">UserAccessDenied; only senders may clear reacts</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">10. Who may removeReaction under current rules?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only the message sender clears their own react</button>
+        <button type="button" data-i="1">Any logged-in user in the whole application</button>
+        <button type="button" data-i="2">Only admins via CloudController deleteFiles path</button>
+        <button type="button" data-i="3">A chat participant who is not the message sender</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">11. getMessagesByChat sort order is?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">sentAt DESC, then messageId DESC for ties</button>
+        <button type="button" data-i="1">sentAt ASC, then messageId ASC for history</button>
+        <button type="button" data-i="2">updatedAt DESC only; sentAt is never sorted</button>
+        <button type="button" data-i="3">clientMessageId ASC; nulls always sort first</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">12. hasUnreadMessages true when?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">You have any SENT message you yourself sent</button>
+        <button type="button" data-i="1">Chat.lastMessageTimestamp is after your login</button>
+        <button type="button" data-i="2">Some live chat has incoming SENT from other</button>
+        <button type="button" data-i="3">Any soft-deleted message still has status SENT</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">13. Blocked: can User A still call getMessagesByChat?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">No; blockGuard runs on every history read path</button>
+        <button type="button" data-i="1">Yes; getMessagesByChat only checks participant</button>
+        <button type="button" data-i="2">No; hasUnreadMessages soft-deletes the history</button>
+        <button type="button" data-i="3">Yes; but only page 0 size 1 is ever returned</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">14. After mark-read through newest incoming, hasUnread?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Still true; READ rows count as unread forever</button>
+        <button type="button" data-i="1">Still true; only deleteMessage clears the flag</button>
+        <button type="button" data-i="2">False only if you also react to that message</button>
+        <button type="button" data-i="3">False for that chat if no newer SENT arrives</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java">MessageService</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/chat/repository/MessageRepository.java">MessageRepository.markIncomingReadThrough / existsUnread</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/chat/controller/MessageControllerIntegrationTests.java">MessageControllerIntegrationTests</a></li>
+    </ul>
+
+    <div class="aside">
+      Report score like <code>13/14, missed 3</code>. Ask about any miss.
+      With 0001–0003 done you cover the whole public MessageService surface for MVP.
+    </div>
+
+    <footer>
+      <a href="0002-send-message-hard.html">← Lesson 0002</a> ·
+      <a href="0004-deploy-risks-hard.html">Lesson 0004 →</a> ·
+      <a href="../reference/message-lifecycle.html">Lifecycle</a> ·
+      <a href="../reference/message-service-map.html">Full map</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

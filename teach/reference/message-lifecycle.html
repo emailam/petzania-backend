@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Message lifecycle (after send)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>After send</h1>
+      <p class="meta">Delete · edit · read · react · list · unread</p>
+    </header>
+
+    <h2>deleteMessage</h2>
+    <ol>
+      <li>Load message; participant; must be sender; block guard.</li>
+      <li><code>touchMessage</code> then soft-delete (<code>deleteById</code> + flush).</li>
+      <li>Recompute inbox timestamp: latest remaining message <code>sentAt</code>, or chat <code>createdAt</code> if empty.</li>
+    </ol>
+
+    <h2>updateMessageContent</h2>
+    <p>Sender only; block guard; reject files (<code>MessageNotUpdatable</code>); set content + <code>isEdited</code>.</p>
+
+    <h2>markMessagesRead</h2>
+    <p>Participant; boundary message must exist and belong to that chat; bulk update incoming <code>SENT → READ</code> through boundary (<code>sent_at</code> then <code>message_id</code>).</p>
+
+    <h2>react / removeReaction</h2>
+    <p>One reaction field on the message. Only non-sender reacts/removes; block against sender; remove fails if no reaction.</p>
+
+    <h2>getMessagesByChat</h2>
+    <p>Participant; page sorted <code>sentAt DESC, messageId DESC</code>.</p>
+
+    <h2>hasUnreadMessages</h2>
+    <p>Repo EXISTS: any live chat of user has incoming non-deleted <code>SENT</code> from the other person.</p>
+
+    <footer>
+      <a href="../lessons/0003-message-lifecycle-hard.html">Lesson 0003</a>
+    </footer>
+  </div>
+</body>
+</html>

@@ -3,6 +3,7 @@ package com.example.fauna.notification.service.impl;
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.dto.NotificationDTO;
 import com.example.fauna.notification.model.exception.NotificationNotFound;
+import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.notification.service.contract.INotificationService;
 import com.example.fauna.user.model.exception.UserNotFound;
@@ -42,6 +43,11 @@ public class NotificationService implements INotificationService {
         Page<Notification> notificationPage = notificationRepository.findByRecipientId(recipientId, pageable);
         List<NotificationDTO> enriched = notificationEnrichmentService.enrich(recipientId, notificationPage.getContent());
         return new PageImpl<>(enriched, pageable, notificationPage.getTotalElements());
+    }
+
+    @Override
+    public boolean hasUnreadNotifications(UUID recipientId) {
+        return notificationRepository.existsByRecipientIdAndStatus(recipientId, NotificationStatus.UNREAD);
     }
 
     @Override

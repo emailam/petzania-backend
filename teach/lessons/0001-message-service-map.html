@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0001 — MessageService map</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>MessageService map</h1>
+      <p class="meta">Lesson 0001 · Tied to <a href="../MISSION.md">MVP deploy mission</a> · ~8 minutes</p>
+    </header>
+
+    <h2>Win for this lesson</h2>
+    <p>
+      After this, you can open <span class="path">MessageService.java</span> and, without scrolling randomly,
+      say what each <strong>public</strong> method is for and which shared checks run first.
+    </p>
+
+    <h2>Where it sits</h2>
+    <p>
+      Controllers call <code>IMessageService</code>. The implementation is
+      <a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java"><code>MessageService</code></a>.
+      The whole class is <code>@Transactional</code>: each API call is one unit of work —
+      either the DB changes stick together or they roll back on a runtime failure
+      (<a href="https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html">Spring @Transactional</a>).
+    </p>
+
+    <h2>Three shared ideas</h2>
+    <div class="card">
+      <ol>
+        <li><strong>Participant check</strong> — you must be one of the two users on the chat.</li>
+        <li><strong>Block guard</strong> — blocked pairs cannot write (send / edit / delete / react).</li>
+        <li><strong>Ownership</strong> — only the sender edits/deletes; only the <em>other</em> user reacts.</li>
+      </ol>
+      <p>Exact wording: <a href="../reference/message-service-glossary.html">glossary</a>.</p>
+    </div>
+
+    <h2>The public surface</h2>
+    <p>Memorize this table (also printed as <a href="../reference/message-service-map.html">reference map</a>):</p>
+
+    <table>
+      <thead>
+        <tr><th>Method</th><th>Job</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>sendMessage</code></td><td>Create text/file; optional clientMessageId for retries</td></tr>
+        <tr><td><code>getMessagesByChat</code></td><td>Paged history, newest first</td></tr>
+        <tr><td><code>hasUnreadMessages</code></td><td>Any incoming SENT for the user’s chats (tab dot)</td></tr>
+        <tr><td><code>markMessagesRead</code></td><td>Mark incoming SENT → READ up through a boundary</td></tr>
+        <tr><td><code>updateMessageContent</code></td><td>Edit own text (not files)</td></tr>
+        <tr><td><code>deleteMessage</code></td><td>Soft-delete own message; refresh inbox timestamp</td></tr>
+        <tr><td><code>reactToMessage</code></td><td>Set reaction on someone else’s message</td></tr>
+        <tr><td><code>removeReaction</code></td><td>Clear that reaction</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Practice</h2>
+    <p>Close the file in your head. Answer from memory.</p>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">1. User A tries to edit User B’s text message. Which check fails first in spirit?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Block guard only — edit is always allowed</button>
+        <button type="button" data-i="1">File-type check only — text is never editable</button>
+        <button type="button" data-i="2">Ownership check — only the sender may edit</button>
+        <button type="button" data-i="3">Unread query only — edits need a SENT flag</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">2. Which method is mainly for the chat-tab unread “dot”?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">getMessagesByChat — loads a page of history</button>
+        <button type="button" data-i="1">hasUnreadMessages — true if any unread exists</button>
+        <button type="button" data-i="2">reactToMessage — stores emoji on a message</button>
+        <button type="button" data-i="3">updateMessageContent — changes message text</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">3. Class-level @Transactional means roughly:</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Each public call is one DB transaction unit</button>
+        <button type="button" data-i="1">Only reads run; writes never use a transaction</button>
+        <button type="button" data-i="2">Every SQL statement starts a brand new process</button>
+        <button type="button" data-i="3">Transactions apply only when Redis is online</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <h2>Primary source</h2>
+    <p>
+      Read the method list in
+      <a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java">MessageService.java</a>
+      (lines ~68–239). Skim
+      <a href="https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html">Spring: Using @Transactional</a>
+      only for the “defaults / rollback” paragraph.
+    </p>
+
+    <div class="aside">
+      Ask follow-up questions here in chat — I’m your teacher for this track.
+      Next: <a href="0002-send-message-hard.html">Lesson 0002 — sendMessage (hard)</a>.
+    </div>
+
+    <footer>
+      <a href="../reference/message-service-map.html">Map</a> ·
+      <a href="../reference/message-service-glossary.html">Glossary</a> ·
+      <a href="0002-send-message-hard.html">Lesson 0002 →</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

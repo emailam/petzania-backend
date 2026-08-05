@@ -1,10 +1,8 @@
 package com.example.fauna.chat.service.contract;
 
 import com.example.fauna.chat.model.dto.MessageDTO;
-import com.example.fauna.chat.model.dto.MessageReactionDTO;
 import com.example.fauna.chat.model.dto.SendMessageDTO;
 import com.example.fauna.chat.model.enums.MessageReact;
-import com.example.fauna.chat.model.enums.MessageStatus;
 import org.springframework.data.domain.Page;
 
 import java.util.UUID;
@@ -14,15 +12,15 @@ public interface IMessageService {
 
     Page<MessageDTO> getMessagesByChat(UUID chatId, UUID userId, int page, int size);
 
-    MessageDTO getMessageById(UUID messageId, UUID userId);
+    boolean hasUnreadMessages(UUID userId);
 
     void deleteMessage(UUID messageId, UUID userId);
 
     MessageDTO updateMessageContent(UUID messageId, UUID userId, String content);
 
-    MessageDTO updateMessageStatus(UUID messageId, UUID userId, MessageStatus messageStatus);
+    void markMessagesRead(UUID chatId, UUID upToMessageId, UUID userId);
 
-    MessageReactionDTO reactToMessage(UUID messageId, UUID userId, MessageReact reactionType);
+    MessageDTO reactToMessage(UUID messageId, UUID userId, MessageReact reactionType);
 
     void removeReaction(UUID messageId, UUID userId);
 }

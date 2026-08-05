@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0002 — sendMessage (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>sendMessage under pressure</h1>
+      <p class="meta">Lesson 0002 · Harder · Many questions · <a href="../MISSION.md">MVP mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Trace <code>sendMessage</code> in order, predict outcomes for retries / files / blocks,
+      and know one real deploy race. Source:
+      <a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java"><code>MessageService.java</code> ~69–111</a>.
+      Flow card: <a href="../reference/send-message-flow.html">send-message-flow</a>.
+    </p>
+
+    <h2>Knowledge (short)</h2>
+    <div class="card">
+      <p><strong>Order matters.</strong> Participant → sender exists → block → optional clientMessageId lookup → file checks → bump inbox timestamp → insert.</p>
+      <p><strong>Client message id.</strong> App-generated UUID. Same chat + sender + id on retry → return existing row (no second insert). Industry parallel:
+        <a href="https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header/">Idempotency-Key</a>
+        (we put the key in the body, not a header).</p>
+      <p><strong>Null clientMessageId.</strong> Skip lookup; every send can create a new row (retries can duplicate).</p>
+      <p><strong>Files.</strong> <code>isFile</code> requires <code>mediaId</code> + <code>assertMediaForPurpose(CHAT_ATTACHMENT)</code>. Text messages store <code>mediaId = null</code>.</p>
+      <p><strong>Inbox.</strong> Every successful new insert updates <code>chat.lastMessageTimestamp</code> before/with the message save path.</p>
+      <p><strong>Race.</strong> Two parallel first sends with the same clientMessageId can both miss the lookup; unique index may reject one → possible 500 unless handled (you saw this pattern on activities).</p>
+    </div>
+
+    <h2>Practice — answer from memory</h2>
+    <p>Green = correct. Red = your wrong pick. Score updates at the top.</p>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">1. Correct order of the first three checks in sendMessage?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Block, then participant, then sender exists</button>
+        <button type="button" data-i="1">Sender exists, then block, then participant</button>
+        <button type="button" data-i="2">Participant, then sender exists, then block</button>
+        <button type="button" data-i="3">Participant, then block, then sender exists</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">2. Same clientMessageId retried after success — server should:</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Return the existing message; skip insert path</button>
+        <button type="button" data-i="1">Always insert again; ignore the client id</button>
+        <button type="button" data-i="2">Delete the old row; then insert a clone</button>
+        <button type="button" data-i="3">Return 409 always; never return the body</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">3. clientMessageId is null on a flaky retry. Risk?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Server must reject; null id is invalid always</button>
+        <button type="button" data-i="1">Server restores soft-deleted chats automatically</button>
+        <button type="button" data-i="2">Server marks both messages READ immediately</button>
+        <button type="button" data-i="3">Server may create duplicate messages on retry</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">4. Idempotency lookup keys by which triple?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">mediaId, content hash, and reaction type only</button>
+        <button type="button" data-i="1">chatId, senderId, and clientMessageId only</button>
+        <button type="button" data-i="2">chatId, receiverId, and sentAt timestamp only</button>
+        <button type="button" data-i="3">userId, page number, and page size only</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">5. isFile true and mediaId null — what happens?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Saves a text message with empty mediaId field</button>
+        <button type="button" data-i="1">Ignores isFile and treats body as plain text</button>
+        <button type="button" data-i="2">Throws InvalidOperation; media id is required</button>
+        <button type="button" data-i="3">Soft-deletes the chat; then refuses the send</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">6. Valid file send also calls mediaService to:</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Assert CHAT_ATTACHMENT purpose for that media</button>
+        <button type="button" data-i="1">Convert the file bytes into a base64 string</button>
+        <button type="button" data-i="2">Mark every prior message in chat as READ</button>
+        <button type="button" data-i="3">Delete unused profile pictures for the sender</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">7. Non-file text send stores mediaId as:</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">The chatId copied into the mediaId column</button>
+        <button type="button" data-i="1">null — mediaId is only set when isFile</button>
+        <button type="button" data-i="2">A random UUID generated inside PrePersist</button>
+        <button type="button" data-i="3">The receiver’s profilePictureMediaId value</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">8. Why bump lastMessageTimestamp on send?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">It unlocks reactions for the receiving user</button>
+        <button type="button" data-i="1">It clears unread badges without markMessagesRead</button>
+        <button type="button" data-i="2">It proves the sender still exists in users table</button>
+        <button type="button" data-i="3">It keeps chat list ordered by latest activity</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">9. Caller not in the chat — which failure?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">UserAccessDenied from the participant check</button>
+        <button type="button" data-i="1">MessageNotUpdatable from the file-type check</button>
+        <button type="button" data-i="2">InvalidOperation from missing mediaId alone</button>
+        <button type="button" data-i="3">UserNotFound from existsById on the media</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">10. Users blocked each other — send path?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Succeeds; block only applies to list history</button>
+        <button type="button" data-i="1">Succeeds; block only applies to reactions</button>
+        <button type="button" data-i="2">Fails at blockGuard before any message insert</button>
+        <button type="button" data-i="3">Fails only after saveAndFlush already committed</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">11. Two parallel first sends, same clientMessageId. Honest risk?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Impossible; participant check serializes all sends</button>
+        <button type="button" data-i="1">Both may miss lookup; loser can hit unique/500</button>
+        <button type="button" data-i="2">Postgres always merges both into one DTO body</button>
+        <button type="button" data-i="3">Block guard rejects the second thread every time</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">12. saveAndFlush here mainly helps ensure:</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Redis presence flips to online for the sender</button>
+        <button type="button" data-i="1">Soft-deleted chats are permanently purged now</button>
+        <button type="button" data-i="2">The unread EXISTS query runs inside Redis only</button>
+        <button type="button" data-i="3">The insert hits the DB before mapping the DTO</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java">MessageService.sendMessage</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/chat/controller/MessageControllerIntegrationTests.java">Integration: sameClientMessageId_isIdempotent</a></li>
+      <li><a href="https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header/">IETF Idempotency-Key draft</a></li>
+    </ul>
+
+    <div class="aside">
+      Tell me your score (e.g. 10/12) and which numbers you missed — I can’t see browser answers.
+      Next possible lesson: <code>deleteMessage</code> + inbox reorder, or <code>markMessagesRead</code> boundary rules.
+    </div>
+
+    <footer>
+      <a href="0001-message-service-map.html">← Lesson 0001</a> ·
+      <a href="../reference/send-message-flow.html">Flow</a> ·
+      <a href="../reference/message-service-glossary.html">Glossary</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>
