@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MessageService — covered vs risky</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Deploy risks</h1>
+      <p class="meta">What tests prove · what can still bite MVP</p>
+    </header>
+
+    <h2>Covered (trust these)</h2>
+    <ul>
+      <li>Happy send / get / delete / edit / mark-read / react / remove / unread</li>
+      <li>Idempotent send when <code>clientMessageId</code> already exists (sequential retry)</li>
+      <li>Block: write paths forbidden; history GET still OK</li>
+      <li>Mark-read boundary wrong chat / non-participant / idempotent</li>
+      <li>File messages not editable; file send with media</li>
+      <li>Inbox timestamp after delete (remaining message or chat createdAt)</li>
+    </ul>
+
+    <h2>Risky / thin</h2>
+    <ul>
+      <li><strong>Race on clientMessageId:</strong> check-then-insert; unique index can 500 under parallel retries — no catch in service.</li>
+      <li><strong>Null clientMessageId:</strong> no idempotency; retries duplicate.</li>
+      <li><strong>Soft-delete invisibility:</strong> <code>@SQLRestriction</code> → deleted rows look like MessageNotFound.</li>
+      <li><strong>Partial unique index:</strong> same clientMessageId reusable after soft-delete.</li>
+      <li><strong>Mark-read while blocked:</strong> no <code>BlockGuard</code> on mark-read (unlike send/edit/delete/react).</li>
+      <li><strong>One reaction slot:</strong> later react overwrites; DM-shaped assumption.</li>
+      <li><strong>No push / websocket:</strong> client must poll or you add delivery later (mission out of scope).</li>
+    </ul>
+
+    <h2>Sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/resources/db/migration/V43__message_client_message_id.sql">V43 unique index</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/chat/model/entity/Message.java">Message soft-delete annotations</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/chat/controller/BlockedChatWriteIntegrationTests.java">BlockedChatWriteIntegrationTests</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/chat/controller/MessageControllerIntegrationTests.java">MessageControllerIntegrationTests</a></li>
+    </ul>
+
+    <footer>
+      <a href="../lessons/0004-deploy-risks-hard.html">Lesson 0004</a>
+    </footer>
+  </div>
+</body>
+</html>

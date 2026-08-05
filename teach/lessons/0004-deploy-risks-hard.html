@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0004 — deploy risks (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>What tests cover — what still bites</h1>
+      <p class="meta">Lesson 0004 · Hard · 12 questions · <a href="../MISSION.md">MVP mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Separate “proven by tests” from “can still fail in prod.” Cheat sheet:
+      <a href="../reference/message-deploy-risks.html">message-deploy-risks</a>.
+    </p>
+
+    <h2>Knowledge (dense)</h2>
+    <div class="card">
+      <p><strong>Idempotency race:</strong> service looks up <code>clientMessageId</code>, then inserts. Unique index
+        <code>uq_messages_chat_sender_client_message_id</code> (live rows only) can still throw under two parallel retries — tests only cover sequential retry.</p>
+      <p><strong>Soft delete:</strong> <code>@SQLDelete</code> + <code>@SQLRestriction</code> hide deleted rows; <code>findById</code> → not found. Same client id may be reused after delete (partial unique).</p>
+      <p><strong>Block matrix:</strong> send / edit / delete / react denied; history GET allowed. <code>markMessagesRead</code> has no <code>BlockGuard</code>.</p>
+      <p><strong>React model:</strong> one column; new react overwrites. Fine for 1:1 chat.</p>
+      <p><strong>Unread EXISTS:</strong> ignores soft-deleted chats and deleted messages; only incoming <code>SENT</code>.</p>
+      <p><strong>Delivery:</strong> no websocket/push in this service — client refresh/poll is the MVP reality.</p>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/resources/db/migration/V43__message_client_message_id.sql">V43__message_client_message_id.sql</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/chat/model/entity/Message.java">Message.java</a> (<code>@SQLDelete</code> / <code>@SQLRestriction</code>)</li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/chat/controller/BlockedChatWriteIntegrationTests.java">BlockedChatWriteIntegrationTests</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/chat/controller/MessageControllerIntegrationTests.java">MessageControllerIntegrationTests</a> (idempotent send, mark-read, react overwrite)</li>
+      <li><a href="https://docs.spring.io/spring-framework/reference/data-access/transaction.html">Spring transaction management</a> (class-level <code>@Transactional</code>)</li>
+    </ul>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">1. Two parallel sends, same clientMessageId. Likely?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Both always return the same DTO quietly</button>
+        <button type="button" data-i="1">Service merges them before any DB write</button>
+        <button type="button" data-i="2">One may hit unique index and fail hard</button>
+        <button type="button" data-i="3">Postgres drops both rows as a no-op</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">2. What do current tests prove about clientMessageId?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Sequential retry returns the same message</button>
+        <button type="button" data-i="1">Parallel races are caught and retried safely</button>
+        <button type="button" data-i="2">Null client ids are rejected at the controller</button>
+        <button type="button" data-i="3">Unique index is deferred until chat delete</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">3. Soft-deleted message looked up by id returns?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">The row with deletedAt filled for the client</button>
+        <button type="button" data-i="1">A tombstone DTO with status DELETED set</button>
+        <button type="button" data-i="2">The media file only; content is wiped blank</button>
+        <button type="button" data-i="3">Not found; SQLRestriction hides deleted rows</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">4. After soft-delete, same clientMessageId again?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Always rejected; unique covers deleted rows too</button>
+        <button type="button" data-i="1">Allowed; unique index ignores deleted_at rows</button>
+        <button type="button" data-i="2">Allowed only if content string is identical</button>
+        <button type="button" data-i="3">Forces mark-read before the second insert</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">5. While blocked, which still works?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Send a new text message in that chat</button>
+        <button type="button" data-i="1">React LIKE on the other user’s message</button>
+        <button type="button" data-i="2">GET message history for that same chat</button>
+        <button type="button" data-i="3">Delete your own last sent text message</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">6. markMessagesRead while either-way blocked?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Can succeed; mark-read skips BlockGuard checks</button>
+        <button type="button" data-i="1">Always 403; every write path uses BlockGuard</button>
+        <button type="button" data-i="2">Soft-deletes the chat before updating status</button>
+        <button type="button" data-i="3">Only works if boundary message is a file</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">7. Second react (LOVE after LIKE) on same msg?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Rejected; first reaction is permanent forever</button>
+        <button type="button" data-i="1">Stores both reactions in a join table row</button>
+        <button type="button" data-i="2">Clears content and replaces it with LOVE</button>
+        <button type="button" data-i="3">Overwrites the single reaction_type column</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">8. Soft-deleted chat still drives hasUnread?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Yes; EXISTS ignores chat.deleted_at entirely</button>
+        <button type="button" data-i="1">No; query requires chat.deleted_at IS NULL</button>
+        <button type="button" data-i="2">Yes; only message.deleted_at is ever checked</button>
+        <button type="button" data-i="3">No; unread uses Redis and never hits SQL</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">9. Send with null clientMessageId, client retries?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Server rejects the second POST as a conflict</button>
+        <button type="button" data-i="1">Server dedupes by content hash automatically</button>
+        <button type="button" data-i="2">You can get duplicate messages in that chat</button>
+        <button type="button" data-i="3">Server restores the soft-deleted twin message</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">10. MessageService @Transactional class-level means?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Each public call is one unit of work by default</button>
+        <button type="button" data-i="1">Every SQL statement auto-commits by itself</button>
+        <button type="button" data-i="2">Soft-deletes never roll back on runtime errors</button>
+        <button type="button" data-i="3">WebSocket delivery joins the same DB transaction</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">11. Biggest MVP delivery gap outside this class?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Missing SoftDelete annotation on the Chat entity</button>
+        <button type="button" data-i="1">No Pageable support on getMessagesByChat calls</button>
+        <button type="button" data-i="2">No BlockGuard helper anywhere in the module</button>
+        <button type="button" data-i="3">No realtime push; clients must refresh or poll</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">12. Before MVP, which risk is most actionable?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Rewrite schema to hard-delete every message row</button>
+        <button type="button" data-i="1">Ensure clients send clientMessageId; watch races</button>
+        <button type="button" data-i="2">Remove mark-read so unread never goes false</button>
+        <button type="button" data-i="3">Block history GET so blocked users see nothing</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="aside">
+      Report score like <code>11/12, missed 6</code>. Ask about any miss.
+      This closes the last mission criterion: tested vs still risky.
+    </div>
+
+    <footer>
+      <a href="0003-message-lifecycle-hard.html">← Lesson 0003</a> ·
+      <a href="../reference/message-deploy-risks.html">Deploy risks</a> ·
+      <a href="../reference/message-service-map.html">Full map</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

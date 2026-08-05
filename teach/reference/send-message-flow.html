@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>sendMessage flow</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>sendMessage flow</h1>
+      <p class="meta">Deploy cheat sheet · <span class="path">MessageService.sendMessage</span></p>
+    </header>
+
+    <ol>
+      <li><strong>Participant check</strong> — chat exists; caller is user1 or user2.</li>
+      <li><strong>Sender exists</strong> — <code>userRepository.existsById(senderId)</code>.</li>
+      <li><strong>Block guard</strong> — neither side blocks the other.</li>
+      <li><strong>Client message id</strong> — if non-null and row exists → return it (no insert).</li>
+      <li><strong>File path</strong> — if <code>isFile</code>: require <code>mediaId</code>, assert <code>CHAT_ATTACHMENT</code> ownership/purpose.</li>
+      <li><strong>Inbox timestamp</strong> — set <code>chat.lastMessageTimestamp = now</code>, save chat.</li>
+      <li><strong>Insert</strong> — build message; <code>mediaId</code> only when file; <code>saveAndFlush</code>; map DTO.</li>
+    </ol>
+
+    <div class="aside">
+      Idempotency idea (industry): client key + server “return prior result on retry”
+      — <a href="https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header/">IETF Idempotency-Key draft</a>.
+      Here the key is JSON field <code>clientMessageId</code>, scoped by chat + sender.
+    </div>
+
+    <div class="aside">
+      Deploy gap: two overlapping first inserts with the same <code>clientMessageId</code> can still race
+      (unique index helps DB; service may still 500 unless you catch conflict). Same class of issue as concurrent activity share.
+    </div>
+
+    <footer>
+      <a href="../lessons/0002-send-message-hard.html">Lesson 0002</a> ·
+      <a href="message-service-glossary.html">Glossary</a>
+    </footer>
+  </div>
+</body>
+</html>

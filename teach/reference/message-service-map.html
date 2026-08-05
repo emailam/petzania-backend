@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MessageService map</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>MessageService map</h1>
+      <p class="meta">Cheat sheet for MVP deploy. Source: <span class="path">MessageService.java</span></p>
+    </header>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Method</th>
+          <th>Client need</th>
+          <th>Guards</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>sendMessage</code></td>
+          <td>Post text/file; retry-safe with clientMessageId</td>
+          <td>Participant, sender exists, block, media if file</td>
+        </tr>
+        <tr>
+          <td><code>getMessagesByChat</code></td>
+          <td>Paged history (newest first)</td>
+          <td>Participant</td>
+        </tr>
+        <tr>
+          <td><code>hasUnreadMessages</code></td>
+          <td>Chat-tab “dot”</td>
+          <td>None in service (repo query)</td>
+        </tr>
+        <tr>
+          <td><code>markMessagesRead</code></td>
+          <td>Clear unread up to a message</td>
+          <td>Participant; boundary in chat</td>
+        </tr>
+        <tr>
+          <td><code>updateMessageContent</code></td>
+          <td>Edit own text</td>
+          <td>Participant, ownership, block; not file</td>
+        </tr>
+        <tr>
+          <td><code>deleteMessage</code></td>
+          <td>Remove own message; fix inbox order</td>
+          <td>Participant, ownership, block</td>
+        </tr>
+        <tr>
+          <td><code>reactToMessage</code></td>
+          <td>Set reaction on other’s message</td>
+          <td>Participant; not self; block</td>
+        </tr>
+        <tr>
+          <td><code>removeReaction</code></td>
+          <td>Clear reaction</td>
+          <td>Participant; not sender; reaction exists; block</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="aside">
+      Class-level <code>@Transactional</code>: each public call runs in one DB transaction — success commits together; runtime errors roll back.
+      See <a href="https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html">Spring @Transactional</a>.
+    </div>
+
+    <footer>
+      <a href="../lessons/0001-message-service-map.html">Lesson 0001</a> ·
+      <a href="message-service-glossary.html">Glossary</a>
+    </footer>
+  </div>
+</body>
+</html>
