@@ -688,6 +688,41 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void deleteFileMessage_leavesMediaRow_knownDebt() throws Exception {
+        Media media = mediaRepository.save(Media.builder()
+                .userId(userA.getUserId())
+                .key("chat/orphan.jpg")
+                .type("image/jpeg")
+                .format("jpg")
+                .purpose(MediaPurpose.CHAT_ATTACHMENT)
+                .fileSizeBytes(1024)
+                .uploadedAt(Instant.now())
+                .build());
+
+        authAs(userA);
+        SendMessageDTO sendMessageDTO = new SendMessageDTO();
+        sendMessageDTO.setChatId(chatAB.getChatId());
+        sendMessageDTO.setMediaId(media.getMediaId());
+        sendMessageDTO.setFile(true);
+
+        String messageId = objectMapper.readTree(mockMvc.perform(post("/api/messages/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(sendMessageDTO)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString())
+                .get("messageId").asText();
+
+        mockMvc.perform(delete("/api/messages/{messageId}", UUID.fromString(messageId)))
+                .andExpect(status().isNoContent());
+
+        // Known debt: message soft-delete does not cleanup Media.
+        assertTrue(mediaRepository.findById(media.getMediaId()).isPresent());
+        assertTrue(messageRepository.findById(UUID.fromString(messageId)).isEmpty());
+    }
+
+    @Test
     void removeReaction_success() throws Exception {
         authAs(userA);
         UpdateMessageReactDTO updateDTO = new UpdateMessageReactDTO();

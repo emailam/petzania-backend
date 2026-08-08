@@ -1,8 +1,9 @@
 # Notes
 
 - User prefers concise, straight answers.
-- Strong prior exposure to chat module (soft delete, `clientMessageId`, mark-read tiebreaker, recreate chat after delete).
-- Mission is MVP deploy readiness, not academic Spring.
+- Prefers harder lessons with many quiz questions.
+- Strong prior: chat/MessageService (lessons 0001–0004 passed).
+- Mission shifted to deep ownership of cloud/media module (MVP).
 - Teaching workspace root: `teach/` under petzania-backend.
-- Prefers harder lessons with many quiz questions (stated after lesson 1).
-- Lesson 0002 sendMessage: 12/12. Lesson 0003 lifecycle: passed. Opened 0004 deploy risks.
+- Cloud track: 0005 map, 0006 upload, 0007 assert, 0008 architecture, 0009 deploy risks.
+- Grill cloud tests pack: delete-while-ref (debt); message-orphan (debt); soft-delete assert; oversize; S3 rollback. Deferred: pet resolveUrlMap.

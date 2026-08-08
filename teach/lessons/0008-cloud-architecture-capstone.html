@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0008 — cloud architecture capstone</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud architecture — connect it all</h1>
+      <p class="meta">Lesson 0008 · Capstone · 16 questions · <a href="../MISSION.md">Cloud mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Tell the full story of a file in Petzania without guessing which class owns which step.
+      One-pager: <a href="../reference/cloud-architecture.html">cloud architecture</a>.
+      Prior: <a href="0005-cloud-module-map.html">map</a> ·
+      <a href="0006-cloud-upload-pipeline-hard.html">upload</a> ·
+      <a href="0007-cloud-assert-attach-hard.html">assert</a>.
+    </p>
+
+    <h2>Knowledge (synthesis)</h2>
+    <div class="card">
+      <p><strong>Four verbs:</strong> upload → attach → resolve → delete/cleanup.</p>
+      <ul>
+        <li><strong>Upload</strong> — <code>CloudController</code> → <code>ICloudService</code> (+ <code>MediaService.validateUpload</code>). Creates <code>Media</code> with purpose. Returns <code>mediaId</code> + CDN URL.</li>
+        <li><strong>Attach</strong> — Message / User / Pet call <code>assertMediaForPurpose</code>, then store the id.</li>
+        <li><strong>Resolve</strong> — <code>cdnUrl + "/" + key</code> via <code>resolveUrl</code> / <code>resolveUrlMap</code> on reads.</li>
+        <li><strong>Cleanup</strong> — on profile/pet replace, delete old ids if unreferenced. <strong>Direct DELETE</strong> — owner/admin; no reference check; soft-deletes DB + removes S3 in prod.</li>
+      </ul>
+      <p><strong>Split:</strong> I/O bean is profile-specific (<code>CloudService</code> / <code>NoopCloudService</code>). Rules bean is always <code>MediaService</code>.</p>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/controller/CloudController.java">CloudController</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java">CloudService</a> / <a href="../../fauna/src/main/java/com/example/fauna/cloud/service/noop/NoopCloudService.java">NoopCloudService</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html">AWS object keys</a></li>
+    </ul>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">1. End-to-end chat file: correct order?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">assert → upload → sendMessage stores mediaId</button>
+        <button type="button" data-i="1">sendMessage → upload → assert runs inside S3</button>
+        <button type="button" data-i="2">upload → sendMessage asserts → message stores mediaId</button>
+        <button type="button" data-i="3">upload → resolveUrlMap → assert → no message row</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">2. Which bean talks to Amazon S3 in production?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">CloudService implementing ICloudService (!dev)</button>
+        <button type="button" data-i="1">MediaService; CloudService only builds CDN strings</button>
+        <button type="button" data-i="2">CloudController; services never see the SDK client</button>
+        <button type="button" data-i="3">NoopCloudService; CloudService is test-only code</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">3. MediaService’s job in the architecture is?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only multipart parsing; no validation or URLs</button>
+        <button type="button" data-i="1">Only S3 putObject; assert lives in each controller</button>
+        <button type="button" data-i="2">Only soft-delete SQL; upload skips MediaService</button>
+        <button type="button" data-i="3">Validate, resolve URLs, assert attach, cleanup orphans</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">4. Purpose is fixed at which layer?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only when resolveUrl runs for the chat inbox card</button>
+        <button type="button" data-i="1">At upload (multipart purpose); assert checks it later</button>
+        <button type="button" data-i="2">Never stored; inferred only from the file extension</button>
+        <button type="button" data-i="3">Only in PetService; cloud upload leaves purpose null</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">5. Reading a profile image URL goes through?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Signed S3 GET created inside CloudController delete</button>
+        <button type="button" data-i="1">ICloudService.downloadBytes streaming through Tomcat</button>
+        <button type="button" data-i="2">MediaService.resolveUrl / resolveUrlMap → CDN + key</button>
+        <button type="button" data-i="3">assertMediaForPurpose which returns the URL string</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">6. Dev vs prod storage difference?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Noop skips S3 put; CloudService writes the bucket</button>
+        <button type="button" data-i="1">Both write S3; Noop only disables assert checks</button>
+        <button type="button" data-i="2">Dev has no Media rows; prod has no media table</button>
+        <button type="button" data-i="3">Dev uses signed URLs; prod uses public CDN only</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">7. Why can upload succeed but attach fail?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Upload never creates a Media row in Postgres at all</button>
+        <button type="button" data-i="1">Attach ignores mediaId and always re-uploads bytes</button>
+        <button type="button" data-i="2">CDN URL expiry invalidates the mediaId automatically</button>
+        <button type="button" data-i="3">Wrong owner/purpose/count at assert; upload already done</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">8. Replacing a pet gallery photo uses?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only CloudController DELETE; PetService never cleans</button>
+        <button type="button" data-i="1">assert new ids, save pet, cleanupRemovedMedia on old</button>
+        <button type="button" data-i="2">assert only; old S3 objects stay forever by design</button>
+        <button type="button" data-i="3">MessageService cleanup because pets share chat media</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">9. Direct DELETE /api/cloud/files vs cleanup?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Identical; both always call isReferenced first</button>
+        <button type="button" data-i="1">DELETE only clears CDN cache; cleanup deletes S3</button>
+        <button type="button" data-i="2">DELETE skips reference checks; cleanup respects them</button>
+        <button type="button" data-i="3">cleanup is admin-only; DELETE is never allowed</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">10. Soft-delete message with attachment. Architecture gap?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Media can orphan; message path skips cleanupRemoved</button>
+        <button type="button" data-i="1">Media always hard-deletes via CloudController hook</button>
+        <button type="button" data-i="2">Assert re-runs and deletes media before soft-delete</button>
+        <button type="button" data-i="3">S3 lifecycle rules delete keys when status is SENT</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">11. Batch chat list avatars should use?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">resolveUrl in a loop with one findById each time</button>
+        <button type="button" data-i="1">assertMediaForPurpose on every other user’s avatar</button>
+        <button type="button" data-i="2">CloudService.uploadFiles to refresh avatar each list</button>
+        <button type="button" data-i="3">resolveUrlMap once; ChatService already batches this</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">12. Security model for file bytes today?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Private bucket; every GET needs a short-lived signature</button>
+        <button type="button" data-i="1">Public CDN URL; obscurity of UUID key + auth on APIs</button>
+        <button type="button" data-i="2">Files stored only in Postgres BYTEA; CDN unused</button>
+        <button type="button" data-i="3">JWT must be sent as a query param to CloudFront</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">13. Where is max gallery count enforced on upload?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only in Flyway CHECK constraint on media.purpose</button>
+        <button type="button" data-i="1">Only in assert; uploadFiles never counts files</button>
+        <button type="button" data-i="2">ICloudService uploadFiles and again in assert</button>
+        <button type="button" data-i="3">Only CloudFront; the app never limits file count</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">14. @Lazy on ICloudService inside MediaService why?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Break circular deps: CloudService also needs MediaService</button>
+        <button type="button" data-i="1">Force MediaService to load only in the dev profile</button>
+        <button type="button" data-i="2">Disable cleanupRemovedMedia until the first assert</button>
+        <button type="button" data-i="3">Make resolveUrlMap asynchronous via a proxy thread</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">15. Client has mediaId from upload. Next for avatar?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Call DELETE /files so profile can recreate the row</button>
+        <button type="button" data-i="1">Call sendMessage with CHAT_ATTACHMENT as the purpose</button>
+        <button type="button" data-i="2">Nothing; upload already set users.profile_picture_id</button>
+        <button type="button" data-i="3">Update profile with that mediaId; UserService asserts</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">16. One sentence architecture truth?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Cloud module is only S3; Postgres never stores media</button>
+        <button type="button" data-i="1">I/O uploads bytes; MediaService guards attach and URLs</button>
+        <button type="button" data-i="2">Assert runs only in CloudController before multipart</button>
+        <button type="button" data-i="3">Domain services upload files; CloudController only lists</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="aside">
+      Report like <code>16/16</code> or <code>13/16, missed 9,10,14</code>. Ask about any miss.
+      With 0005–0008 you have the full cloud mental model for MVP.
+      Optional next: deploy-risks lesson (DELETE while referenced, orphans, stream).
+    </div>
+
+    <footer>
+      <a href="0007-cloud-assert-attach-hard.html">← Lesson 0007</a> ·
+      <a href="0009-cloud-deploy-risks-hard.html">Lesson 0009 →</a> ·
+      <a href="../reference/cloud-architecture.html">Architecture</a> ·
+      <a href="../reference/cloud-module-map.html">Map</a> ·
+      <a href="../reference/cloud-module-glossary.html">Glossary</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

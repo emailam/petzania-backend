@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloud glossary</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud glossary</h1>
+      <p class="meta">Terms used in every cloud lesson — stick to these words</p>
+    </header>
+
+    <dl>
+      <dt>Media row</dt>
+      <dd>DB record in <code>media</code>: owns <code>mediaId</code>, <code>userId</code>, S3 <code>key</code>, MIME <code>type</code>, <code>purpose</code>, size, soft-delete.</dd>
+
+      <dt>Purpose</dt>
+      <dd><code>MediaPurpose</code>: PROFILE_PICTURE, PET_GALLERY, VACCINE_RECORD, CHAT_ATTACHMENT. Set at upload; attach must match.</dd>
+
+      <dt>Upload</dt>
+      <dd>Client POSTs multipart files + purpose → creates media row (+ S3 object in non-dev). Returns <code>mediaId</code> + CDN URL. Not yet “attached” to a domain entity.</dd>
+
+      <dt>Attach</dt>
+      <dd>Another service (user/pet/chat) stores the <code>mediaId</code> after <code>assertMediaForPurpose</code> passes.</dd>
+
+      <dt>Assert (attach guard)</dt>
+      <dd><code>MediaService.assertMediaForPurpose</code>: count, no dupes, exists, owner, purpose match, MIME still allowed.</dd>
+
+      <dt>Resolve</dt>
+      <dd>Build public URL: <code>cdnUrl + "/" + key</code>. Batch via <code>resolveUrlMap</code>.</dd>
+
+      <dt>Cleanup on replace</dt>
+      <dd><code>cleanupRemovedMedia</code>: delete previous IDs not in the new set <em>only if</em> nothing still references them.</dd>
+
+      <dt>Direct delete</dt>
+      <dd><code>DELETE /api/cloud/files</code> → owner or admin soft-deletes DB row and deletes S3 object. Does <strong>not</strong> check references today.</dd>
+
+      <dt>ICloudService</dt>
+      <dd>Upload/delete port. <code>CloudService</code> (<code>!dev</code>, real S3) or <code>NoopCloudService</code> (<code>dev</code>, DB only).</dd>
+    </dl>
+
+    <footer>
+      <a href="cloud-module-map.html">Module map</a> ·
+      <a href="../lessons/0005-cloud-module-map.html">Lesson 0005</a>
+    </footer>
+  </div>
+</body>
+</html>

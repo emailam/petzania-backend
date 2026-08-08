@@ -2,10 +2,13 @@ package com.example.fauna.cloud.controller;
 
 import com.example.fauna.cloud.model.entity.Media;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.exception.MediaNotFound;
 import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.user.service.contract.IUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class CloudControllerIntegrationTests extends IntegrationTestBase {
@@ -34,6 +39,10 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired
     private MediaRepository mediaRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private MediaService mediaService;
 
     private User owner;
     private User otherUser;
@@ -145,6 +154,34 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
     void uploadFiles_requiresAuthentication() throws Exception {
         mockMvc.perform(uploadMultipart("photo.jpg", "image/jpeg", JPEG_HEADER, MediaPurpose.PET_GALLERY))
                 .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+    }
+
+    @Test
+    void deleteFiles_succeedsEvenWhenStillReferencedByProfile_knownDebt() throws Exception {
+        Media media = mediaRepository.save(createMedia(owner.getUserId(), MediaPurpose.PROFILE_PICTURE));
+        owner.setProfilePictureMediaId(media.getMediaId());
+        userRepository.save(owner);
+
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/cloud/files")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(List.of(media.getMediaId())))
+                        .header("Authorization", ownerToken))
+                .andExpect(MockMvcResultMatchers.status().isNoContent());
+
+        // Known debt: direct delete does not check isReferenced — media row is gone while profile still points at it.
+        assertTrue(mediaRepository.findById(media.getMediaId()).isEmpty());
+        assertEquals(media.getMediaId(),
+                userRepository.findById(owner.getUserId()).orElseThrow().getProfilePictureMediaId());
+    }
+
+    @Test
+    void assertMediaForPurpose_softDeletedMedia_throwsNotFound() {
+        Media media = mediaRepository.save(createMedia(owner.getUserId(), MediaPurpose.PET_GALLERY));
+        mediaRepository.delete(media);
+
+        assertThrows(MediaNotFound.class, () ->
+                mediaService.assertMediaForPurpose(
+                        List.of(media.getMediaId()), MediaPurpose.PET_GALLERY, owner.getUserId()));
     }
 
     private static Media createMedia(UUID userId, MediaPurpose purpose) {

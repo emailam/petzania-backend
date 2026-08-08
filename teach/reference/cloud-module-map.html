@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloud module map</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud module map</h1>
+      <p class="meta">Upload → attach → resolve → delete</p>
+    </header>
+
+    <h2>Layers</h2>
+    <ol>
+      <li><code>CloudController</code> — <code>POST /api/cloud/files</code>, <code>DELETE /api/cloud/files</code></li>
+      <li><code>ICloudService</code> — <code>CloudService</code> (S3) or <code>NoopCloudService</code> (dev)</li>
+      <li><code>MediaService</code> — validate, purpose rules, resolve URLs, assert attach, cleanup</li>
+      <li><code>Media</code> entity + <code>MediaRepository</code> — soft-deleted rows</li>
+    </ol>
+
+    <h2>Purpose limits</h2>
+    <table>
+      <thead><tr><th>Purpose</th><th>Max</th><th>Types</th></tr></thead>
+      <tbody>
+        <tr><td>PROFILE_PICTURE</td><td>1</td><td>jpeg, png</td></tr>
+        <tr><td>PET_GALLERY</td><td>5</td><td>jpeg, png, mp4</td></tr>
+        <tr><td>VACCINE_RECORD</td><td>3</td><td>jpeg, png, pdf</td></tr>
+        <tr><td>CHAT_ATTACHMENT</td><td>1</td><td>jpeg, png, pdf, mp4</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Who calls assert</h2>
+    <ul>
+      <li>Chat — file messages</li>
+      <li>User — profile picture</li>
+      <li>Pet — gallery + vaccines</li>
+    </ul>
+
+    <h2>S3 key shape (prod)</h2>
+    <p><code>image|video|doc/{mediaId}-{sanitizedFilename}</code></p>
+
+    <footer>
+      <a href="cloud-module-glossary.html">Glossary</a> ·
+      <a href="../lessons/0005-cloud-module-map.html">Lesson 0005</a>
+    </footer>
+  </div>
+</body>
+</html>

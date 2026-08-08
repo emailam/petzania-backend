@@ -12,3 +12,8 @@
 - idempotency is optional in the messages
 - getting messages by chat id doesn't have an index by sentAt, which might be slower when the number of messages grow huge.
 - watchout for data increase in chat & messages specially.
+- front end should decrease the quality of the image
+- **Cloud upload stream** — `validateUpload` reads 16 header bytes then `putObject` uses `getInputStream()` again; buffer once so a non-resettable stream can’t upload a truncated body.
+- **Public CDN URLs** — anyone with the link can fetch the file; use signed URLs later for private media (chat/vaccines).
+- **Pet media URLs** — `PetConversionService` uses `resolveUrls`, which drops missing ids and can shift parallel id/URL lists; switch to `resolveUrlMap` (ordered, nulls for gaps).
+- unattached upload stays as an orphan until something delets it later

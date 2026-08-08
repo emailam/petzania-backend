@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloud upload flow</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Upload flow</h1>
+      <p class="meta">CloudService.uploadAndSaveMedia · MediaService.validateUpload</p>
+    </header>
+
+    <h2>Per non-empty file (prod)</h2>
+    <ol>
+      <li>Count non-empty files ≤ purpose max.</li>
+      <li><code>validateUpload</code>: non-empty, safe name, read 16 header bytes, reject dangerous signatures, detect MIME, match declared Content-Type, allow for purpose.</li>
+      <li>Size vs <code>spring.aws.max-size</code> (image / video / application-pdf).</li>
+      <li>Save <code>Media</code> without key → get <code>mediaId</code>.</li>
+      <li>Build key <code>{image|video|doc}/{mediaId}-{sanitized}</code>; save again.</li>
+      <li><code>putObject</code> to S3 with that stream + metadata.</li>
+      <li>Return <code>{ mediaId, cdnUrl/key }</code>.</li>
+    </ol>
+
+    <h2>Dev (Noop)</h2>
+    <p>Same validate + DB row; key <code>noop/{originalFilename}</code>; no size config check; no S3.</p>
+
+    <h2>Transaction note</h2>
+    <p><code>CloudService</code> is <code>@Transactional(rollbackOn = Exception.class)</code> — S3 <code>IOException</code> rolls back the media inserts for that call.</p>
+
+    <footer>
+      <a href="../lessons/0006-cloud-upload-pipeline-hard.html">Lesson 0006</a> ·
+      <a href="cloud-module-glossary.html">Glossary</a>
+    </footer>
+  </div>
+</body>
+</html>

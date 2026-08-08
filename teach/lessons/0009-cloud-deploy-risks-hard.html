@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0009 — cloud deploy risks (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud: tested vs still risky</h1>
+      <p class="meta">Lesson 0009 · Hard · 12 questions · <a href="../MISSION.md">Cloud mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Separate proven behavior from MVP footguns.
+      Sheet: <a href="../reference/cloud-deploy-risks.html">cloud-deploy-risks</a>.
+    </p>
+
+    <h2>Knowledge (dense)</h2>
+    <div class="card">
+      <p><strong>Covered:</strong> upload validation, assert ownership/purpose/count, cleanup keeps referenced media, owner/admin delete auth.</p>
+      <p><strong>Risky:</strong> <code>DELETE /api/cloud/files</code> skips <code>isReferenced</code>; message soft-delete does not cleanup media; user soft-delete may leave S3; header-then-putObject stream; public CDN; Noop skips size caps; <code>resolveUrls</code> can drop gaps in pet lists.</p>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java">CloudService.deleteFiles</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService.cleanupRemovedMedia / isReferenced</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/cloud/service/impl/MediaServiceAttachTest.java">MediaServiceAttachTest</a></li>
+      <li><a href="../../Important%20files/IMPORTANT_THINGS_TO_FIX.md">IMPORTANT_THINGS_TO_FIX.md</a> (cloud upload stream)</li>
+    </ul>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">1. DELETE /files on a mediaId still on a pet?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Blocked; deleteFiles always calls isReferenced first</button>
+        <button type="button" data-i="1">Blocked for owners; only admins can delete linked media</button>
+        <button type="button" data-i="2">Allowed today; no reference check on direct delete</button>
+        <button type="button" data-i="3">Converts the pet picture list to CHAT_ATTACHMENT</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">2. Soft-delete a file chat message. Media?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Can orphan; MessageService never calls cleanupRemoved</button>
+        <button type="button" data-i="1">Always deleted because existsByMediaId flips false</button>
+        <button type="button" data-i="2">Moved to PROFILE_PICTURE on the sender automatically</button>
+        <button type="button" data-i="3">Hard-deleted from S3 inside markMessagesRead only</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">3. cleanupRemovedMedia vs direct DELETE?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Both ignore references; both always wipe S3 keys</button>
+        <button type="button" data-i="1">Both require isReferenced true before any delete</button>
+        <button type="button" data-i="2">cleanup skips owner checks; DELETE always asserts MIME</button>
+        <button type="button" data-i="3">cleanup skips still-referenced ids; DELETE does not</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">4. validateUpload then putObject stream risk?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">S3 downloads a second copy from the public CDN URL</button>
+        <button type="button" data-i="1">Non-resettable streams may upload a truncated body</button>
+        <button type="button" data-i="2">Magic detection always runs after putObject finishes</button>
+        <button type="button" data-i="3">Postgres stores only sixteen bytes instead of the key</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">5. CDN security model today?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Every GET needs a JWT query param on CloudFront</button>
+        <button type="button" data-i="1">Private bucket; resolveUrl mints short-lived signed URLs</button>
+        <button type="button" data-i="2">Public URL; rely on UUID key obscurity plus API auth</button>
+        <button type="button" data-i="3">Bytes only leave S3 through CloudController download</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">6. Huge video in Noop (dev) upload?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">May pass size; Noop skips spring.aws max-size checks</button>
+        <button type="button" data-i="1">Always rejected; Noop uses the same max-size map</button>
+        <button type="button" data-i="2">Rejected only when purpose is PROFILE_PICTURE</button>
+        <button type="button" data-i="3">Accepted then deleted by assertMediaForPurpose next</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">7. User soft-delete and S3 objects?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Orchestrator always purge-deletes every S3 key first</button>
+        <button type="button" data-i="1">CloudFront invalidation runs; DB rows stay forever</button>
+        <button type="button" data-i="2">Media rows hard-delete; S3 keys are renamed to trash/</button>
+        <button type="button" data-i="3">DB media soft-deleted; S3 objects may still remain</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">8. resolveUrls when one mediaId is missing?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Returns null placeholders so list indexes stay aligned</button>
+        <button type="button" data-i="1">Drops gaps; parallel pet URL lists can shift indexes</button>
+        <button type="button" data-i="2">Throws MediaNotFound before any URL is built ever</button>
+        <button type="button" data-i="3">Re-uploads the missing file from CDN automatically</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">9. Which risk do attach tests already cover well?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Concurrent DELETE while a message still references it</button>
+        <button type="button" data-i="1">S3 purge on user soft-delete in the orchestrator</button>
+        <button type="button" data-i="2">cleanup keeps media that isReferenced still returns</button>
+        <button type="button" data-i="3">Non-resettable MultipartFile streams into putObject</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">10. Unattached upload never used by client?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Stays as an orphan until something deletes it later</button>
+        <button type="button" data-i="1">Auto-deleted after sixty seconds by MediaService</button>
+        <button type="button" data-i="2">Converted to PROFILE_PICTURE on the next login</button>
+        <button type="button" data-i="3">Blocked at upload; purpose requires an attach in same call</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">11. Safest client rule for DELETE /files?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Always DELETE before every profile picture replace</button>
+        <button type="button" data-i="1">DELETE after sendMessage so chat owns the cleanup</button>
+        <button type="button" data-i="2">DELETE any mediaId you can guess from a CDN URL</button>
+        <button type="button" data-i="3">Avoid DELETE for attached media; let cleanup handle replace</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">12. Highest-value backend fix before scale?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Remove assertMediaForPurpose to speed up every attach</button>
+        <button type="button" data-i="1">Guard deleteFiles with isReferenced (or reject if linked)</button>
+        <button type="button" data-i="2">Make all CDN URLs require CHAT_ATTACHMENT purpose</button>
+        <button type="button" data-i="3">Delete MediaService and put rules only in controllers</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="aside">
+      Report like <code>12/12</code> or <code>10/12, missed 1,8</code>. Ask about any miss.
+      This closes the cloud mission’s “tested vs risky” criterion.
+    </div>
+
+    <footer>
+      <a href="0008-cloud-architecture-capstone.html">← Lesson 0008</a> ·
+      <a href="../reference/cloud-deploy-risks.html">Deploy risks</a> ·
+      <a href="../reference/cloud-architecture.html">Architecture</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

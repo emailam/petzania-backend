@@ -1,28 +1,28 @@
-# MessageService Resources
+# Cloud / Media Resources
 
 ## Knowledge
 
-- [Spring: Transaction Management](https://docs.spring.io/spring-framework/reference/data-access/transaction.html)
-  Official overview of why Spring wraps DB work in transactions. Use for: what class-level `@Transactional` on `MessageService` means at deploy time.
-- [Spring: Using @Transactional](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html)
-  Annotation settings and defaults (rollback on runtime exceptions). Use for: “will this error roll back the send?”
-- [Spring Data JPA: Query Methods](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html)
-  How repository method names become queries. Use for: `findByChatId…`, `existsByMediaId`, etc.
-- Source of truth: [`MessageService.java`](../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java)
-  The class under study. Prefer this over any summary when unsure.
-- Tests: [`MessageServiceTest.java`](../fauna/src/test/java/com/example/fauna/chat/service/impl/MessageServiceTest.java) and [`MessageControllerIntegrationTests.java`](../fauna/src/test/java/com/example/fauna/chat/controller/MessageControllerIntegrationTests.java)
-  Executable contracts for send/read/delete/react. Use for: “is this behavior intentional?”
-- [IETF draft: Idempotency-Key Header](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header/)
-  Why clients send a key on create/retry so POST does not duplicate work. Use for: mental model of `clientMessageId` (ours is body field, same idea).
+- Source of truth: [`MediaService.java`](../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java)
+  Validation, purpose rules, URL resolve, attach assert, cleanup. Prefer this over any summary.
+- Source of truth: [`CloudService.java`](../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java) and [`NoopCloudService.java`](../fauna/src/main/java/com/example/fauna/cloud/service/noop/NoopCloudService.java)
+  Upload/delete I/O (S3 vs dev noop). Use for: key shape, size limits, profile split.
+- API entry: [`CloudController.java`](../fauna/src/main/java/com/example/fauna/cloud/controller/CloudController.java)
+  Multipart upload + delete endpoints.
+- Tests: [`MediaServiceAttachTest.java`](../fauna/src/test/java/com/example/fauna/cloud/service/impl/MediaServiceAttachTest.java), [`MediaServiceTest.java`](../fauna/src/test/java/com/example/fauna/cloud/service/impl/MediaServiceTest.java), [`CloudControllerIntegrationTests.java`](../fauna/src/test/java/com/example/fauna/cloud/controller/CloudControllerIntegrationTests.java)
+  Executable contracts for validation and attach. Use for: “is this intentional?”
+- [AWS: Creating object key names](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html)
+  Official rules for S3 keys. Use for: why keys look like `image/{uuid}-{name}`.
+- [AWS: Optimizing Amazon S3 performance](https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html)
+  Prefix / request-rate mental model. Use for: whether `image/` / `video/` / `doc/` prefixes matter at MVP scale.
+- [Spring: Multipart file uploads](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart.html)
+  Official multipart handling. Use for: `@RequestPart` upload path.
 
 ## Wisdom (Communities)
 
-- [Spring Framework GitHub Discussions](https://github.com/spring-projects/spring-framework/discussions)
-  High-signal for transaction / JPA surprises. Use for: weird `@Transactional` or persistence-context issues.
-- Prefer asking your teammate / agent with a failing test over Stack Overflow for this module — the business rules are product-specific.
+- Prefer asking the agent / teammate with a failing test over generic forums — purpose rules are product-specific.
+- [AWS re:Post](https://repost.aws/) — high-signal for S3/CDN weirdness if you hit real AWS errors.
 
 ## Gaps
 
-- No official “chat idempotency” standard — `clientMessageId` is a product design; learn it from this codebase and tests.
-- Concurrent `clientMessageId` race is not covered by a test; infer risk from check-then-insert + [V43 unique index](../fauna/src/main/resources/db/migration/V43__message_client_message_id.sql).
-- Block vs mark-read: no dedicated integration test; read [`markMessagesRead`](../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java) (no `BlockGuard`) vs [`BlockedChatWriteIntegrationTests`](../fauna/src/test/java/com/example/fauna/chat/controller/BlockedChatWriteIntegrationTests.java).
+- No in-repo lifecycle job for orphan media; learn current behavior from `cleanupRemovedMedia` + `deleteFiles` only.
+- MessageService track resources retired from this file when mission shifted to cloud (lessons 0001–0004 still exist under `lessons/`).

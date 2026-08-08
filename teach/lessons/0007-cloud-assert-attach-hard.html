@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0007 — assert &amp; attach (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Attach trust boundary</h1>
+      <p class="meta">Lesson 0007 · Hard · 14 questions · <a href="../MISSION.md">Cloud mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Predict every failure mode of <code>assertMediaForPurpose</code> and name who calls it.
+      Code:
+      <a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService</a>
+      (from <code>assertMediaForPurpose</code>),
+      <a href="../../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java">MessageService</a>,
+      <a href="../../fauna/src/main/java/com/example/fauna/user/service/impl/UserService.java">UserService</a>,
+      <a href="../../fauna/src/main/java/com/example/fauna/pet/service/impl/PetService.java">PetService</a>.
+      Sheet: <a href="../reference/cloud-assert-attach.html">assert &amp; attach</a>.
+      Tests: <a href="../../fauna/src/test/java/com/example/fauna/cloud/service/impl/MediaServiceAttachTest.java">MediaServiceAttachTest</a>.
+    </p>
+
+    <h2>Knowledge (dense)</h2>
+    <div class="card">
+      <p><strong>Upload created the row. Attach is the second door.</strong></p>
+      <p>Before chat/user/pet store a <code>mediaId</code>, they call <code>assertMediaForPurpose(ids, purpose, userId)</code>:</p>
+      <ol>
+        <li>Count ≤ max for purpose (e.g. profile 1, gallery 5)</li>
+        <li>No duplicate ids in the list</li>
+        <li>Row exists, owned by caller, purpose matches, MIME still allowed</li>
+      </ol>
+      <p><strong>Wrong owner →</strong> <code>UserAccessDenied</code>. <strong>Wrong purpose / count / dupes / bad MIME →</strong> <code>InvalidMediaFile</code>. <strong>Missing →</strong> <code>MediaNotFound</code>.</p>
+      <p><strong>cleanupRemovedMedia</strong> (profile/pet replace): delete old ids only if nothing still references them (profile, pet pics/vaccines, messages).</p>
+      <p>Chat <strong>does not</strong> call cleanup when a message is soft-deleted — attachment media can linger.</p>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService.assertMediaForPurpose / cleanupRemovedMedia / isReferenced</a></li>
+      <li><a href="../../fauna/src/test/java/com/example/fauna/cloud/service/impl/MediaServiceAttachTest.java">MediaServiceAttachTest</a></li>
+    </ul>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">1. User A attaches User B’s mediaId to a pet. Result?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Succeeds; ownership is only checked at upload time</button>
+        <button type="button" data-i="1">UserAccessDenied; assert requires media.userId match</button>
+        <button type="button" data-i="2">MediaNotFound; foreign media rows are invisible always</button>
+        <button type="button" data-i="3">InvalidMediaFile; only duplicate ids trigger denial</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">2. Upload purpose VACCINE_RECORD, assert as PET_GALLERY?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Passes; purpose is ignored after the file is stored</button>
+        <button type="button" data-i="1">Passes if the MIME is jpeg or png for both cases</button>
+        <button type="button" data-i="2">UserAccessDenied; purpose mismatch is treated as steal</button>
+        <button type="button" data-i="3">InvalidMediaFile; stored purpose must equal requested</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">3. Two ids for PROFILE_PICTURE assert?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">InvalidMediaFile before any findById; max is one</button>
+        <button type="button" data-i="1">Keeps the first id; silently drops the second id</button>
+        <button type="button" data-i="2">Allowed; profile can hold a list of media ids</button>
+        <button type="button" data-i="3">MediaNotFound for whichever id is looked up last</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">4. Same mediaId twice in one PET_GALLERY list?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Allowed; HashSet coalesces them for the count check</button>
+        <button type="button" data-i="1">UserAccessDenied; duplicates look like stolen media</button>
+        <button type="button" data-i="2">InvalidMediaFile; duplicate media IDs are not allowed</button>
+        <button type="button" data-i="3">Passes; cleanupRemovedMedia dedupes on the next save</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">5. File message path calls assert with which purpose?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">PET_GALLERY so chat can reuse pet photo media ids</button>
+        <button type="button" data-i="1">CHAT_ATTACHMENT with the sender as the owner user</button>
+        <button type="button" data-i="2">PROFILE_PICTURE; every file message is an avatar set</button>
+        <button type="button" data-i="3">VACCINE_RECORD; pdf chat files share vaccine purpose</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">6. When does MessageService call assert?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">On every send, including plain text with no mediaId</button>
+        <button type="button" data-i="1">Only inside markMessagesRead for file boundaries</button>
+        <button type="button" data-i="2">Only when deleting a file message soft-delete path</button>
+        <button type="button" data-i="3">When isFile is true and mediaId was provided</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">7. Pet save asserts which purposes?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">PET_GALLERY for pictures and VACCINE_RECORD for docs</button>
+        <button type="button" data-i="1">CHAT_ATTACHMENT for both picture and vaccine lists</button>
+        <button type="button" data-i="2">PROFILE_PICTURE only; pets inherit the owner avatar</button>
+        <button type="button" data-i="3">No assert on save; only partialUpdatePet validates</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">8. Profile picture update order is?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">cleanup old first, then assert, then save the user</button>
+        <button type="button" data-i="1">save user first, assert never runs on profile paths</button>
+        <button type="button" data-i="2">assert new id, save user, then cleanupRemovedMedia</button>
+        <button type="button" data-i="3">assert and cleanup only; user row is never updated</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">9. cleanupRemovedMedia when old id still on a message?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Deletes anyway; message soft-delete clears media first</button>
+        <button type="button" data-i="1">Skips delete; isReferenced is true via messages</button>
+        <button type="button" data-i="2">Throws InvalidMediaFile; cleanup cannot see messages</button>
+        <button type="button" data-i="3">Nulls message.mediaId then deletes in the same call</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">10. Soft-delete a file chat message. Media row?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Always deleted by MessageService via cleanupRemoved</button>
+        <button type="button" data-i="1">Always deleted because existsByMediaId becomes false</button>
+        <button type="button" data-i="2">Converted to PROFILE_PICTURE for the sender user</button>
+        <button type="button" data-i="3">Can remain; message delete does not call cleanup</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">11. assertMediaForPurpose(null, purpose, user)?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">No-op return; null collection is treated as empty</button>
+        <button type="button" data-i="1">NullPointerException before any purpose max check</button>
+        <button type="button" data-i="2">InvalidMediaFile; null is never a valid media list</button>
+        <button type="button" data-i="3">MediaNotFound; null is looked up as a zero UUID</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">12. Soft-deleted media id passed to assert?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Passes; soft-deleted rows remain visible to assert</button>
+        <button type="button" data-i="1">UserAccessDenied; deleted rows look stolen to caller</button>
+        <button type="button" data-i="2">MediaNotFound; SQLRestriction hides deleted media</button>
+        <button type="button" data-i="3">InvalidMediaFile; purpose becomes null after delete</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">13. Who must own media for a successful chat file send?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Either chat participant; receiver may attach sender files</button>
+        <button type="button" data-i="1">The sender only; assert uses senderId as userId</button>
+        <button type="button" data-i="2">Any authenticated user; assert skips ownership checks</button>
+        <button type="button" data-i="3">Admins only; CHAT_ATTACHMENT is an admin purpose</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">14. Why assert exists separately from upload?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Upload never stores purpose; assert invents it later</button>
+        <button type="button" data-i="1">S3 putObject cannot run until a pet row references it</button>
+        <button type="button" data-i="2">CloudController already asserted; domain calls are noop</button>
+        <button type="button" data-i="3">Client could pass any mediaId; domain must re-verify</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="aside">
+      Report like <code>14/14</code> or <code>12/14, missed 9,10</code>. Ask about any miss.
+      Next deep dive: direct <code>DELETE /api/cloud/files</code> vs cleanup / orphans.
+    </div>
+
+    <footer>
+      <a href="0006-cloud-upload-pipeline-hard.html">← Lesson 0006</a> ·
+      <a href="0008-cloud-architecture-capstone.html">Lesson 0008 →</a> ·
+      <a href="../reference/cloud-assert-attach.html">Assert sheet</a> ·
+      <a href="../reference/cloud-module-glossary.html">Glossary</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>
