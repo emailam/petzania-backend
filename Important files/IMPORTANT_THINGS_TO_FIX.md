@@ -1,5 +1,3 @@
-# Important things to fix
-
 - **JWT “me” flows** — skip redundant `existsById` when user id comes from JWT.
 - **Notifications list index** — add `(recipient_id, created_at DESC)` if inboxes get large.
 - **Pet delete → soft-delete partner notifications** — payload still has `petId` after pet soft-delete; enrichment can NPE. Clean those notifs on pet delete; keep `pet != null` guard.
@@ -17,3 +15,5 @@
 - **Public CDN URLs** — anyone with the link can fetch the file; use signed URLs later for private media (chat/vaccines).
 - **Pet media URLs** — `PetConversionService` uses `resolveUrls`, which drops missing ids and can shift parallel id/URL lists; switch to `resolveUrlMap` (ordered, nulls for gaps).
 - unattached upload stays as an orphan until something delets it later
+- encryption for messages before production
+- hardly removing users older than 30 days from the database before production
