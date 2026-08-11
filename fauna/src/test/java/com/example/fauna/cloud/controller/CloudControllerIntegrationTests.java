@@ -157,7 +157,7 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void deleteFiles_succeedsEvenWhenStillReferencedByProfile_knownDebt() throws Exception {
+    void deleteFiles_stillReferencedByProfile_returnsBadRequest() throws Exception {
         Media media = mediaRepository.save(createMedia(owner.getUserId(), MediaPurpose.PROFILE_PICTURE));
         owner.setProfilePictureMediaId(media.getMediaId());
         userRepository.save(owner);
@@ -166,10 +166,9 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(List.of(media.getMediaId())))
                         .header("Authorization", ownerToken))
-                .andExpect(MockMvcResultMatchers.status().isNoContent());
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
 
-        // Known debt: direct delete does not check isReferenced — media row is gone while profile still points at it.
-        assertTrue(mediaRepository.findById(media.getMediaId()).isEmpty());
+        assertTrue(mediaRepository.findById(media.getMediaId()).isPresent());
         assertEquals(media.getMediaId(),
                 userRepository.findById(owner.getUserId()).orElseThrow().getProfilePictureMediaId());
     }

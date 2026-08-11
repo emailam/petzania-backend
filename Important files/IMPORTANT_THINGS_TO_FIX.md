@@ -15,5 +15,8 @@
 - **Public CDN URLs** — anyone with the link can fetch the file; use signed URLs later for private media (chat/vaccines).
 - **Pet media URLs** — `PetConversionService` uses `resolveUrls`, which drops missing ids and can shift parallel id/URL lists; switch to `resolveUrlMap` (ordered, nulls for gaps).
 - unattached upload stays as an orphan until something delets it later
+- Soft-deleting a file chat message does not delete the media
+- User soft-delete hides media in DB but leaves the S3 objects
+- S3 and Postgres are not one transaction (S3 success + DB fail = orphan object)
 - encryption for messages before production
 - hardly removing users older than 30 days from the database before production

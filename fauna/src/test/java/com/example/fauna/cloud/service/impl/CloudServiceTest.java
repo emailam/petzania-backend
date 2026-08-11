@@ -113,6 +113,7 @@ class CloudServiceTest {
         UUID mediaId = UUID.randomUUID();
         Media media = Media.builder().mediaId(mediaId).userId(ownerId).key("image/key").build();
         when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaService.isReferenced(mediaId)).thenReturn(false);
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
 
         assertDoesNotThrow(() -> cloudService.deleteFiles(List.of(mediaId), ownerId, false));
@@ -137,10 +138,25 @@ class CloudServiceTest {
         UUID mediaId = UUID.randomUUID();
         Media media = Media.builder().mediaId(mediaId).userId(UUID.randomUUID()).key("image/key").build();
         when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaService.isReferenced(mediaId)).thenReturn(false);
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
 
         assertDoesNotThrow(() -> cloudService.deleteFiles(List.of(mediaId), null, true));
         verify(mediaRepository).delete(media);
+    }
+
+    @Test
+    void deleteFiles_stillReferenced_throwsWithoutDelete() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Media media = Media.builder().mediaId(mediaId).userId(ownerId).key("image/key").build();
+        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaService.isReferenced(mediaId)).thenReturn(true);
+
+        assertThrows(InvalidMediaFile.class,
+                () -> cloudService.deleteFiles(List.of(mediaId), ownerId, false));
+        verify(mediaRepository, never()).delete(any());
+        verify(s3Client, never()).deleteObject(anyString(), anyString());
     }
 
     @Test

@@ -24,8 +24,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * CloudService is {@code !dev}-only; tests use NoopCloudService. This constructs the real
- * upload path with a mocked S3 client and a Spring transaction so DB rollback can be asserted.
+ * Constructs CloudService with a mocked S3 client and a Spring transaction so DB rollback
+ * on S3 failure can be asserted.
  */
 class CloudServiceUploadRollbackIntegrationTest extends IntegrationTestBase {
 

@@ -2,22 +2,20 @@ spring:
   application:
     name: Fauna
 
-  # Datasource and Redis are provided by TestContainersConfiguration via @ServiceConnection.
-
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-    baseline-on-migrate: true
-
   servlet:
     multipart:
-      max-file-size: 20MB
-      max-request-size: 20MB
+      max-file-size: 55MB
+      max-request-size: 120MB
 
   super:
     admin:
       username: superadmin
       password: superadmin
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
 
   jpa:
     hibernate:
@@ -26,192 +24,42 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
-  #    show-sql: true
 
   cache:
-    type:
-      redis
-
-  security:
-    user:
-      name: admin
-      password: 1234
+    type: redis
 
   jwt:
-    secret-key:
-      4ioX3ogCr4GAZ9gB99txf1LyhqVOmTJ8RsL9hyJzZXQ=
+    secret-key: 4ioX3ogCr4GAZ9gB99txf1LyhqVOmTJ8RsL9hyJzZXQ=
 
   access:
     token:
-      expiration:
-        300000
+      expiration: 300000
 
   refresh:
     token:
-      expiration:
-        86400000
+      expiration: 86400000
 
   sendgrid:
-    key:
-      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
-
+    key: SG.test-not-a-real-key
 
   email:
-    sender:
-      petzaniasystem@gmail.com
+    sender: test@example.com
 
   aws:
-    access-key:
-      AKIA4LWSL3LGHUPC3QWG
-    secret-access-key:
-      mG1cBYnL2B+O6MPLmj0T7OupKq0nbDLIeGdyYoyS
+    access-key: test
+    secret-access-key: test
     region: eu-north-1
-    bucket-name: petzania-media
-    cdn-url: "https://d1xkc8gz1va7ak.cloudfront.net"
+    bucket-name: petzania-media-test
+    cdn-url: "https://cdn.test"
     max-size:
       image: 10485760
       video: 52428800
       application-pdf: 10485760
 
-paypal:
-  client-id: AcWmUFleXWmsAqACRIjcrfCwEwSfrBy7v3kYe5ejrwqxceOsh8kwdmzm0fkLeRgWe6Md5h1Nfv36_YGU
-  client-secret: ENw9DhaESNiPv6XmjDjtEPTw2_6Y5KxPOkOiSPI64sY8vZsKaI1lVJGNpePSg6YBB4d6-d9Wu8yrbdge
-  mode: sandbox
-  return-url: "http://localhost:8080/api/payment/success"
-  cancel-url: "http://localhost:8080/api/payment/cancel"
-  brand-name: "PetZania"
-  user-action: "PAY_NOW"
-  landing-page: "LOGIN"
-  intent: "CAPTURE"
 server:
   error:
     include-message: always
     include-binding-errors: always
-
-
-resilience4j.ratelimiter:
-  instances:
-    ### User Service Limiters
-    loginRateLimiter:
-      limitForPeriod: 10  # Up to 10 login attempts
-      limitRefreshPeriod: 5m  # Reset after 5 minutes
-      timeoutDuration: 0  # No wait time (Default is 5 sec)
-
-    sendOtpRateLimiter:
-      limitForPeriod: 5
-      limitRefreshPeriod: 2m
-
-    verifyOtpRateLimiter:
-      limitForPeriod: 10
-      limitRefreshPeriod: 2m
-
-    refreshTokenRateLimiter: # don't know how much should I put
-      limitForPeriod: 20
-      limitRefreshPeriod: 10m
-
-    logoutRateLimiter:
-      limitForPeriod: 10
-      limitRefreshPeriod: 10m
-
-    registerRateLimiter:
-      limitForPeriod: 10
-      limitRefreshPeriod: 5m
-
-    ### Pet Service Limiters
-    savePetRateLimiter:
-      limitForPeriod: 5
-      limitRefreshPeriod: 2m
-
-    updatePetRateLimiter:
-      limitForPeriod: 10
-      limitRefreshPeriod: 3m
-
-    deletePetRateLimiter:
-      limitForPeriod: 10
-      limitRefreshPeriod: 3m
-
-    addPetPictureRateLimiter:
-      limitForPeriod: 10
-      limitRefreshPeriod: 2m
-
-    ### Admin Service Limiters
-    updateAdminRateLimiter:
-      limitForPeriod: 5
-      limitRefreshPeriod: 1m
-      timeoutDuration: 0
-
-    saveAdminRateLimiter:
-      limitForPeriod: 3
-      limitRefreshPeriod: 2m
-      timeoutDuration: 0
-
-    deleteAdminRateLimiter:
-      limitForPeriod: 3
-      limitRefreshPeriod: 2m
-      timeoutDuration: 0
-
-    ### Cloud Service Limiters
-    mediaUploadLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    mediaUrlLimiter:
-      limit-for-period: 10
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    ### Post Service Limiters
-    createPostLimiter:
-      limit-for-period: 3
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    getAllPostsLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 5s
-      timeout-duration: 0
-
-    getPostByIdLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 5s
-      timeout-duration: 0
-
-    findPostsByUserLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 5s
-      timeout-duration: 0
-
-    ### PayPal Service Limiters
-    paypalCreateOrderLimiter:
-      limit-for-period: 3
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    paypalCaptureOrderLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    paypalApprovalUrlLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    paypalGetOrderDetailsLimiter:
-      limit-for-period: 5
-      limit-refresh-period: 10s
-      timeout-duration: 0
-
-    paypalRefundLimiter:
-      limit-for-period: 2
-      limit-refresh-period: 20s
-      timeout-duration: 0
-
-    paypalProcessCaptureLimiter:
-      limit-for-period: 3
-      limit-refresh-period: 10s
-      timeout-duration: 0
 
 logging:
   level:

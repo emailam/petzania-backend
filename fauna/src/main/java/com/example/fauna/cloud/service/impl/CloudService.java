@@ -14,7 +14,6 @@ import com.example.fauna._common.model.exception.UserAccessDenied;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,7 +25,6 @@ import java.util.UUID;
 
 @Service
 @AllArgsConstructor
-@Profile("!dev")
 @Transactional(rollbackOn = Exception.class)
 @Slf4j
 public class CloudService implements ICloudService {
@@ -58,12 +56,19 @@ public class CloudService implements ICloudService {
 
     @Override
     public void deleteFiles(List<UUID> mediaIds, UUID requesterUserId, boolean isAdmin) {
+        List<Media> toDelete = new ArrayList<>();
         for (UUID mediaId : mediaIds) {
             Media media = mediaRepository.findById(mediaId)
                     .orElseThrow(() -> new MediaNotFound("Media not found with ID: " + mediaId));
             if (!isAdmin && (requesterUserId == null || !requesterUserId.equals(media.getUserId()))) {
                 throw new UserAccessDenied("You can only delete your own media");
             }
+            if (mediaService.isReferenced(mediaId)) {
+                throw new InvalidMediaFile("Media is still attached and cannot be deleted");
+            }
+            toDelete.add(media);
+        }
+        for (Media media : toDelete) {
             mediaRepository.delete(media);
             s3Client.deleteObject(cloudStorageConfig.getBucketName(), media.getKey());
         }

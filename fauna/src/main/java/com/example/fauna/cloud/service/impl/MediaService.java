@@ -12,7 +12,6 @@ import com.example.fauna._common.model.exception.UserAccessDenied;
 import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.user.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,7 +22,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class MediaService {
 
     private static final Map<MediaPurpose, Integer> MAX_ATTACH_COUNT = Map.of(
@@ -50,8 +48,21 @@ public class MediaService {
     private final PetRepository petRepository;
     private final MessageRepository messageRepository;
     private final CloudStorageConfig cloudStorageConfig;
-    @Lazy
     private final ICloudService cloudService;
+
+    public MediaService(MediaRepository mediaRepository,
+                        UserRepository userRepository,
+                        PetRepository petRepository,
+                        MessageRepository messageRepository,
+                        CloudStorageConfig cloudStorageConfig,
+                        @Lazy ICloudService cloudService) {
+        this.mediaRepository = mediaRepository;
+        this.userRepository = userRepository;
+        this.petRepository = petRepository;
+        this.messageRepository = messageRepository;
+        this.cloudStorageConfig = cloudStorageConfig;
+        this.cloudService = cloudService;
+    }
 
     public String resolveUrl(UUID mediaId) {
         if (mediaId == null) {
@@ -177,7 +188,7 @@ public class MediaService {
         return null;
     }
 
-    private boolean isReferenced(UUID mediaId) {
+    public boolean isReferenced(UUID mediaId) {
         return userRepository.existsByProfilePictureMediaId(mediaId)
                 || petRepository.existsByPictureMediaId(mediaId)
                 || petRepository.existsByVaccineMediaId(mediaId)
