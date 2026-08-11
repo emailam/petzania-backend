@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ public class CloudService implements ICloudService {
             Media media = uploadAndSaveMedia(file, userId, purpose);
             responses.add(MediaUploadResponseDTO.builder()
                     .mediaId(media.getMediaId())
-                    .url(mediaService.resolveUrls(List.of(media.getMediaId())).getFirst())
+                    .url(mediaService.resolveUrl(media.getMediaId()))
                     .build());
         }
         return responses;
@@ -78,14 +79,15 @@ public class CloudService implements ICloudService {
         String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
         String format = extractFileFormat(originalFilename);
         String sanitizedFilename = sanitizeFilename(originalFilename, format);
-        String contentType = validateFile(file, purpose);
+        byte[] content = file.getBytes();
+        String contentType = validateFile(content, originalFilename, file.getContentType(), purpose);
 
         Media curMedia = Media.builder()
                 .userId(userId)
                 .format(format)
                 .type(contentType)
                 .purpose(purpose)
-                .fileSizeBytes(file.getSize())
+                .fileSizeBytes(content.length)
                 .uploadedAt(Instant.now())
                 .build();
 
@@ -95,7 +97,7 @@ public class CloudService implements ICloudService {
         curMedia.setKey(key);
         curMedia = mediaRepository.save(curMedia);
 
-        uploadToS3(file, key, contentType);
+        uploadToS3(content, key, contentType);
 
         return curMedia;
     }
@@ -123,25 +125,26 @@ public class CloudService implements ICloudService {
         return prefix + mediaId + "-" + filename;
     }
 
-    private void uploadToS3(MultipartFile file, String key, String contentType) throws IOException {
+    private void uploadToS3(byte[] content, String key, String contentType) {
         ObjectMetadata metadata = new ObjectMetadata();
-        metadata.setContentLength(file.getSize());
+        metadata.setContentLength(content.length);
         metadata.setContentType(contentType);
-        s3Client.putObject(cloudStorageConfig.getBucketName(), key, file.getInputStream(), metadata);
+        s3Client.putObject(cloudStorageConfig.getBucketName(), key, new ByteArrayInputStream(content), metadata);
     }
 
-    private String validateFile(MultipartFile file, MediaPurpose purpose) throws IOException {
-        String verifiedType = mediaService.validateUpload(file, purpose);
-        long size = file.getSize();
+    private String validateFile(byte[] content, String originalFilename, String declaredContentType,
+                                MediaPurpose purpose) {
+        String verifiedType = mediaService.validateUpload(content, originalFilename, declaredContentType, purpose);
+        long size = content.length;
         if (verifiedType.startsWith("image/") && size > cloudStorageConfig.getMaxSize().get("image")) {
-            throw new InvalidMediaFile("Image: " + file.getOriginalFilename() +
+            throw new InvalidMediaFile("Image: " + originalFilename +
                     " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("image") + " bytes.");
 
         } else if (verifiedType.startsWith("video/") && size > cloudStorageConfig.getMaxSize().get("video")) {
-            throw new InvalidMediaFile("Video: " + file.getOriginalFilename() +
+            throw new InvalidMediaFile("Video: " + originalFilename +
                     " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("video") + " bytes.");
         } else if ("application/pdf".equals(verifiedType) && size > cloudStorageConfig.getMaxSize().get("application-pdf")) {
-            throw new InvalidMediaFile("PDF: " + file.getOriginalFilename() +
+            throw new InvalidMediaFile("PDF: " + originalFilename +
                     " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("application-pdf") + " bytes.");
         }
         return verifiedType;

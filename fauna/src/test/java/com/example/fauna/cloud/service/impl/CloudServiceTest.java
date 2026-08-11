@@ -49,7 +49,8 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER);
 
         when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.PET_GALLERY))).thenReturn("image/jpeg");
+        when(mediaService.validateUpload(any(byte[].class), any(), any(), eq(MediaPurpose.PET_GALLERY)))
+                .thenReturn("image/jpeg");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 10_000_000L));
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
         when(mediaRepository.save(any())).thenAnswer(invocation -> {
@@ -59,7 +60,7 @@ class CloudServiceTest {
             }
             return saved;
         });
-        when(mediaService.resolveUrls(any())).thenReturn(List.of("http://cdn/image/photo.jpg"));
+        when(mediaService.resolveUrl(any())).thenReturn("http://cdn/image/photo.jpg");
 
         List<MediaUploadResponseDTO> responses = cloudService.uploadFiles(
                 List.of(file), userId, MediaPurpose.PET_GALLERY);
@@ -89,7 +90,8 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER);
 
         when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.PET_GALLERY))).thenReturn("image/jpeg");
+        when(mediaService.validateUpload(any(byte[].class), any(), any(), eq(MediaPurpose.PET_GALLERY)))
+                .thenReturn("image/jpeg");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 10_000_000L));
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
         when(mediaRepository.save(any())).thenAnswer(invocation -> {
@@ -99,7 +101,7 @@ class CloudServiceTest {
             }
             return saved;
         });
-        when(mediaService.resolveUrls(any())).thenReturn(List.of("http://cdn/image/photo.jpg"));
+        when(mediaService.resolveUrl(any())).thenReturn("http://cdn/image/photo.jpg");
 
         List<MediaUploadResponseDTO> responses = cloudService.uploadFiles(
                 List.of(empty, file), userId, MediaPurpose.PET_GALLERY);
@@ -175,7 +177,8 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "big.jpg", "image/jpeg", big);
 
         when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.PET_GALLERY))).thenReturn("image/jpeg");
+        when(mediaService.validateUpload(any(byte[].class), any(), any(), eq(MediaPurpose.PET_GALLERY)))
+                .thenReturn("image/jpeg");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 100L));
 
         assertThrows(InvalidMediaFile.class,
@@ -195,7 +198,8 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "big.pdf", "application/pdf", big);
 
         when(mediaService.maxAttachCount(MediaPurpose.VACCINE_RECORD)).thenReturn(3);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.VACCINE_RECORD))).thenReturn("application/pdf");
+        when(mediaService.validateUpload(any(byte[].class), any(), any(), eq(MediaPurpose.VACCINE_RECORD)))
+                .thenReturn("application/pdf");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("application-pdf", 100L));
 
         assertThrows(InvalidMediaFile.class,
@@ -209,7 +213,8 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER);
 
         when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.PET_GALLERY))).thenReturn("image/jpeg");
+        when(mediaService.validateUpload(any(byte[].class), any(), any(), eq(MediaPurpose.PET_GALLERY)))
+                .thenReturn("image/jpeg");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 10_000_000L));
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
         when(mediaRepository.save(any())).thenAnswer(invocation -> {
@@ -225,6 +230,6 @@ class CloudServiceTest {
         assertThrows(RuntimeException.class,
                 () -> cloudService.uploadFiles(List.of(file), userId, MediaPurpose.PET_GALLERY));
         verify(mediaRepository, atLeastOnce()).save(any());
-        verify(mediaService, never()).resolveUrls(any());
+        verify(mediaService, never()).resolveUrl(any());
     }
 }

@@ -68,8 +68,9 @@ public class MediaService {
         if (mediaId == null) {
             return null;
         }
-        List<String> urls = resolveUrls(List.of(mediaId));
-        return urls.isEmpty() ? null : urls.getFirst();
+        return mediaRepository.findById(mediaId)
+                .map(media -> cloudStorageConfig.getCdnUrl() + "/" + media.getKey())
+                .orElse(null);
     }
 
     public Map<UUID, String> resolveUrlMap(Collection<UUID> mediaIds) {
@@ -86,19 +87,6 @@ public class MediaService {
             }
         }
         return urls;
-    }
-
-    public List<String> resolveUrls(List<UUID> mediaIds) {
-        if (mediaIds == null || mediaIds.isEmpty()) {
-            return List.of();
-        }
-        Map<UUID, Media> mediaById = mediaRepository.findAllById(mediaIds).stream()
-                .collect(Collectors.toMap(Media::getMediaId, Function.identity()));
-        return mediaIds.stream()
-                .map(mediaById::get)
-                .filter(Objects::nonNull)
-                .map(media -> cloudStorageConfig.getCdnUrl() + "/" + media.getKey())
-                .toList();
     }
 
     public void assertMediaForPurpose(Collection<UUID> mediaIds, MediaPurpose purpose, UUID userId) {
@@ -156,14 +144,21 @@ public class MediaService {
     }
 
     public String validateUpload(MultipartFile file, MediaPurpose purpose) throws IOException {
-        requireNonEmpty(file);
-        requireSafeFilename(file.getOriginalFilename());
+        return validateUpload(file.getBytes(), file.getOriginalFilename(), file.getContentType(), purpose);
+    }
 
-        byte[] header = file.getInputStream().readNBytes(16);
+    public String validateUpload(byte[] content, String originalFilename, String declaredContentType,
+                                 MediaPurpose purpose) {
+        if (content == null || content.length == 0) {
+            throw new InvalidMediaFile("Empty file not allowed.");
+        }
+        requireSafeFilename(originalFilename);
+
+        byte[] header = Arrays.copyOf(content, Math.min(16, content.length));
         rejectDangerousBytes(header);
 
         String type = requireDetectedType(header);
-        requireMatchingDeclaredType(file.getContentType(), type);
+        requireMatchingDeclaredType(declaredContentType, type);
         requireAllowedForPurpose(purpose, type);
         return type;
     }
@@ -193,12 +188,6 @@ public class MediaService {
                 || petRepository.existsByPictureMediaId(mediaId)
                 || petRepository.existsByVaccineMediaId(mediaId)
                 || messageRepository.existsByMediaId(mediaId);
-    }
-
-    private static void requireNonEmpty(MultipartFile file) {
-        if (file.isEmpty()) {
-            throw new InvalidMediaFile("Empty file not allowed.");
-        }
     }
 
     private static void requireSafeFilename(String filename) {
