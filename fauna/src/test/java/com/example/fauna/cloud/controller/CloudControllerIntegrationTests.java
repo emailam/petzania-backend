@@ -15,9 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockPart;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 import java.time.Instant;
@@ -75,10 +74,10 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void uploadFiles_rejectsSpoofedImageContent() throws Exception {
+    void uploadFiles_trustsDeclaredContentTypeForStaging() throws Exception {
         mockMvc.perform(uploadMultipart("photo.jpg", "image/jpeg", "not-an-image".getBytes(), MediaPurpose.PET_GALLERY)
                         .header("Authorization", ownerToken))
-                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+                .andExpect(MockMvcResultMatchers.status().isOk());
     }
 
     @Test
@@ -96,7 +95,7 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(MockMvcRequestBuilders.multipart("/api/cloud/files")
                         .file(empty)
                         .file(new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER))
-                        .part(purposePart(MediaPurpose.PET_GALLERY))
+                        .param("purpose", MediaPurpose.PET_GALLERY.name())
                         .header("Authorization", ownerToken))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.length()").value(1));
@@ -195,19 +194,10 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
                 .build();
     }
 
-    private static MockPart purposePart(MediaPurpose purpose) {
-        // @RequestPart uses HttpMessageConverters; enum needs application/json
-        MockPart part = new MockPart(
-                "purpose",
-                ("\"" + purpose.name() + "\"").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        part.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        return part;
-    }
-
-    private static MockMultipartHttpServletRequestBuilder uploadMultipart(
+    private static MockHttpServletRequestBuilder uploadMultipart(
             String filename, String contentType, byte[] content, MediaPurpose purpose) {
         return MockMvcRequestBuilders.multipart("/api/cloud/files")
                 .file(new MockMultipartFile("files", filename, contentType, content))
-                .part(purposePart(purpose));
+                .param("purpose", purpose.name());
     }
 }

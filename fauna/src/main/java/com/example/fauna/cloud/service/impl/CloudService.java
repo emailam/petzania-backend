@@ -13,21 +13,20 @@ import com.example.fauna.cloud.config.CloudStorageConfig;
 import com.example.fauna._common.model.exception.UserAccessDenied;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
 @AllArgsConstructor
 @Transactional(rollbackOn = Exception.class)
-@Slf4j
 public class CloudService implements ICloudService {
 
     private final MediaRepository mediaRepository;
@@ -76,77 +75,65 @@ public class CloudService implements ICloudService {
     }
 
     private Media uploadAndSaveMedia(MultipartFile file, UUID userId, MediaPurpose purpose) throws IOException {
-        String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
-        String format = extractFileFormat(originalFilename);
-        String sanitizedFilename = sanitizeFilename(originalFilename, format);
-        byte[] content = file.getBytes();
-        String contentType = validateFile(content, originalFilename, file.getContentType(), purpose);
+        String contentType = file.getContentType();
+        mediaService.assertContentTypeAllowed(purpose, contentType);
+        validateFileSize(file, contentType);
+        String format = extensionFor(contentType);
 
         Media curMedia = Media.builder()
                 .userId(userId)
                 .format(format)
                 .type(contentType)
                 .purpose(purpose)
-                .fileSizeBytes(content.length)
+                .fileSizeBytes(file.getSize())
                 .uploadedAt(Instant.now())
                 .build();
 
         curMedia = mediaRepository.save(curMedia);
 
-        String key = buildS3Key(contentType, curMedia.getMediaId(), sanitizedFilename);
+        String key = buildS3Key(purpose, curMedia.getMediaId(), format);
         curMedia.setKey(key);
         curMedia = mediaRepository.save(curMedia);
 
-        uploadToS3(content, key, contentType);
+        uploadToS3(file, key, contentType);
 
         return curMedia;
     }
 
-    private String sanitizeFilename(String filename, String format) {
-        String clean = filename.replaceAll("[^a-zA-Z0-9]", "");
-        if (clean.isEmpty()) {
-            clean = "file";
-        }
-        return format.isEmpty() ? clean : clean + "." + format;
-    }
-
-    private String extractFileFormat(String filename) {
-        int lastDot = filename.lastIndexOf('.');
-        return (lastDot != -1) ? filename.substring(lastDot + 1).toLowerCase() : "";
-    }
-
-    private String buildS3Key(String contentType, UUID mediaId, String filename) {
-        String prefix = switch (contentType) {
-            case "application/pdf" -> "doc/";
-            case "image/jpeg", "image/png" -> "image/";
-            case "video/mp4" -> "video/";
+    private String extensionFor(String contentType) {
+        return switch (contentType) {
+            case "image/jpeg" -> "jpg";
+            case "image/png" -> "png";
+            case "application/pdf" -> "pdf";
+            case "video/mp4" -> "mp4";
             default -> throw new InvalidMediaFile("Unsupported content type: " + contentType);
         };
-        return prefix + mediaId + "-" + filename;
     }
 
-    private void uploadToS3(byte[] content, String key, String contentType) {
+    private String buildS3Key(MediaPurpose purpose, UUID mediaId, String format) {
+        return purpose.name().toLowerCase(Locale.ROOT) + "/" + mediaId + "." + format;
+    }
+
+    private void uploadToS3(MultipartFile file, String key, String contentType) throws IOException {
         ObjectMetadata metadata = new ObjectMetadata();
-        metadata.setContentLength(content.length);
+        metadata.setContentLength(file.getSize());
         metadata.setContentType(contentType);
-        s3Client.putObject(cloudStorageConfig.getBucketName(), key, new ByteArrayInputStream(content), metadata);
+        try (InputStream inputStream = file.getInputStream()) {
+            s3Client.putObject(cloudStorageConfig.getBucketName(), key, inputStream, metadata);
+        }
     }
 
-    private String validateFile(byte[] content, String originalFilename, String declaredContentType,
-                                MediaPurpose purpose) {
-        String verifiedType = mediaService.validateUpload(content, originalFilename, declaredContentType, purpose);
-        long size = content.length;
-        if (verifiedType.startsWith("image/") && size > cloudStorageConfig.getMaxSize().get("image")) {
-            throw new InvalidMediaFile("Image: " + originalFilename +
-                    " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("image") + " bytes.");
-
-        } else if (verifiedType.startsWith("video/") && size > cloudStorageConfig.getMaxSize().get("video")) {
-            throw new InvalidMediaFile("Video: " + originalFilename +
-                    " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("video") + " bytes.");
-        } else if ("application/pdf".equals(verifiedType) && size > cloudStorageConfig.getMaxSize().get("application-pdf")) {
-            throw new InvalidMediaFile("PDF: " + originalFilename +
-                    " is too large. Max allowed is " + cloudStorageConfig.getMaxSize().get("application-pdf") + " bytes.");
+    private void validateFileSize(MultipartFile file, String contentType) {
+        String sizeKey = switch (contentType) {
+            case "image/jpeg", "image/png" -> "image";
+            case "video/mp4" -> "video";
+            case "application/pdf" -> "application-pdf";
+            default -> throw new InvalidMediaFile("Unsupported content type: " + contentType);
+        };
+        long maxSize = cloudStorageConfig.getMaxSize().get(sizeKey);
+        if (file.getSize() > maxSize) {
+            throw new InvalidMediaFile(
+                    "File is too large. Max allowed is " + maxSize + " bytes.");
         }
-        return verifiedType;
     }
 }

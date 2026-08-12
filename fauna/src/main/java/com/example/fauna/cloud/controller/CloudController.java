@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,7 +36,7 @@ public class CloudController {
     @RateLimit
     public ResponseEntity<List<MediaUploadResponseDTO>> uploadFiles(
             @RequestPart(name = "files") List<MultipartFile> files,
-            @RequestPart(name = "purpose") MediaPurpose purpose) throws IOException {
+            @RequestParam(name = "purpose") MediaPurpose purpose) throws IOException {
         UserPrincipal userPrincipal = SecurityUtils.getCurrentUser();
         return ResponseEntity.ok(cloudService.uploadFiles(files, userPrincipal.getUserId(), purpose));
     }
@@ -53,4 +54,3 @@ public class CloudController {
         return ResponseEntity.noContent().build();
     }
 }
-  
