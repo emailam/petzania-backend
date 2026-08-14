@@ -17,4 +17,5 @@
 - User soft-delete hides media in DB but leaves the S3 objects
 - S3 and Postgres are not one transaction (S3 success + DB fail = orphan object)
 - encryption for messages before production
-- hardly removing users older than 30 days from the database before production
+- hardly removing users older than 30 days from the database before 
+- add a breed validator in the pet module

@@ -13,7 +13,8 @@ import java.util.UUID;
 
 @Repository
 public interface PetRepository extends JpaRepository<Pet, UUID> {
-    List<Pet> findByUserId(UUID userId);
+    @Query("SELECT p FROM Pet p WHERE p.userId = :userId ORDER BY p.createdAt ASC, p.petId ASC")
+    List<Pet> findByUserId(@Param("userId") UUID userId);
 
     long countByUserId(UUID userId);
 

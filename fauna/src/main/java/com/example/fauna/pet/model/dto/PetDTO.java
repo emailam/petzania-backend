@@ -3,7 +3,6 @@ package com.example.fauna.pet.model.dto;
 import com.example.fauna.cloud.constant.CloudConstants;
 import com.example.fauna.pet.model.enums.PetSpecies;
 import com.example.fauna.pet.model.enums.Gender;
-import com.example.fauna.pet.validation.ValidBreedForSpecies;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
@@ -21,7 +20,6 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@ValidBreedForSpecies
 public class PetDTO {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private UUID petId;
@@ -37,26 +35,24 @@ public class PetDTO {
     private Gender gender;
 
     @NotNull(message = "Date of birth is required.")
-    @Past(message = "Date of birth must be in the past.")
+    @PastOrPresent(message = "Date of birth cannot be in the future.")
     private LocalDate dateOfBirth;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String age;
 
     @NotBlank(message = "Breed is required.")
-    @Size(max = 64, message = "Breed must not exceed 64 characters.")
+    @Size(max = 32, message = "Breed must not exceed 32 characters.")
     private String breed;
 
     @NotNull(message = "Species is required.")
     private PetSpecies species;
 
     @Builder.Default
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Size(max = CloudConstants.MAX_VACCINE_RECORDS, message = "At most {max} vaccine media items.")
     private List<UUID> myVaccinesMediaIds = new ArrayList<>();
 
     @Builder.Default
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Size(max = CloudConstants.MAX_PET_GALLERY_IMAGES, message = "At most {max} picture media items.")
     private List<UUID> myPicturesMediaIds = new ArrayList<>();
 

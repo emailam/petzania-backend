@@ -2,6 +2,7 @@ package com.example.fauna.pet.service.impl;
 
 import com.example.fauna.activity.repository.ActivityReactionRepository;
 import com.example.fauna.activity.repository.ActivityRepository;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.partner.service.impl.PartnerFeedCache;
@@ -11,7 +12,6 @@ import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
-import com.example.fauna.pet.model.exception.InvalidPetBreed;
 import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
@@ -55,6 +55,22 @@ class PetServiceTest {
         when(petRepository.countByUserId(pet.getUserId())).thenReturn(0L);
         when(petRepository.save(pet)).thenReturn(pet);
         assertEquals(pet, petService.savePet(pet));
+        verify(mediaService).assertMediaForPurpose(
+                pet.getMyPicturesMediaIds(), MediaPurpose.PET_GALLERY, pet.getUserId());
+        verify(mediaService).assertMediaForPurpose(
+                pet.getMyVaccinesMediaIds(), MediaPurpose.VACCINE_RECORD, pet.getUserId());
+    }
+
+    @Test
+    void savePet_doesNotValidateSpeciesBreedCombination() {
+        Pet pet = buildPet();
+        pet.setSpecies(PetSpecies.CAT);
+        pet.setBreed("LABRADOR_RETRIEVER");
+        when(petRepository.countByUserId(pet.getUserId())).thenReturn(0L);
+        when(petRepository.save(pet)).thenReturn(pet);
+
+        assertEquals(pet, petService.savePet(pet));
+        verify(petRepository).save(pet);
     }
 
     @Test
@@ -105,14 +121,54 @@ class PetServiceTest {
     }
 
     @Test
-    void partialUpdatePet_breedInvalidForSpecies_throws() {
-        Pet pet = buildPet(); // species DOG
+    void partialUpdatePet_acceptsBreedWithoutSpeciesValidation() {
+        Pet pet = buildPet();
         UUID id = pet.getPetId();
         UpdatePetDTO dto = new UpdatePetDTO();
-        dto.setBreed("PERSIAN"); // a cat breed, invalid for a dog
+        dto.setBreed("PERSIAN");
         when(petRepository.findById(id)).thenReturn(Optional.of(pet));
-        assertThrows(InvalidPetBreed.class, () -> petService.partialUpdatePet(id, dto));
-        verify(petRepository, never()).save(any());
+        when(petRepository.save(pet)).thenReturn(pet);
+
+        Pet updated = petService.partialUpdatePet(id, dto);
+
+        assertEquals("PERSIAN", updated.getBreed());
+    }
+
+    @Test
+    void partialUpdatePet_preservesBreedValue() {
+        Pet pet = buildPet();
+        UUID id = pet.getPetId();
+        UpdatePetDTO dto = new UpdatePetDTO();
+        dto.setBreed("golden retriever");
+        when(petRepository.findById(id)).thenReturn(Optional.of(pet));
+        when(petRepository.save(pet)).thenReturn(pet);
+
+        Pet updated = petService.partialUpdatePet(id, dto);
+
+        assertEquals("golden retriever", updated.getBreed());
+    }
+
+    @Test
+    void partialUpdatePet_replacesPicturesAndCleansOnlyRemovedMedia() {
+        Pet pet = buildPet();
+        UUID id = pet.getPetId();
+        UUID oldPicture = pet.getMyPicturesMediaIds().getFirst();
+        UUID newPicture = UUID.randomUUID();
+        List<UUID> replacement = List.of(newPicture);
+        UpdatePetDTO dto = new UpdatePetDTO();
+        dto.setMyPicturesMediaIds(replacement);
+        when(petRepository.findById(id)).thenReturn(Optional.of(pet));
+        when(petRepository.save(pet)).thenReturn(pet);
+
+        Pet updated = petService.partialUpdatePet(id, dto);
+
+        assertEquals(replacement, updated.getMyPicturesMediaIds());
+        verify(mediaService).assertMediaForPurpose(
+                replacement, MediaPurpose.PET_GALLERY, pet.getUserId());
+        verify(mediaService).cleanupRemovedMedia(
+                List.of(oldPicture), replacement, pet.getUserId());
+        verify(mediaService, never()).cleanupRemovedMedia(
+                eq(pet.getMyVaccinesMediaIds()), any(), any());
     }
 
     @Test
@@ -131,6 +187,8 @@ class PetServiceTest {
         verify(activityReactionRepository).softDeleteOnActivitiesReferencingPet(eq(id), any());
         verify(activityRepository).softDeleteByReferencedPet(eq(id), any());
         verify(notificationRepository).softDeleteByPetId(eq(id), any());
+        verify(petMatchRepository).endActiveMatchesForPets(eq(List.of(id)), any());
+        verify(petPartnerRequestRepository).cancelPendingForPets(List.of(id));
         verify(partnerFeedCache).evict(id);
         verify(petRepository).deleteById(id);
     }

@@ -10,11 +10,9 @@ import com.example.fauna.pet.constant.PetConstants;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
 import com.example.fauna.pet.model.entity.Pet;
-import com.example.fauna.pet.model.exception.InvalidPetBreed;
 import com.example.fauna.pet.model.exception.PetLimitExceeded;
 import com.example.fauna.pet.model.exception.PetNotFound;
 import com.example.fauna.pet.repository.PetRepository;
-import com.example.fauna.pet.validation.BreedForSpeciesValidator;
 import com.example.fauna.pet.service.contract.IPetConversionService;
 import com.example.fauna.pet.service.contract.IPetService;
 import com.example.fauna.partner.repository.PetMatchRepository;
@@ -89,11 +87,6 @@ public class PetService implements IPetService {
             Optional.ofNullable(petDTO.getDateOfBirth()).ifPresent(existingPet::setDateOfBirth);
             Optional.ofNullable(petDTO.getBreed()).ifPresent(existingPet::setBreed);
             Optional.ofNullable(petDTO.getSpecies()).ifPresent(existingPet::setSpecies);
-
-            if (!BreedForSpeciesValidator.isValidBreed(existingPet.getSpecies(), existingPet.getBreed())) {
-                throw new InvalidPetBreed(
-                        "Breed '" + existingPet.getBreed() + "' is not valid for species " + existingPet.getSpecies() + ".");
-            }
 
             if (petDTO.getMyPicturesMediaIds() != null) {
                 mediaService.assertMediaForPurpose(

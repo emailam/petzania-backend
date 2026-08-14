@@ -4,6 +4,8 @@ import com.example.fauna._common.annotation.RateLimit;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.dto.PetDTO;
 import com.example.fauna.pet.model.dto.UpdatePetDTO;
+import com.example.fauna.pet.model.enums.CatBreed;
+import com.example.fauna.pet.model.enums.DogBreed;
 import com.example.fauna.pet.service.contract.IPetConversionService;
 import com.example.fauna.pet.service.contract.IPetService;
 import com.example.fauna._common.model.exception.UserAccessDenied;
@@ -18,7 +20,9 @@ import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -55,6 +59,15 @@ public class PetController {
     @RateLimit
     public ResponseEntity<PetDTO> getPetById(@PathVariable(name = "petId") UUID petId) {
         return new ResponseEntity<>(petService.getPetById(petId), HttpStatus.OK);
+    }
+
+    @Operation(summary = "Get all valid breeds grouped by species")
+    @GetMapping("/pet/breeds")
+    @RateLimit
+    public ResponseEntity<Map<String, List<String>>> getBreeds() {
+        return ResponseEntity.ok(Map.of(
+                "cat", Arrays.stream(CatBreed.values()).map(Enum::name).toList(),
+                "dog", Arrays.stream(DogBreed.values()).map(Enum::name).toList()));
     }
 
     @Operation(summary = "Get all pets by user ID")
