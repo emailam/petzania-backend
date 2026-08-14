@@ -1,5 +1,8 @@
 package com.example.fauna._common.config;
 
+import com.example.fauna.cloud.model.entity.Media;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.repository.MediaRepository;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
 import com.example.fauna.pet.model.enums.PetSpecies;
@@ -16,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static com.example.fauna._common.constant.CommonConstants.AUTHORIZATION_HEADER;
@@ -42,6 +47,7 @@ public class CacheEnhancementIntegrationTests extends IntegrationTestBase {
     @Autowired private IUserService userService;
     @Autowired private UserRepository userRepository;
     @Autowired private PetRepository petRepository;
+    @Autowired private MediaRepository mediaRepository;
 
     private User userA;
     private User userB;
@@ -102,6 +108,38 @@ public class CacheEnhancementIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk());
 
         assertTtlWithin(PETS_CACHE_NAME, pet.getPetId(), PETS_CACHE_TTL_SECONDS);
+    }
+
+    @Test
+    void petCache_roundTripsMediaIdsAndUrls() throws Exception {
+        Media picture = mediaRepository.save(Media.builder()
+                .userId(userA.getUserId())
+                .key("pet_gallery/" + UUID.randomUUID() + ".jpg")
+                .type("image/jpeg")
+                .format("jpg")
+                .purpose(MediaPurpose.PET_GALLERY)
+                .fileSizeBytes(1024)
+                .uploadedAt(Instant.now())
+                .build());
+        pet.setMyPicturesMediaIds(List.of(picture.getMediaId()));
+        petRepository.saveAndFlush(pet);
+        String expectedUrl = "https://cdn.test/" + picture.getKey();
+
+        mockMvc.perform(authorized(get("/api/pet/{id}", pet.getPetId()), userAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPicturesMediaIds[0]").value(picture.getMediaId().toString()))
+                .andExpect(jsonPath("$.myPicturesURLs[0]").value(expectedUrl));
+
+        jdbcTemplate.update("DELETE FROM pets_pictures_media_ids WHERE pet_id = ?", pet.getPetId());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pets_pictures_media_ids WHERE pet_id = ?",
+                Integer.class,
+                pet.getPetId()));
+
+        mockMvc.perform(authorized(get("/api/pet/{id}", pet.getPetId()), userAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPicturesMediaIds[0]").value(picture.getMediaId().toString()))
+                .andExpect(jsonPath("$.myPicturesURLs[0]").value(expectedUrl));
     }
 
     // --- userCore cache ---

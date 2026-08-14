@@ -37,6 +37,8 @@ public class PetConversionService implements IPetConversionService {
                 .age(getPetAge(pet.getDateOfBirth()))
                 .breed(pet.getBreed())
                 .species(pet.getSpecies())
+                .myVaccinesMediaIds(copyIds(pet.getMyVaccinesMediaIds()))
+                .myPicturesMediaIds(copyIds(pet.getMyPicturesMediaIds()))
                 .myVaccinesURLs(urlsInOrder(pet.getMyVaccinesMediaIds()))
                 .myPicturesURLs(urlsInOrder(pet.getMyPicturesMediaIds()))
                 .userId(pet.getUserId())
@@ -53,6 +55,10 @@ public class PetConversionService implements IPetConversionService {
         return mediaIds.stream()
                 .map(id -> id == null ? null : urls.get(id))
                 .toList();
+    }
+
+    private List<UUID> copyIds(List<UUID> mediaIds) {
+        return mediaIds == null ? List.of() : List.copyOf(mediaIds);
     }
 
     @Override
@@ -81,11 +87,16 @@ public class PetConversionService implements IPetConversionService {
         Period period = Period.between(dateOfBirth, LocalDate.now());
         int years = period.getYears();
         int months = period.getMonths();
+        int days = Math.max(1, period.getDays());
 
         if (years > 0) {
-            return years + " years" + (months > 0 ? " " + months + " months" : "");
-        } else {
-            return months + " months";
+            String age = years + (years == 1 ? " year" : " years");
+            return months > 0
+                    ? age + " " + months + (months == 1 ? " month" : " months")
+                    : age;
+        } else if (months > 0) {
+            return months + (months == 1 ? " month" : " months");
         }
+        return days + (days == 1 ? " day" : " days");
     }
 }

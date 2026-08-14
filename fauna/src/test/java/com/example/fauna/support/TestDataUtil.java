@@ -55,7 +55,7 @@ public final class TestDataUtil {
                 .description("Test pet description")
                 .gender(gender)
                 .dateOfBirth(LocalDate.now().minusMonths(ageInMonths))
-                .breed("LABRADOR_RETRIEVER")
+                .breed(species == PetSpecies.CAT ? "DOMESTIC_SHORTHAIR" : "LABRADOR_RETRIEVER")
                 .species(species)
                 .userId(ownerId)
                 .build();
