@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -98,6 +99,16 @@ class MediaServiceAttachTest {
         UUID id = UUID.randomUUID();
         assertThrows(InvalidMediaFile.class, () ->
                 mediaService.assertMediaForPurpose(List.of(id, id), MediaPurpose.PET_GALLERY, owner));
+    }
+
+    @Test
+    void assertMediaForPurpose_nullId_throwsInvalidMediaFile() {
+        List<UUID> ids = new ArrayList<>();
+        ids.add(UUID.randomUUID());
+        ids.add(null);
+
+        assertThrows(InvalidMediaFile.class, () ->
+                mediaService.assertMediaForPurpose(ids, MediaPurpose.PET_GALLERY, owner));
     }
 
     @Test

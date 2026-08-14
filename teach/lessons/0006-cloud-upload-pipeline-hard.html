@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0006 — cloud upload pipeline (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Upload pipeline: bytes → DB → S3</h1>
+      <p class="meta">Lesson 0006 · Hard · 14 questions · <a href="../MISSION.md">Cloud mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Trace one file through <code>uploadFiles</code> without opening the IDE.
+      Code:
+      <a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java">CloudService</a>,
+      <a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService.validateUpload</a>,
+      <a href="../../fauna/src/main/java/com/example/fauna/cloud/service/noop/NoopCloudService.java">NoopCloudService</a>.
+      Sheet: <a href="../reference/cloud-upload-flow.html">upload flow</a>.
+    </p>
+
+    <h2>Knowledge (dense) — open these methods</h2>
+    <div class="card">
+      <p><strong>validateUpload order</strong> (MediaService):</p>
+      <ol>
+        <li>Reject empty file</li>
+        <li>Safe filename (no <code>..</code>, <code>/</code>, null byte; blocked extensions on every <code>.</code> segment)</li>
+        <li>Read <strong>16</strong> header bytes; reject MZ/ELF/markup/ZIP signatures</li>
+        <li>Detect jpeg/png/pdf/mp4 from magic; else reject</li>
+        <li>If client sent Content-Type, it must equal detected</li>
+        <li>Detected type must be allowed for the purpose</li>
+      </ol>
+      <p><strong>CloudService then:</strong> size limits → save Media (no key) → build key with <code>mediaId</code> → save key → <code>putObject</code>.</p>
+      <p><strong>Sanitize:</strong> strip non <code>[a-zA-Z0-9]</code> from name, keep extension from last dot.</p>
+      <p><strong>Noop:</strong> validate + one save with <code>noop/…</code> key; skips AWS size map.</p>
+      <p><strong>Tests to skim:</strong>
+        <a href="../../fauna/src/test/java/com/example/fauna/cloud/service/impl/MediaServiceTest.java">MediaServiceTest</a>,
+        <a href="../../fauna/src/test/java/com/example/fauna/cloud/controller/CloudControllerIntegrationTests.java">CloudControllerIntegrationTests</a>.
+      </p>
+    </div>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java">CloudService.uploadAndSaveMedia</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService.validateUpload / detectContentType</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html">AWS object key names</a></li>
+      <li><a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart.html">Spring multipart</a></li>
+    </ul>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">1. Client Content-Type image/png, bytes are JPEG. Result?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Accepts as png because the header is ignored</button>
+        <button type="button" data-i="1">Accepts as jpeg; declared type is overwritten silently</button>
+        <button type="button" data-i="2">Rejects; declared type must match detected bytes</button>
+        <button type="button" data-i="3">Uploads to S3 but stores type as application/octet</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">2. Filename photo.jpg.exe against PET_GALLERY?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Rejected; blocked extension matches a name segment</button>
+        <button type="button" data-i="1">Accepted; only the final extension is ever checked</button>
+        <button type="button" data-i="2">Accepted; extensions are never validated here</button>
+        <button type="button" data-i="3">Rejected only after S3 putObject already succeeds</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">3. First two bytes 0x4D 0x5A (MZ). Outcome?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Treated as pdf if purpose is VACCINE_RECORD</button>
+        <button type="button" data-i="1">Allowed for CHAT_ATTACHMENT as a generic file</button>
+        <button type="button" data-i="2">Stored with type application/x-msdownload always</button>
+        <button type="button" data-i="3">InvalidMediaFile; executable signature is blocked</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">4. Why save Media before putObject?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">S3 requires the CDN URL to exist in Postgres first</button>
+        <button type="button" data-i="1">Need generated mediaId to build the object key</button>
+        <button type="button" data-i="2">Hibernate forbids setting key on a new entity ever</button>
+        <button type="button" data-i="3">AssertMediaForPurpose runs between the two saves</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">5. Prod key for PNG mediaId=abc, name hi!.png?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">noop/hi!.png with no mediaId in the path</button>
+        <button type="button" data-i="1">doc/abc-hi!.png keeping punctuation in the name</button>
+        <button type="button" data-i="2">image/abc-hi.png after stripping non-alphanumerics</button>
+        <button type="button" data-i="3">video/abc-hi.png because png maps to video/</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">6. Six non-empty files, purpose PET_GALLERY?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">InvalidMediaFile; max attach count is five</button>
+        <button type="button" data-i="1">Uploads all six; gallery max is only on assert</button>
+        <button type="button" data-i="2">Uploads first five; sixth is silently dropped</button>
+        <button type="button" data-i="3">Accepted; PET_GALLERY has no upload count cap</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">7. Empty MultipartFile in a list of two?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Fails the whole request as InvalidMediaFile always</button>
+        <button type="button" data-i="1">Counts toward max; can block a valid second file</button>
+        <button type="button" data-i="2">Becomes a media row with zero fileSizeBytes</button>
+        <button type="button" data-i="3">Skipped in the loop; only non-empty files upload</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">8. PDF uploaded as PROFILE_PICTURE?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Allowed; profile accepts every validated MIME type</button>
+        <button type="button" data-i="1">Rejected; purpose allow-list is jpeg and png only</button>
+        <button type="button" data-i="2">Allowed in Noop; rejected only in CloudService</button>
+        <button type="button" data-i="3">Stored then deleted by cleanupRemovedMedia next</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">9. Size check lives where in prod?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only in MediaService.detectContentType static helper</button>
+        <button type="button" data-i="1">Only in CloudController before calling the service</button>
+        <button type="button" data-i="2">CloudService.validateFile after validateUpload returns</button>
+        <button type="button" data-i="3">AmazonS3 SDK; bucket policy rejects large objects</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">10. NoopCloudService size limits vs prod?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Noop skips spring.aws max-size; prod enforces them</button>
+        <button type="button" data-i="1">Both use the same CloudStorageConfig max-size map</button>
+        <button type="button" data-i="2">Noop is stricter; prod never checks byte length</button>
+        <button type="button" data-i="3">Size is only checked inside assertMediaForPurpose</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">11. putObject throws IOException mid-upload. Prod?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Media row always stays; transaction never rolls back</button>
+        <button type="button" data-i="1">S3 object exists; DB row is hard-deleted by a job</button>
+        <button type="button" data-i="2">Controller returns 204 with an empty mediaId list</button>
+        <button type="button" data-i="3">rollbackOn Exception; media inserts for that call undo</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">12. validateUpload reads 16 bytes then putObject. Risk?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">S3 always receives a second copy from the CDN URL</button>
+        <button type="button" data-i="1">Non-resettable streams may upload a truncated body</button>
+        <button type="button" data-i="2">Magic detection runs after putObject, never before</button>
+        <button type="button" data-i="3">Postgres stores the 16 bytes instead of the S3 key</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">13. MP4 detection in this codebase looks for?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">%PDF at byte 0; same rule as document uploads</button>
+        <button type="button" data-i="1">FF D8 FF; reused from the jpeg magic sequence</button>
+        <button type="button" data-i="2">ftyp at offset 4 inside the first header bytes</button>
+        <button type="button" data-i="3">File extension .mp4 only; bytes are never sniffed</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">14. Upload response body contains?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">mediaId and resolved CDN URL for each file</button>
+        <button type="button" data-i="1">Only the S3 key; client must build the CDN URL</button>
+        <button type="button" data-i="2">Full MessageDTO because chat attach already ran</button>
+        <button type="button" data-i="3">Empty 204; ids are returned only via Location</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="aside">
+      Open <code>CloudService.uploadAndSaveMedia</code> and <code>MediaService.validateUpload</code> side by side while scoring.
+      Report like <code>13/14, missed 12</code>. Ask about any miss.
+      Next: <code>assertMediaForPurpose</code> + who calls it (chat / user / pet).
+    </div>
+
+    <footer>
+      <a href="0005-cloud-module-map.html">← Lesson 0005</a> ·
+      <a href="0007-cloud-assert-attach-hard.html">Lesson 0007 →</a> ·
+      <a href="../reference/cloud-upload-flow.html">Upload flow</a> ·
+      <a href="../reference/cloud-module-glossary.html">Glossary</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

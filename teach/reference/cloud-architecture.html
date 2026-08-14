@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloud architecture</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud architecture (one page)</h1>
+      <p class="meta">Upload · attach · resolve · replace cleanup · direct delete</p>
+    </header>
+
+    <pre style="font-family:var(--mono);font-size:0.8rem;line-height:1.4;overflow:auto;background:#fff;border:1px solid var(--line);padding:1rem;">
+CloudController
+  POST /files  → ICloudService.uploadFiles
+  DELETE /files → ICloudService.deleteFiles (owner|admin)
+         │
+         ├─ CloudService (!dev): validate → DB → S3 → URL
+         └─ NoopCloudService (dev): validate → DB (noop key)
+
+MediaService (always)
+  validateUpload          magic + purpose MIME
+  resolveUrl / UrlMap     cdnUrl + "/" + key
+  assertMediaForPurpose   attach trust boundary
+  cleanupRemovedMedia     orphan delete if !referenced
+
+Domain attachers
+  MessageService  → CHAT_ATTACHMENT (no cleanup on msg delete)
+  UserService     → PROFILE_PICTURE (+ cleanup old)
+  PetService      → PET_GALLERY + VACCINE_RECORD (+ cleanup on update)
+    </pre>
+
+    <h2>Mental rules</h2>
+    <ul>
+      <li>Upload creates media; attach stores mediaId after assert.</li>
+      <li>URLs are public CDN strings, not signed.</li>
+      <li>cleanup ≠ direct DELETE; cleanup respects references; DELETE does not.</li>
+      <li>Soft-delete hides media rows; prod DELETE also removes S3 object.</li>
+    </ul>
+
+    <footer>
+      <a href="../lessons/0008-cloud-architecture-capstone.html">Lesson 0008</a> ·
+      <a href="cloud-module-glossary.html">Glossary</a>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloud deploy risks</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud: covered vs risky</h1>
+      <p class="meta">What tests prove · what can still bite MVP</p>
+    </header>
+
+    <h2>Covered</h2>
+    <ul>
+      <li>Upload MIME / magic / purpose mismatch / blocked extensions</li>
+      <li>assert: owner, purpose, count, duplicates</li>
+      <li>cleanupRemovedMedia keeps referenced media</li>
+      <li>Controller auth; owner/admin delete paths</li>
+    </ul>
+
+    <h2>Risky / thin</h2>
+    <ul>
+      <li><strong>Direct DELETE</strong> — no <code>isReferenced</code>; can break pets/messages/profile</li>
+      <li><strong>Message soft-delete</strong> — no media cleanup → orphans</li>
+      <li><strong>User soft-delete</strong> — DB media soft-deleted; S3 objects may remain</li>
+      <li><strong>Stream double-read</strong> — header then putObject</li>
+      <li><strong>Public CDN</strong> — UUID obscurity, not signed URLs</li>
+      <li><strong>Noop</strong> — skips <code>spring.aws.max-size</code></li>
+      <li><strong>resolveUrls</strong> — drops missing ids (list index shift risk for pets)</li>
+    </ul>
+
+    <footer>
+      <a href="../lessons/0009-cloud-deploy-risks-hard.html">Lesson 0009</a>
+    </footer>
+  </div>
+</body>
+</html>

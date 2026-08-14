@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>0005 — cloud module map (hard)</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cloud module map</h1>
+      <p class="meta">Lesson 0005 · Hard · 12 questions · <a href="../MISSION.md">Cloud mission</a></p>
+    </header>
+
+    <p id="quiz-score" class="meta"></p>
+
+    <h2>Win</h2>
+    <p>
+      Draw the cloud stack from memory: who uploads, who attaches, who resolves URLs,
+      and which bean talks to S3. Cheat sheets:
+      <a href="../reference/cloud-module-map.html">map</a> ·
+      <a href="../reference/cloud-module-glossary.html">glossary</a>.
+    </p>
+
+    <h2>Knowledge (dense)</h2>
+    <div class="card">
+      <p><strong>Two services, one job split:</strong></p>
+      <ul>
+        <li><code>ICloudService</code> (<a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java">CloudService</a> / <a href="../../fauna/src/main/java/com/example/fauna/cloud/service/noop/NoopCloudService.java">NoopCloudService</a>) — multipart upload + delete I/O.</li>
+        <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService</a> — magic-byte validation, purpose limits, CDN resolve, <code>assertMediaForPurpose</code>, <code>cleanupRemovedMedia</code>.</li>
+      </ul>
+      <p><strong>Upload ≠ attach.</strong> <code>POST /api/cloud/files</code> creates a <code>Media</code> row (and S3 object in non-dev) with a <code>purpose</code>. Domain services later store that <code>mediaId</code> after assert.</p>
+      <p><strong>URL:</strong> public <code>cdnUrl + "/" + key</code> — no signed URLs today.</p>
+      <p><strong>Soft-delete:</strong> media rows use <code>@SQLDelete</code> / <code>@SQLRestriction</code> like messages. Direct delete also removes the S3 object in prod.</p>
+    </div>
+
+    <h2>Mental model</h2>
+    <pre style="font-family:var(--mono);font-size:0.85rem;line-height:1.45;overflow:auto;background:#fff;border:1px solid var(--line);padding:1rem;">
+Client
+  │  POST /api/cloud/files  (files + purpose)
+  ▼
+CloudController
+  ▼
+ICloudService ──► validate (MediaService)
+               ──► save Media row
+               ──► put S3 (CloudService only)
+               ──► return { mediaId, url }
+
+Later (chat / user / pet):
+  assertMediaForPurpose(ids, purpose, userId)
+  store mediaId on domain entity
+  resolveUrl / resolveUrlMap for reads
+    </pre>
+
+    <h2>Primary sources</h2>
+    <ul>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/controller/CloudController.java">CloudController</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/MediaService.java">MediaService</a></li>
+      <li><a href="../../fauna/src/main/java/com/example/fauna/cloud/service/impl/CloudService.java">CloudService</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html">AWS: object key names</a></li>
+      <li><a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart.html">Spring multipart</a></li>
+    </ul>
+
+    <h2>Practice</h2>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">1. After a successful cloud upload, what is true?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">The file is already the user’s profile picture</button>
+        <button type="button" data-i="1">A media row exists; domain attach may still be needed</button>
+        <button type="button" data-i="2">Only S3 has data; the database stays empty forever</button>
+        <button type="button" data-i="3">Assert already ran inside CloudController always</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">2. Which class owns magic-byte / purpose MIME rules?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">CloudController only; services trust the client type</button>
+        <button type="button" data-i="1">AmazonS3 client; SDK validates every MIME type</button>
+        <button type="button" data-i="2">ChatService; media rules live next to messages</button>
+        <button type="button" data-i="3">MediaService; CloudService calls validateUpload</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">3. Dev profile uses which ICloudService bean?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">NoopCloudService; DB media, no real S3 put</button>
+        <button type="button" data-i="1">CloudService always; S3 is required in every profile</button>
+        <button type="button" data-i="2">Both beans active; Spring picks randomly each call</button>
+        <button type="button" data-i="3">Neither; uploads are rejected until prod deploy</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">4. How is a download URL built today?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Short-lived signed S3 GET URL with expiry minutes</button>
+        <button type="button" data-i="1">Private API proxy streams bytes through the app</button>
+        <button type="button" data-i="2">Public CDN base URL plus the stored media key</button>
+        <button type="button" data-i="3">Base64 inline content returned inside MessageDTO</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">5. CHAT_ATTACHMENT max files per upload/assert?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Five files; same as pet gallery image limit</button>
+        <button type="button" data-i="1">One file; assert and upload both enforce one</button>
+        <button type="button" data-i="2">Three files; shared with vaccine record limit</button>
+        <button type="button" data-i="3">Unlimited; only MIME type is ever checked</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">6. PROFILE_PICTURE allows which content types?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">jpeg, png, pdf, and mp4 for every avatar</button>
+        <button type="button" data-i="1">pdf and mp4 only; images are gallery-only</button>
+        <button type="button" data-i="2">Any MIME; purpose limits size not type</button>
+        <button type="button" data-i="3">jpeg and png only; no pdf or mp4 avatars</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">7. Who calls assertMediaForPurpose for chat files?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">MessageService.sendMessage when isFile is true</button>
+        <button type="button" data-i="1">CloudController right before returning the URL</button>
+        <button type="button" data-i="2">NoopCloudService only; prod CloudService skips</button>
+        <button type="button" data-i="3">Media entity @PrePersist hook on every insert</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">8. Purpose is chosen when?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Only when resolving URLs for the chat inbox</button>
+        <button type="button" data-i="1">Never stored; inferred later from the file MIME</button>
+        <button type="button" data-i="2">At upload time via the multipart purpose part</button>
+        <button type="button" data-i="3">Only after assert; upload leaves purpose null</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="1">
+      <div class="quiz-q">9. Prod S3 key prefix for a JPEG is?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">doc/ then mediaId then sanitized file name</button>
+        <button type="button" data-i="1">image/ then mediaId then sanitized file name</button>
+        <button type="button" data-i="2">video/ then mediaId then sanitized file name</button>
+        <button type="button" data-i="3">noop/ then original filename with no mediaId</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="3">
+      <div class="quiz-q">10. Media soft-delete means findById on deleted?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Returns the row with deletedAt filled for clients</button>
+        <button type="button" data-i="1">Hard-deletes from Postgres; S3 keeps the bytes</button>
+        <button type="button" data-i="2">Always restores the row on the next upload call</button>
+        <button type="button" data-i="3">Looks missing; SQLRestriction hides deleted rows</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="0">
+      <div class="quiz-q">11. cleanupRemovedMedia deletes a previous id when?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">Dropped from the new set and not still referenced</button>
+        <button type="button" data-i="1">Always, even if a chat message still points to it</button>
+        <button type="button" data-i="2">Never; only CloudController delete can remove media</button>
+        <button type="button" data-i="3">Only for admins; normal users never trigger cleanup</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="quiz" data-answer="2">
+      <div class="quiz-q">12. Biggest conceptual footgun in this map?</div>
+      <div class="quiz-options">
+        <button type="button" data-i="0">NoopCloudService refuses all PROFILE_PICTURE uploads</button>
+        <button type="button" data-i="1">CDN URLs require a JWT query param on every GET</button>
+        <button type="button" data-i="2">Upload creates media; attach is a separate trust step</button>
+        <button type="button" data-i="3">MediaPurpose has only CHAT_ATTACHMENT in this app</button>
+      </div>
+      <div class="quiz-feedback"></div>
+    </div>
+
+    <div class="aside">
+      Report score like <code>11/12, missed 4</code>. Ask about any miss.
+      Next deep dives (when you’re ready): upload pipeline byte-by-byte, then
+      <code>assertMediaForPurpose</code>, then delete/cleanup risks.
+    </div>
+
+    <footer>
+      <a href="0004-deploy-risks-hard.html">← Message track</a> ·
+      <a href="0006-cloud-upload-pipeline-hard.html">Lesson 0006 →</a> ·
+      <a href="../reference/cloud-module-map.html">Map</a> ·
+      <a href="../reference/cloud-module-glossary.html">Glossary</a>
+    </footer>
+  </div>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

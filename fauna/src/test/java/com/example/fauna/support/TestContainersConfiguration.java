@@ -1,16 +1,14 @@
 package com.example.fauna.support;
 
-import com.example.fauna.cloud.repository.MediaRepository;
-import com.example.fauna.cloud.service.impl.MediaService;
-import com.example.fauna.cloud.service.noop.NoopCloudService;
-import com.example.fauna.cloud.service.contract.ICloudService;
+import com.amazonaws.services.s3.AmazonS3;
 import com.redis.testcontainers.RedisContainer;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
 import org.testcontainers.containers.PostgreSQLContainer;
+
+import static org.mockito.Mockito.mock;
 
 /**
  * Shared PostgreSQL and Redis containers for every {@code @SpringBootTest}.
@@ -18,15 +16,16 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * <p>Both containers are static and reused across the JVM so tests stay fast. Spring Boot
  * auto-wires connection details via {@code @ServiceConnection} — no hardcoded host/port in
  * test {@code application.yml}.
+ *
+ * <p>AmazonS3 is a primary mock so CloudService never hits AWS in integration tests.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestContainersConfiguration {
 
     @Bean
     @Primary
-    ICloudService testCloudService(MediaRepository mediaRepository,
-                                   @Lazy MediaService mediaService) {
-        return new NoopCloudService(mediaRepository, mediaService);
+    AmazonS3 testAmazonS3() {
+        return mock(AmazonS3.class);
     }
 
     @Bean

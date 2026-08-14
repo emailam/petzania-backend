@@ -6,7 +6,6 @@ public final class CloudConstants {
     // Media
     public static final int MAX_PET_GALLERY_IMAGES = 5;
     public static final int MAX_VACCINE_RECORDS = 3;
-    public static final long DEFAULT_MAX_IMAGE_BYTES = 10_485_760L;
-    public static final long DEFAULT_MAX_PDF_BYTES = 10_485_760L;
-    public static final long DEFAULT_MAX_VIDEO_BYTES = 52_428_800L;
+    public static final int MAX_CHAT_ATTACHMENTS = 1;
+    public static final int MAX_PROFILE_PICTURES = 1;
 }

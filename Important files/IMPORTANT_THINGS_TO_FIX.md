@@ -1,5 +1,3 @@
-# Important things to fix
-
 - **JWT “me” flows** — skip redundant `existsById` when user id comes from JWT.
 - **Notifications list index** — add `(recipient_id, created_at DESC)` if inboxes get large.
 - **Pet delete → soft-delete partner notifications** — payload still has `petId` after pet soft-delete; enrichment can NPE. Clean those notifs on pet delete; keep `pet != null` guard.
@@ -12,3 +10,11 @@
 - idempotency is optional in the messages
 - getting messages by chat id doesn't have an index by sentAt, which might be slower when the number of messages grow huge.
 - watchout for data increase in chat & messages specially.
+- front end should decrease the quality of the image
+- **Public CDN URLs** — anyone with the link can fetch the file; use signed URLs later for private media (chat/vaccines).
+- unattached upload stays as an orphan until something delets it later
+- Soft-deleting a file chat message does not delete the media
+- User soft-delete hides media in DB but leaves the S3 objects
+- S3 and Postgres are not one transaction (S3 success + DB fail = orphan object)
+- encryption for messages before production
+- hardly removing users older than 30 days from the database before production

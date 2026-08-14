@@ -386,7 +386,7 @@ public class UserService implements IUserService {
         ProfilePictureDTO profilePictureDTO = new ProfilePictureDTO();
         UUID profileMediaId = core.getProfilePictureMediaId();
         profilePictureDTO.setProfilePictureURL(profileMediaId == null ? null
-                : mediaService.resolveUrls(List.of(profileMediaId)).stream().findFirst().orElse(null));
+                : mediaService.resolveUrl(profileMediaId));
         return profilePictureDTO;
     }
 

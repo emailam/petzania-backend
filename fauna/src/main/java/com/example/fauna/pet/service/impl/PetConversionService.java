@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Service
 @AllArgsConstructor
@@ -34,12 +37,22 @@ public class PetConversionService implements IPetConversionService {
                 .age(getPetAge(pet.getDateOfBirth()))
                 .breed(pet.getBreed())
                 .species(pet.getSpecies())
-                .myVaccinesURLs(mediaService.resolveUrls(pet.getMyVaccinesMediaIds()))
-                .myPicturesURLs(mediaService.resolveUrls(pet.getMyPicturesMediaIds()))
+                .myVaccinesURLs(urlsInOrder(pet.getMyVaccinesMediaIds()))
+                .myPicturesURLs(urlsInOrder(pet.getMyPicturesMediaIds()))
                 .userId(pet.getUserId())
                 .createdAt(pet.getCreatedAt())
                 .updatedAt(pet.getUpdatedAt())
                 .build();
+    }
+
+    private List<String> urlsInOrder(List<UUID> mediaIds) {
+        if (mediaIds == null || mediaIds.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, String> urls = mediaService.resolveUrlMap(mediaIds);
+        return mediaIds.stream()
+                .map(id -> id == null ? null : urls.get(id))
+                .toList();
     }
 
     @Override

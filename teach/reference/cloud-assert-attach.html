@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Assert &amp; attach</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>assertMediaForPurpose</h1>
+      <p class="meta">Trust boundary before any domain stores a mediaId</p>
+    </header>
+
+    <h2>Checks (in order)</h2>
+    <ol>
+      <li>null collection / all-null ids → no-op</li>
+      <li>count ≤ purpose max</li>
+      <li>no duplicate ids</li>
+      <li>each id exists (else MediaNotFound)</li>
+      <li>media.userId == caller (else UserAccessDenied)</li>
+      <li>media.purpose == requested purpose</li>
+      <li>media.type still on purpose allow-list</li>
+    </ol>
+
+    <h2>Callers</h2>
+    <ul>
+      <li><code>MessageService.sendMessage</code> — CHAT_ATTACHMENT (file sends)</li>
+      <li><code>UserService</code> profile update — PROFILE_PICTURE (+ cleanup old)</li>
+      <li><code>PetService.savePet</code> / <code>partialUpdatePet</code> — PET_GALLERY + VACCINE_RECORD (+ cleanup on update)</li>
+    </ul>
+
+    <h2>cleanupRemovedMedia</h2>
+    <p>Previous ids not in current set → delete via cloudService only if <code>!isReferenced</code> (profile / pet picture / vaccine / message).</p>
+
+    <footer>
+      <a href="../lessons/0007-cloud-assert-attach-hard.html">Lesson 0007</a>
+    </footer>
+  </div>
+</body>
+</html>

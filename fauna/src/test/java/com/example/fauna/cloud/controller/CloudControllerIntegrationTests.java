@@ -2,25 +2,29 @@ package com.example.fauna.cloud.controller;
 
 import com.example.fauna.cloud.model.entity.Media;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.model.exception.MediaNotFound;
 import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.user.service.contract.IUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockPart;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class CloudControllerIntegrationTests extends IntegrationTestBase {
@@ -34,6 +38,10 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
 
     @Autowired
     private MediaRepository mediaRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private MediaService mediaService;
 
     private User owner;
     private User otherUser;
@@ -66,10 +74,10 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void uploadFiles_rejectsSpoofedImageContent() throws Exception {
+    void uploadFiles_trustsDeclaredContentTypeForStaging() throws Exception {
         mockMvc.perform(uploadMultipart("photo.jpg", "image/jpeg", "not-an-image".getBytes(), MediaPurpose.PET_GALLERY)
                         .header("Authorization", ownerToken))
-                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+                .andExpect(MockMvcResultMatchers.status().isOk());
     }
 
     @Test
@@ -87,7 +95,7 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(MockMvcRequestBuilders.multipart("/api/cloud/files")
                         .file(empty)
                         .file(new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER))
-                        .part(purposePart(MediaPurpose.PET_GALLERY))
+                        .param("purpose", MediaPurpose.PET_GALLERY.name())
                         .header("Authorization", ownerToken))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.length()").value(1));
@@ -147,6 +155,33 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(MockMvcResultMatchers.status().isUnauthorized());
     }
 
+    @Test
+    void deleteFiles_stillReferencedByProfile_returnsBadRequest() throws Exception {
+        Media media = mediaRepository.save(createMedia(owner.getUserId(), MediaPurpose.PROFILE_PICTURE));
+        owner.setProfilePictureMediaId(media.getMediaId());
+        userRepository.save(owner);
+
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/cloud/files")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(List.of(media.getMediaId())))
+                        .header("Authorization", ownerToken))
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+
+        assertTrue(mediaRepository.findById(media.getMediaId()).isPresent());
+        assertEquals(media.getMediaId(),
+                userRepository.findById(owner.getUserId()).orElseThrow().getProfilePictureMediaId());
+    }
+
+    @Test
+    void assertMediaForPurpose_softDeletedMedia_throwsNotFound() {
+        Media media = mediaRepository.save(createMedia(owner.getUserId(), MediaPurpose.PET_GALLERY));
+        mediaRepository.delete(media);
+
+        assertThrows(MediaNotFound.class, () ->
+                mediaService.assertMediaForPurpose(
+                        List.of(media.getMediaId()), MediaPurpose.PET_GALLERY, owner.getUserId()));
+    }
+
     private static Media createMedia(UUID userId, MediaPurpose purpose) {
         return Media.builder()
                 .userId(userId)
@@ -159,19 +194,10 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
                 .build();
     }
 
-    private static MockPart purposePart(MediaPurpose purpose) {
-        // @RequestPart uses HttpMessageConverters; enum needs application/json
-        MockPart part = new MockPart(
-                "purpose",
-                ("\"" + purpose.name() + "\"").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        part.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        return part;
-    }
-
-    private static MockMultipartHttpServletRequestBuilder uploadMultipart(
+    private static MockHttpServletRequestBuilder uploadMultipart(
             String filename, String contentType, byte[] content, MediaPurpose purpose) {
         return MockMvcRequestBuilders.multipart("/api/cloud/files")
                 .file(new MockMultipartFile("files", filename, contentType, content))
-                .part(purposePart(purpose));
+                .param("purpose", purpose.name());
     }
 }

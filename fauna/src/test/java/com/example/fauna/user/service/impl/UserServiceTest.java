@@ -651,7 +651,7 @@ class UserServiceTest {
         when(blockRepository.existsByBlockerIdAndBlockedId(requesterId, userId)).thenReturn(false);
         when(blockRepository.existsByBlockerIdAndBlockedId(userId, requesterId)).thenReturn(false);
         when(userCoreCacheService.get(userId)).thenReturn(core);
-        when(mediaService.resolveUrls(List.of(profileMediaId))).thenReturn(List.of("http://pic.url"));
+        when(mediaService.resolveUrl(profileMediaId)).thenReturn("http://pic.url");
         assertEquals("http://pic.url", userService.getProfilePictureURLByUserId(requesterId, userId).getProfilePictureURL());
     }
 

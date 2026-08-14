@@ -1,20 +1,21 @@
-# Mission: MessageService before MVP deploy
+# Mission: Own the cloud/media module before MVP
 
 ## Why
-You are about to deploy Petzania’s chat MVP. You need to own [`MessageService`](../fauna/src/main/java/com/example/fauna/chat/service/impl/MessageService.java) deeply enough that you can explain every public method, predict failure modes (403/404/400), and avoid shipping silent bugs under retries, blocks, and deletes.
+Petzania stores profile pics, pet gallery, vaccine docs, and chat attachments through the cloud module. You need to own upload → attach → resolve → delete deeply enough that you can explain every trust boundary, predict failure modes, and not ship broken media references.
 
 ## Success looks like
-- Name every public method on `IMessageService` and what it does for the mobile client
-- Trace send → read → delete → react without guessing
-- Spot which checks run before any write (participant, block, ownership)
-- Know which edge cases are already covered by tests vs still risky at deploy
+- Explain the split: `CloudController` → `ICloudService` (`CloudService` / `NoopCloudService`) vs `MediaService`
+- Trace upload → DB row → S3/noop key → CDN URL → attach via `assertMediaForPurpose`
+- Name every `MediaPurpose`, allowed types, and max attach counts
+- Predict what happens on delete, replace (`cleanupRemovedMedia`), and soft-delete (DB vs S3)
+- Know which risks are tested vs still open for deploy
 
 ## Constraints
-- Prefer short lessons tied to this codebase, not generic Spring tutorials
-- Prefer concise explanations (you asked for that in prior sessions)
-- Teaching files live under `teach/` so they stay out of the Java module tree
+- Prefer short, hard lessons tied to this codebase (your preference)
+- Concise explanations; many quizzes
+- Teaching files stay under `teach/`
 
 ## Out of scope
-- Building WebSocket / push delivery
-- Rewriting chat schema
-- Full Spring Framework internals beyond what MessageService uses
+- Rewriting storage to signed URLs / private buckets (unless you later expand the mission)
+- Full AWS IAM deep-dive beyond what this module uses
+- Building a virus scanner

@@ -49,7 +49,6 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER);
 
         when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.PET_GALLERY))).thenReturn("image/jpeg");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 10_000_000L));
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
         when(mediaRepository.save(any())).thenAnswer(invocation -> {
@@ -59,7 +58,7 @@ class CloudServiceTest {
             }
             return saved;
         });
-        when(mediaService.resolveUrls(any())).thenReturn(List.of("http://cdn/image/photo.jpg"));
+        when(mediaService.resolveUrl(any())).thenReturn("http://cdn/image/photo.jpg");
 
         List<MediaUploadResponseDTO> responses = cloudService.uploadFiles(
                 List.of(file), userId, MediaPurpose.PET_GALLERY);
@@ -67,7 +66,12 @@ class CloudServiceTest {
         assertEquals(1, responses.size());
         assertNotNull(responses.get(0).getMediaId());
         assertEquals("http://cdn/image/photo.jpg", responses.get(0).getUrl());
-        verify(s3Client).putObject(eq("bucket"), anyString(), any(), any());
+        verify(mediaService).assertContentTypeAllowed(MediaPurpose.PET_GALLERY, "image/jpeg");
+        verify(s3Client).putObject(
+                eq("bucket"),
+                eq("pet_gallery/" + responses.get(0).getMediaId() + ".jpg"),
+                any(),
+                any());
     }
 
     @Test
@@ -89,7 +93,6 @@ class CloudServiceTest {
         MockMultipartFile file = new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER);
 
         when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
-        when(mediaService.validateUpload(any(), eq(MediaPurpose.PET_GALLERY))).thenReturn("image/jpeg");
         when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 10_000_000L));
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
         when(mediaRepository.save(any())).thenAnswer(invocation -> {
@@ -99,7 +102,7 @@ class CloudServiceTest {
             }
             return saved;
         });
-        when(mediaService.resolveUrls(any())).thenReturn(List.of("http://cdn/image/photo.jpg"));
+        when(mediaService.resolveUrl(any())).thenReturn("http://cdn/image/photo.jpg");
 
         List<MediaUploadResponseDTO> responses = cloudService.uploadFiles(
                 List.of(empty, file), userId, MediaPurpose.PET_GALLERY);
@@ -113,6 +116,7 @@ class CloudServiceTest {
         UUID mediaId = UUID.randomUUID();
         Media media = Media.builder().mediaId(mediaId).userId(ownerId).key("image/key").build();
         when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaService.isReferenced(mediaId)).thenReturn(false);
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
 
         assertDoesNotThrow(() -> cloudService.deleteFiles(List.of(mediaId), ownerId, false));
@@ -137,10 +141,25 @@ class CloudServiceTest {
         UUID mediaId = UUID.randomUUID();
         Media media = Media.builder().mediaId(mediaId).userId(UUID.randomUUID()).key("image/key").build();
         when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaService.isReferenced(mediaId)).thenReturn(false);
         when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
 
         assertDoesNotThrow(() -> cloudService.deleteFiles(List.of(mediaId), null, true));
         verify(mediaRepository).delete(media);
+    }
+
+    @Test
+    void deleteFiles_stillReferenced_throwsWithoutDelete() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Media media = Media.builder().mediaId(mediaId).userId(ownerId).key("image/key").build();
+        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaService.isReferenced(mediaId)).thenReturn(true);
+
+        assertThrows(InvalidMediaFile.class,
+                () -> cloudService.deleteFiles(List.of(mediaId), ownerId, false));
+        verify(mediaRepository, never()).delete(any());
+        verify(s3Client, never()).deleteObject(anyString(), anyString());
     }
 
     @Test
@@ -149,5 +168,63 @@ class CloudServiceTest {
         when(mediaRepository.findById(mediaId)).thenReturn(Optional.empty());
         assertThrows(MediaNotFound.class,
                 () -> cloudService.deleteFiles(List.of(mediaId), UUID.randomUUID(), false));
+    }
+
+    @Test
+    void uploadFiles_oversizeImage_throwsWithoutS3Put() throws IOException {
+        UUID userId = UUID.randomUUID();
+        byte[] big = new byte[200];
+        System.arraycopy(JPEG_HEADER, 0, big, 0, JPEG_HEADER.length);
+        MockMultipartFile file = new MockMultipartFile("files", "big.jpg", "image/jpeg", big);
+
+        when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
+        when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 100L));
+
+        assertThrows(InvalidMediaFile.class,
+                () -> cloudService.uploadFiles(List.of(file), userId, MediaPurpose.PET_GALLERY));
+        verify(mediaRepository, never()).save(any());
+        verifyNoInteractions(s3Client);
+    }
+
+    @Test
+    void uploadFiles_oversizePdf_throwsWithoutS3Put() throws IOException {
+        UUID userId = UUID.randomUUID();
+        byte[] big = new byte[200];
+        big[0] = 0x25;
+        big[1] = 0x50;
+        big[2] = 0x44;
+        big[3] = 0x46;
+        MockMultipartFile file = new MockMultipartFile("files", "big.pdf", "application/pdf", big);
+
+        when(mediaService.maxAttachCount(MediaPurpose.VACCINE_RECORD)).thenReturn(3);
+        when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("application-pdf", 100L));
+
+        assertThrows(InvalidMediaFile.class,
+                () -> cloudService.uploadFiles(List.of(file), userId, MediaPurpose.VACCINE_RECORD));
+        verifyNoInteractions(s3Client);
+    }
+
+    @Test
+    void uploadFiles_s3PutFails_propagates() throws IOException {
+        UUID userId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("files", "photo.jpg", "image/jpeg", JPEG_HEADER);
+
+        when(mediaService.maxAttachCount(MediaPurpose.PET_GALLERY)).thenReturn(5);
+        when(cloudStorageConfig.getMaxSize()).thenReturn(Map.of("image", 10_000_000L));
+        when(cloudStorageConfig.getBucketName()).thenReturn("bucket");
+        when(mediaRepository.save(any())).thenAnswer(invocation -> {
+            Media saved = invocation.getArgument(0);
+            if (saved.getMediaId() == null) {
+                saved.setMediaId(UUID.randomUUID());
+            }
+            return saved;
+        });
+        when(s3Client.putObject(anyString(), anyString(), any(), any()))
+                .thenThrow(new RuntimeException("s3 down"));
+
+        assertThrows(RuntimeException.class,
+                () -> cloudService.uploadFiles(List.of(file), userId, MediaPurpose.PET_GALLERY));
+        verify(mediaRepository, atLeastOnce()).save(any());
+        verify(mediaService, never()).resolveUrl(any());
     }
 }
