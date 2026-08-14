@@ -13,8 +13,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-      - ./init-db-dev.sql:/docker-entrypoint-initdb.d/init-db-dev.sql
-      - ./init-db-staging.sql:/docker-entrypoint-initdb.d/init-db-staging.sql
     networks:
       - app-network
 
