@@ -4,6 +4,7 @@ import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.dto.email.EmailDTO;
+import com.example.fauna.user.model.dto.email.EmailRequestDTO;
 import com.example.fauna.user.model.dto.login.LoginUserDTO;
 import com.example.fauna.user.model.dto.login.LogoutDTO;
 import com.example.fauna.user.model.dto.otp.OTPValidationDTO;
@@ -30,6 +31,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -99,6 +102,8 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated());
+
+        verify(emailService).sendEmail(any(EmailRequestDTO.class));
     }
 
     @Test

@@ -104,6 +104,28 @@ public class UserSecurityIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void blockedUser_reusingExistingAccessToken_returns401() throws Exception {
+        Admin admin = TestDataUtil.createAdmin("tokenBlockAdmin");
+        adminService.saveAdmin(admin);
+        String adminToken = obtainAdminToken(admin.getUsername(), DEFAULT_PASSWORD);
+
+        User target = createVerifiedUser("tokenBlockTarget");
+        String existingToken = obtainAccessToken(target.getEmail(), DEFAULT_PASSWORD);
+
+        SystemBlockUserDTO dto = new SystemBlockUserDTO();
+        dto.setEmail(target.getEmail());
+        mockMvc.perform(post("/api/user/auth/block")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/user/auth/users")
+                        .header("Authorization", existingToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void user_refreshToken_returnsNewAccessToken() throws Exception {
         User u = createVerifiedUser("refreshuser");
         String loginPayload = objectMapper.writeValueAsString(Map.of(
