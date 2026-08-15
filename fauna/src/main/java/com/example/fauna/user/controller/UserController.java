@@ -233,7 +233,7 @@ public class UserController {
             requesterId = userPrincipal.getUserId();
         }
         Page<UserProfileDTO> users = userService.getSuggestedUsers(requesterId, page, size);
-        return users.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(users);
+        return ResponseEntity.ok(users);
     }
 
     @Operation(summary = "Get users by username prefix")

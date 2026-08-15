@@ -38,9 +38,6 @@ public interface FollowRepository extends JpaRepository<Follow, UUID> {
     @Query("SELECT f.followedId FROM Follow f WHERE f.followerId = :followerUserId")
     List<UUID> findFollowedIdsByFollowerId(@Param("followerUserId") UUID followerUserId);
 
-    @Query("SELECT f.followerId FROM Follow f WHERE f.followedId = :followedUserId")
-    List<UUID> findFollowerIdsByFollowedId(@Param("followedUserId") UUID followedUserId);
-
     @Query("SELECT f.followedId FROM Follow f WHERE f.followerId = :followerId AND f.followedId IN :followedIds")
     Set<UUID> findFollowedIdsAmong(@Param("followerId") UUID followerId, @Param("followedIds") Collection<UUID> followedIds);
 

@@ -15,8 +15,6 @@ public interface ISocialService {
 
     FollowDTO followUser(UUID followerId, UUID followedId);
 
-    boolean isBlockingExists(UUID userId1, UUID userId2);
-
     boolean isFollowingExists(UUID follower, UUID followed);
 
     Page<FollowDTO> getFollowing(UUID userId, int page, int size, String sortBy, String direction);

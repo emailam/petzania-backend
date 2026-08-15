@@ -9,20 +9,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface BlockRepository extends JpaRepository<Block, UUID> {
     boolean existsByBlockerIdAndBlockedId(UUID blockerId, UUID blockedId);
 
-    void deleteByBlockerIdAndBlockedId(UUID blockerId, UUID blockedId);
-
     Optional<Block> findByBlockerIdAndBlockedId(UUID blockerId, UUID blockedId);
-
-    List<Block> findByBlockerId(UUID blockerId);
-
-    List<Block> findByBlockedId(UUID blockedId);
 
     Page<Block> findByBlockerId(UUID blockerId, Pageable pageable);
 

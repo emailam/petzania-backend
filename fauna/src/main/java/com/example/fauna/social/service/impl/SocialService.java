@@ -6,7 +6,9 @@ import com.example.fauna.social.model.dto.BlockDTO;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.model.dto.FollowDTO;
 import com.example.fauna.social.model.exception.*;
+import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
+import com.example.fauna.partner.service.impl.PartnerFeedCache;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.social.service.contract.ISocialConversionService;
@@ -35,20 +37,18 @@ public class SocialService implements ISocialService {
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
     private final FollowRepository followRepository;
+    private final PetMatchRepository matchRepository;
     private final PetPartnerRequestRepository partnerRequestRepository;
+    private final PartnerFeedCache partnerFeedCache;
     private final BlockGuard blockGuard;
     private final ISocialConversionService socialConversionService;
     private final NotificationPublisher notificationPublisher;
     private final IUserService userService;
 
-    public void validateSelfOperation(UUID senderId, UUID receiverId) {
+    private void validateSelfOperation(UUID senderId, UUID receiverId) {
         if (senderId.equals(receiverId)) {
             throw new InvalidOperation("Cannot perform this action on yourself");
         }
-    }
-
-    public void validateBlockRelationship(UUID userId1, UUID userId2) {
-        blockGuard.assertNotBlocked(userId1, userId2);
     }
 
     @Override
@@ -73,11 +73,8 @@ public class SocialService implements ISocialService {
             followRepository.deleteByFollowerIdAndFollowedId(blockedId, blockerId);
         }
         partnerRequestRepository.cancelPendingBetweenOwners(blockerId, blockedId);
-    }
-
-    @Override
-    public boolean isBlockingExists(UUID userId1, UUID userId2) {
-        return blockGuard.isBlockedEitherWay(userId1, userId2);
+        matchRepository.endActiveMatchesBetweenOwners(blockerId, blockedId, Instant.now());
+        partnerFeedCache.evictAll();
     }
 
     @Override
@@ -111,9 +108,9 @@ public class SocialService implements ISocialService {
     public FollowDTO followUser(UUID followerId, UUID followedId) {
         validateSelfOperation(followerId, followedId);
         User follower = userService.getUser(followerId);
-        User followed = userService.getUser(followedId);
+        userService.getUser(followedId);
 
-        validateBlockRelationship(followerId, followedId);
+        blockGuard.assertNotBlocked(followerId, followedId);
         validateExistingFollow(followerId, followedId);
 
         Follow newFollow;
@@ -144,8 +141,8 @@ public class SocialService implements ISocialService {
     @Override
     public BlockDTO blockUser(UUID blockerId, UUID blockedId) {
         validateSelfOperation(blockerId, blockedId);
-        User blocker = userService.getUser(blockerId);
-        User blocked = userService.getUser(blockedId);
+        userService.getUser(blockerId);
+        userService.getUser(blockedId);
 
         if (blockRepository.existsByBlockerIdAndBlockedId(blockerId, blockedId)) {
             throw new SocialBlockingAlreadyExist("Blocking Already Exist");
@@ -166,9 +163,7 @@ public class SocialService implements ISocialService {
                     .build());
         }
 
-        BlockDTO blockDTO = socialConversionService.mapToBlockDTO(block);
-
-        return blockDTO;
+        return socialConversionService.mapToBlockDTO(block);
     }
 
     @Override
@@ -177,6 +172,7 @@ public class SocialService implements ISocialService {
                 .orElseThrow(() -> new SocialBlockingDoesNotExist("Block relationship not found"));
 
         blockRepository.delete(block);
+        partnerFeedCache.evictAll();
     }
 
     @Override

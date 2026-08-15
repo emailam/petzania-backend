@@ -73,7 +73,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
                 "/api/payment/create",
                 "/api/payment/refund",
                 "/api/notifications",
-                "/api/friends/suggested",
+                "/api/friends/get-blocked-users",
                 "/api/cloud/files"
         })
         void protectedPath_withoutAuth_returns401(String path) throws Exception {
@@ -191,6 +191,27 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
 
             mockMvc.perform(get("/api/partner/feed").header(HttpHeaders.AUTHORIZATION, token))
                     .andExpect(clearedSecurityFilterChain());
+        }
+
+        @Test
+        void userJwt_canPassSocialSecurityGate() throws Exception {
+            var user = userService.saveUser(TestDataUtil.createTestUser("secsocialuser"));
+            String token = obtainAccessToken(user.getEmail(), DEFAULT_PASSWORD);
+
+            mockMvc.perform(get("/api/friends/get-number-of-following/{userId}", user.getUserId())
+                            .header(HttpHeaders.AUTHORIZATION, token))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        void adminJwt_canPassSocialSecurityGate() throws Exception {
+            var target = userService.saveUser(TestDataUtil.createTestUser("secsocialtarget"));
+            var admin = adminService.saveAdmin(TestDataUtil.createAdmin("secsocialadmin"));
+            String token = obtainAdminToken(admin.getUsername(), DEFAULT_PASSWORD);
+
+            mockMvc.perform(get("/api/friends/get-number-of-following/{userId}", target.getUserId())
+                            .header(HttpHeaders.AUTHORIZATION, token))
+                    .andExpect(status().isOk());
         }
 
         @Test

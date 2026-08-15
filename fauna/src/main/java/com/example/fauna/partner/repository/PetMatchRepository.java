@@ -26,6 +26,23 @@ public interface PetMatchRepository extends JpaRepository<PetMatch, UUID> {
             """)
     int endActiveMatchesForPets(@Param("petIds") Collection<UUID> petIds, @Param("now") Instant now);
 
+    /** Ends active matches whose two pet owners are the two users in either direction. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE pet_matches AS m
+            SET ended_at = :now
+            FROM pets AS pet_a, pets AS pet_b
+            WHERE m.ended_at IS NULL
+              AND m.pet_a_id = pet_a.pet_id
+              AND m.pet_b_id = pet_b.pet_id
+              AND ((pet_a.user_id = :ownerA AND pet_b.user_id = :ownerB)
+                OR (pet_a.user_id = :ownerB AND pet_b.user_id = :ownerA))
+            """, nativeQuery = true)
+    int endActiveMatchesBetweenOwners(
+            @Param("ownerA") UUID ownerA,
+            @Param("ownerB") UUID ownerB,
+            @Param("now") Instant now);
+
     @Query("""
             SELECT m FROM PetMatch m
             WHERE m.endedAt IS NULL

@@ -82,7 +82,8 @@ public class UserConversionService implements IUserConversionService {
         return ConciseUserDTO.builder()
                 .userId(user.getUserId())
                 .username(user.getUsername())
-                .email(user.getEmail())
+                .name(user.getName())
+                .profilePictureURL(mediaService.resolveUrl(user.getProfilePictureMediaId()))
                 .build();
     }
 }
