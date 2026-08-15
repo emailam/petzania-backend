@@ -479,33 +479,6 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void getUsers_returnsUsers() throws Exception {
-        User userA = createUser("userA");
-        createUser("userB");
-        authAs(userA);
-
-        mockMvc.perform(get("/api/user/auth/users")
-                        .param("page", "0")
-                        .param("size", "10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(2));
-    }
-
-    @Test
-    void getUsers_excludesBlockedUsers() throws Exception {
-        User userA = createUser("userA");
-        User userB = createUser("userB");
-        blockRepository.save(TestDataUtil.block(userA.getUserId(), userB.getUserId()));
-        authAs(userA);
-
-        mockMvc.perform(get("/api/user/auth/users")
-                        .param("page", "0")
-                        .param("size", "10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[?(@.userId == '" + userB.getUserId() + "')]").doesNotExist());
-    }
-
-    @Test
     void getUsersByPrefix_returnsMatching() throws Exception {
         User userA = createUser("testUserA");
         createUser("testUserB");
@@ -612,7 +585,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isNotFound());
     }
 
-    // ---------- block / unblock / delete-all ----------
+    // ---------- block / unblock ----------
 
     @Test
     void blockUser_existing_returnsOk() throws Exception {
@@ -652,12 +625,4 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk());
     }
 
-    @Test
-    void deleteAllUsers_returnsOk() throws Exception {
-        createUser("userA");
-        createUser("userB");
-
-        mockMvc.perform(delete("/api/user/auth/delete-all"))
-                .andExpect(status().isOk());
-    }
 }

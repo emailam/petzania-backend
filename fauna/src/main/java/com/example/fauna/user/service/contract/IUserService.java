@@ -29,7 +29,6 @@ public interface IUserService {
     void sendDeactivationMessage(String email);
 
     ProfilePictureDTO getProfilePictureURLByUserId(UUID requesterId, UUID userId);
-    Page<UserProfileDTO> getUsers(UUID requesterId, int page, int size, String sortBy, String direction);
 
     Page<UserProfileDTO> getUsersByPrefixUsername(UUID requesterId, int page, int size, String sortBy, String direction, String prefix);
 
@@ -60,8 +59,6 @@ public interface IUserService {
     void unblockUser(SystemBlockUserDTO systemBlockUserDTO);
 
     void changePassword(ChangePasswordDTO changePasswordDTO);
-
-    void deleteAll();
 
     void verifyCode(OTPValidationDTO otpValidationDTO);
 

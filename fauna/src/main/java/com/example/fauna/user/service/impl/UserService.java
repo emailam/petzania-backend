@@ -102,15 +102,6 @@ public class UserService implements IUserService {
     }
 
     @Override
-    public Page<UserProfileDTO> getUsers(UUID requesterId, int page, int size, String sortBy, String direction) {
-        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
-
-        return userRepository.findAllExcludingBlocked(requesterId, pageable)
-                .map(converter::mapToUserProfileDto);
-    }
-
-    @Override
     public Page<UserProfileDTO> getUsersByPrefixUsername(UUID requesterId, int page, int size, String sortBy, String direction, String prefix) {
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
@@ -368,13 +359,6 @@ public class UserService implements IUserService {
         }
         user.setPassword(passwordEncoder.encode(changePasswordDTO.getNewPassword()));
         userRepository.save(user);
-    }
-
-    @Override
-    public void deleteAll() {
-        List<User> users = userRepository.findAll();
-        users.forEach(user -> userDeletionOrchestrator.softDeleteUserData(user.getUserId()));
-        userRepository.deleteAll();
     }
 
     @Override

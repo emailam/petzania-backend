@@ -62,9 +62,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/payment/create").hasRole("USER")
                         .requestMatchers("/api/payment/refund").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/user/auth/block",
-                                "/api/user/auth/unblock",
-                                "/api/user/auth/delete-all").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers("/api/user/auth/delete", "/api/user/auth/users").hasAnyRole("ADMIN", "USER", "SUPER_ADMIN")
+                                "/api/user/auth/unblock").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers("/api/user/auth/delete").hasAnyRole("ADMIN", "USER", "SUPER_ADMIN")
                         .requestMatchers("/api/partner/**", "/api/activities/**").hasRole("USER")
                         .requestMatchers("/api/payment/**").authenticated()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")

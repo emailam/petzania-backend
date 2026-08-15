@@ -624,15 +624,6 @@ class UserServiceTest {
     }
 
     @Test
-    void getUsers_success() {
-        UUID requesterId = UUID.randomUUID();
-        List<User> users = List.of(new User());
-        when(userRepository.findAllExcludingBlocked(eq(requesterId), any())).thenReturn(new PageImpl<>(users));
-        when(converter.mapToUserProfileDto(any(User.class))).thenReturn(new UserProfileDTO());
-        assertNotNull(userService.getUsers(requesterId, 0, 10, "username", "asc"));
-    }
-
-    @Test
     void getUsersByPrefixUsername_success() {
         UUID requesterId = UUID.randomUUID();
         List<User> users = List.of(new User());
@@ -661,19 +652,6 @@ class UserServiceTest {
         UUID userId = UUID.randomUUID();
         when(blockRepository.existsByBlockerIdAndBlockedId(requesterId, userId)).thenReturn(true);
         assertThrows(UserAccessDenied.class, () -> userService.getProfilePictureURLByUserId(requesterId, userId));
-    }
-
-    @Test
-    void deleteAll_success() {
-        UUID userId = UUID.randomUUID();
-        User user = new User();
-        user.setUserId(userId);
-        user.setUsername("user");
-        user.setEmail("user@test.com");
-        when(userRepository.findAll()).thenReturn(List.of(user));
-        doNothing().when(userRepository).deleteAll();
-        assertDoesNotThrow(() -> userService.deleteAll());
-        verify(userDeletionOrchestrator).softDeleteUserData(userId);
     }
 
     @Test

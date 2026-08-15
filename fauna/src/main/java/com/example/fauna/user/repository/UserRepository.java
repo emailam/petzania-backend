@@ -14,15 +14,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmailIgnoreCase(String email);
 
     @Query("SELECT u FROM User u WHERE " +
-            "NOT EXISTS (" +
-            "    SELECT b FROM Block b WHERE " +
-            "    (b.blockerId = :currentUserId AND b.blockedId = u.userId) " +
-            "    OR (b.blockerId = u.userId AND b.blockedId = :currentUserId)" +
-            ")")
-    Page<User> findAllExcludingBlocked(@Param("currentUserId") UUID currentUserId, Pageable pageable);
-
-
-    @Query("SELECT u FROM User u WHERE " +
             "LOWER(u.username) LIKE LOWER(CONCAT(:prefix, '%')) " +
             "AND NOT EXISTS (" +
             "    SELECT b FROM Block b WHERE " +
