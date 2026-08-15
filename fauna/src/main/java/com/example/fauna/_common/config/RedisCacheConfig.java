@@ -46,8 +46,7 @@ public class RedisCacheConfig {
         return RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(ttl)
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(redisSerializer()))
-                .disableCachingNullValues()
-                .disableKeyPrefix();
+                .disableCachingNullValues();
     }
 
     private static GenericJackson2JsonRedisSerializer redisSerializer() {
