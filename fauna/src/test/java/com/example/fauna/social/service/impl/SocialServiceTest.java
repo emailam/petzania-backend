@@ -10,6 +10,8 @@ import com.example.fauna.social.model.exception.FollowingDoesNotExist;
 import com.example.fauna.social.model.exception.SocialBlockingAlreadyExist;
 import com.example.fauna.social.model.exception.SocialBlockingDoesNotExist;
 import com.example.fauna.social.model.exception.SocialBlockingExist;
+import com.example.fauna.partner.repository.PetMatchRepository;
+import com.example.fauna.partner.service.impl.PartnerFeedCache;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
@@ -27,6 +29,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,7 +55,11 @@ class SocialServiceTest {
     @Mock
     private FollowRepository followRepository;
     @Mock
+    private PetMatchRepository matchRepository;
+    @Mock
     private PetPartnerRequestRepository partnerRequestRepository;
+    @Mock
+    private PartnerFeedCache partnerFeedCache;
     @Mock
     private BlockGuard blockGuard;
     @Mock
@@ -172,6 +179,8 @@ class SocialServiceTest {
         assertNotNull(result);
         verify(blockRepository, times(1)).save(any());
         verify(partnerRequestRepository).cancelPendingBetweenOwners(blockerId, blockedId);
+        verify(matchRepository).endActiveMatchesBetweenOwners(eq(blockerId), eq(blockedId), any(Instant.class));
+        verify(partnerFeedCache).evictAll();
     }
 
     @Test
@@ -197,6 +206,7 @@ class SocialServiceTest {
 
         assertDoesNotThrow(() -> socialService.unblockUser(blockerId, blockedId));
         verify(blockRepository, times(1)).delete(block);
+        verify(partnerFeedCache).evictAll();
     }
 
     @Test

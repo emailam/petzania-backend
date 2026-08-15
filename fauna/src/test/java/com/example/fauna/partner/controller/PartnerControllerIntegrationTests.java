@@ -84,6 +84,17 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
         petMatchRepository.save(PetMatch.builder().petAId(a).petBId(b).build());
     }
 
+    private UUID createPartnerRequest(User sender, Pet fromPet, Pet toPet) throws Exception {
+        authAs(sender);
+        String response = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(fromPet.getPetId(), toPet.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(objectMapper.readTree(response).get("requestId").asText());
+    }
+
     // ---------- single-pet gate (no partner profile) ----------
 
     @Test
@@ -538,27 +549,31 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void block_cancelsPendingPartnerRequest() throws Exception {
+    void block_cancelsOnlyPendingPartnerRequestsBetweenOwners() throws Exception {
         User u1 = createUser("blockowner1", 30.0, 31.0);
-        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
         User u2 = createUser("blockowner2", 30.1, 31.1);
-        Pet p2 = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        User u3 = createUser("blockowner3", 30.2, 31.2);
+
+        Pet u1Male = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        Pet u1Female = createPet(u1.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        Pet u1OtherMale = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Poodle");
+        Pet u2Female = createPet(u2.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Labrador");
+        Pet u2Male = createPet(u2.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
+        Pet u3Female = createPet(u3.getUserId(), PetSpecies.DOG, Gender.FEMALE, "Poodle");
+
+        UUID u1ToU2 = createPartnerRequest(u1, u1Male, u2Female);
+        UUID u2ToU1 = createPartnerRequest(u2, u2Male, u1Female);
+        UUID unrelated = createPartnerRequest(u1, u1OtherMale, u3Female);
 
         authAs(u1);
-        mockMvc.perform(post("/api/partner/requests")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
-                .andExpect(status().isCreated());
-        assertEquals(1, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
-
         mockMvc.perform(post("/api/friends/block/{userId}", u2.getUserId()))
                 .andExpect(status().isCreated());
 
-        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
-        assertEquals(1, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.CANCELLED).size());
+        assertEquals(PartnerRequestStatus.CANCELLED,
+                requestRepository.findById(u1ToU2).orElseThrow().getStatus());
+        assertEquals(PartnerRequestStatus.CANCELLED,
+                requestRepository.findById(u2ToU1).orElseThrow().getStatus());
+        assertEquals(PartnerRequestStatus.PENDING,
+                requestRepository.findById(unrelated).orElseThrow().getStatus());
     }
 }

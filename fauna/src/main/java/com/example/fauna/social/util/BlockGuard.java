@@ -13,7 +13,7 @@ public class BlockGuard {
 
     private final BlockRepository blockRepository;
 
-    public boolean isBlockedEitherWay(UUID userA, UUID userB) {
+    private boolean isBlockedEitherWay(UUID userA, UUID userB) {
         if (userA == null || userB == null || userA.equals(userB)) {
             return false;
         }

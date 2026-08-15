@@ -14,5 +14,6 @@ import java.util.UUID;
 public class ConciseUserDTO {
     private UUID userId;
     private String username;
-    private String email;
+    private String name;
+    private String profilePictureURL;
 }

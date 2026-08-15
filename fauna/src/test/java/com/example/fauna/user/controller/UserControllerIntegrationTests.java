@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,6 +73,17 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andReturn();
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
         return json.get("tokenDTO").get("refreshToken").asText();
+    }
+
+    @Test
+    void getSuggestedUsers_whenEmpty_returnsOkWithEmptyPage() throws Exception {
+        User user = createUser("suggestedEmptyUser");
+        authAs(user);
+
+        mockMvc.perform(get("/api/user/auth/suggested"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     // ---------- signup ----------

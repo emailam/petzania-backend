@@ -11,10 +11,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,46 +27,40 @@ class BlockGuardTest {
     private final UUID b = UUID.randomUUID();
 
     @Test
-    void isBlockedEitherWay_forwardBlock_true() {
+    void assertNotBlocked_forwardBlock_throws() {
         when(blockRepository.existsByBlockerIdAndBlockedId(a, b)).thenReturn(true);
-        assertTrue(blockGuard.isBlockedEitherWay(a, b));
+
+        assertThrows(SocialBlockingExist.class, () -> blockGuard.assertNotBlocked(a, b));
+
+        verify(blockRepository, never()).existsByBlockerIdAndBlockedId(b, a);
     }
 
     @Test
-    void isBlockedEitherWay_reverseBlock_true() {
+    void assertNotBlocked_reverseBlock_throws() {
         when(blockRepository.existsByBlockerIdAndBlockedId(a, b)).thenReturn(false);
         when(blockRepository.existsByBlockerIdAndBlockedId(b, a)).thenReturn(true);
-        assertTrue(blockGuard.isBlockedEitherWay(a, b));
-    }
 
-    @Test
-    void isBlockedEitherWay_noBlock_false() {
-        when(blockRepository.existsByBlockerIdAndBlockedId(a, b)).thenReturn(false);
-        when(blockRepository.existsByBlockerIdAndBlockedId(b, a)).thenReturn(false);
-        assertFalse(blockGuard.isBlockedEitherWay(a, b));
-    }
-
-    @Test
-    void isBlockedEitherWay_sameUser_shortCircuitsToFalse() {
-        assertFalse(blockGuard.isBlockedEitherWay(a, a));
-    }
-
-    @Test
-    void isBlockedEitherWay_nullUser_false() {
-        assertFalse(blockGuard.isBlockedEitherWay(a, null));
-        assertFalse(blockGuard.isBlockedEitherWay(null, b));
-    }
-
-    @Test
-    void assertNotBlocked_whenBlocked_throws() {
-        when(blockRepository.existsByBlockerIdAndBlockedId(a, b)).thenReturn(true);
         assertThrows(SocialBlockingExist.class, () -> blockGuard.assertNotBlocked(a, b));
     }
 
     @Test
-    void assertNotBlocked_whenNotBlocked_passes() {
-        lenient().when(blockRepository.existsByBlockerIdAndBlockedId(a, b)).thenReturn(false);
-        lenient().when(blockRepository.existsByBlockerIdAndBlockedId(b, a)).thenReturn(false);
+    void assertNotBlocked_noBlock_passes() {
+        when(blockRepository.existsByBlockerIdAndBlockedId(a, b)).thenReturn(false);
+        when(blockRepository.existsByBlockerIdAndBlockedId(b, a)).thenReturn(false);
+
         assertDoesNotThrow(() -> blockGuard.assertNotBlocked(a, b));
+    }
+
+    @Test
+    void assertNotBlocked_sameUser_passesWithoutRepositoryLookup() {
+        assertDoesNotThrow(() -> blockGuard.assertNotBlocked(a, a));
+        verifyNoInteractions(blockRepository);
+    }
+
+    @Test
+    void assertNotBlocked_nullUser_passesWithoutRepositoryLookup() {
+        assertDoesNotThrow(() -> blockGuard.assertNotBlocked(a, null));
+        assertDoesNotThrow(() -> blockGuard.assertNotBlocked(null, b));
+        verifyNoInteractions(blockRepository);
     }
 }

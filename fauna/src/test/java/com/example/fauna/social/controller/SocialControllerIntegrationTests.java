@@ -1,5 +1,14 @@
 package com.example.fauna.social.controller;
 
+import com.example.fauna.cloud.model.entity.Media;
+import com.example.fauna.cloud.model.enums.MediaPurpose;
+import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.partner.model.entity.PetMatch;
+import com.example.fauna.partner.repository.PetMatchRepository;
+import com.example.fauna.pet.model.entity.Pet;
+import com.example.fauna.pet.model.enums.Gender;
+import com.example.fauna.pet.model.enums.PetSpecies;
+import com.example.fauna.pet.service.contract.IPetService;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.social.repository.FollowRepository;
 import com.example.fauna.social.service.contract.ISocialService;
@@ -12,11 +21,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Instant;
+import java.util.UUID;
+
+import static com.example.fauna._common.constant.CommonConstants.PARTNER_FEED_CACHE_NAME;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -32,6 +50,14 @@ public class SocialControllerIntegrationTests extends IntegrationTestBase {
     private FollowRepository followRepository;
     @Autowired
     private ISocialService friendService;
+    @Autowired
+    private MediaRepository mediaRepository;
+    @Autowired
+    private IPetService petService;
+    @Autowired
+    private PetMatchRepository matchRepository;
+    @Autowired
+    private CacheManager cacheManager;
 
     private User userA;
     private User userB;
@@ -71,36 +97,32 @@ public class SocialControllerIntegrationTests extends IntegrationTestBase {
         }
     }
 
-    @Test
-    void checkIsBlockingExists_ShouldSuccess() throws Exception {
-        blockRepository.save(TestDataUtil.block(userA.getUserId(), userB.getUserId()));
-
-        mockMvc.perform(get("/api/friends/is-blocking-exists/{id}", userB.getUserId()))
-                .andExpect(status().isOk())
-                .andExpect(content().string("true"));
-
-        blockRepository.save(TestDataUtil.block(userB.getUserId(), userA.getUserId()));
-
-        mockMvc.perform(get("/api/friends/is-blocking-exists/{id}", userB.getUserId()))
-                .andExpect(status().isOk())
-                .andExpect(content().string("true"));
+    private Media attachProfilePicture(User user) {
+        Media media = mediaRepository.save(Media.builder()
+                .userId(user.getUserId())
+                .key("profile_picture/" + UUID.randomUUID() + ".jpg")
+                .type("image/jpeg")
+                .format("jpg")
+                .purpose(MediaPurpose.PROFILE_PICTURE)
+                .fileSizeBytes(1024)
+                .uploadedAt(Instant.now())
+                .build());
+        user.setProfilePictureMediaId(media.getMediaId());
+        userRepository.save(user);
+        return media;
     }
 
-    @Test
-    void checkIsBlockingExists_ShouldFail() throws Exception {
-        mockMvc.perform(get("/api/friends/is-blocking-exists/{id}", userB.getUserId()))
-                .andExpect(status().isOk())
-                .andExpect(content().string("false"));
+    private Pet createPet(User owner, String name, Gender gender) {
+        return petService.savePet(TestDataUtil.createTestPet(
+                owner.getUserId(), name, PetSpecies.DOG, gender, 24));
+    }
 
-        mockMvc.perform(post("/api/friends/block/{userId}", userB.getUserId()))
-                .andExpect(status().isCreated());
-
-        mockMvc.perform(put("/api/friends/unblock/{userId}", userB.getUserId()))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/api/friends/is-blocking-exists/{id}", userB.getUserId()))
-                .andExpect(status().isOk())
-                .andExpect(content().string("false"));
+    private PetMatch createMatch(Pet first, Pet second) {
+        UUID petAId = first.getPetId().compareTo(second.getPetId()) <= 0
+                ? first.getPetId() : second.getPetId();
+        UUID petBId = first.getPetId().compareTo(second.getPetId()) <= 0
+                ? second.getPetId() : first.getPetId();
+        return matchRepository.save(PetMatch.builder().petAId(petAId).petBId(petBId).build());
     }
 
     @Test
@@ -146,6 +168,12 @@ public class SocialControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void blockSelf_ShouldFail() throws Exception {
+        mockMvc.perform(post("/api/friends/block/{userId}", userA.getUserId()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void blockUser_WhenFollowing_ShouldCleanupFollows() throws Exception {
         friendService.followUser(userA.getUserId(), userB.getUserId());
         friendService.followUser(userB.getUserId(), userA.getUserId());
@@ -160,10 +188,18 @@ public class SocialControllerIntegrationTests extends IntegrationTestBase {
 
     @Test
     void followUser_Success() throws Exception {
+        Media profilePicture = attachProfilePicture(userB);
+
         mockMvc.perform(post("/api/friends/follow/{userId}", userB.getUserId()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.follower.userId").value(userA.getUserId().toString()))
-                .andExpect(jsonPath("$.followed.userId").value(userB.getUserId().toString()));
+                .andExpect(jsonPath("$.follower.name").value(userA.getName()))
+                .andExpect(jsonPath("$.follower.email").doesNotExist())
+                .andExpect(jsonPath("$.followed.userId").value(userB.getUserId().toString()))
+                .andExpect(jsonPath("$.followed.name").value(userB.getName()))
+                .andExpect(jsonPath("$.followed.profilePictureURL")
+                        .value("https://cdn.test/" + profilePicture.getKey()))
+                .andExpect(jsonPath("$.followed.email").doesNotExist());
 
         assertTrue(followRepository.existsByFollowerIdAndFollowedId(userA.getUserId(), userB.getUserId()));
     }
@@ -177,13 +213,124 @@ public class SocialControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void followUser_WhenAlreadyFollowing_ShouldFail() throws Exception {
+        mockMvc.perform(post("/api/friends/follow/{userId}", userB.getUserId()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/friends/follow/{userId}", userB.getUserId()))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void followAndBlock_WhenTargetDoesNotExist_ReturnNotFound() throws Exception {
+        UUID missingUserId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/friends/follow/{userId}", missingUserId))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/friends/block/{userId}", missingUserId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void unfollowUser_Success() throws Exception {
         friendService.followUser(userA.getUserId(), userB.getUserId());
 
         mockMvc.perform(put("/api/friends/unfollow/{userId}", userB.getUserId()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
 
         assertFalse(followRepository.existsByFollowerIdAndFollowedId(userA.getUserId(), userB.getUserId()));
+    }
+
+    @Test
+    void unblockUser_SuccessReturnsEmptyNoContent() throws Exception {
+        friendService.blockUser(userA.getUserId(), userB.getUserId());
+        Cache partnerFeedCache = cacheManager.getCache(PARTNER_FEED_CACHE_NAME);
+        assertNotNull(partnerFeedCache);
+        partnerFeedCache.put("social-unblock-sentinel", "cached");
+
+        mockMvc.perform(put("/api/friends/unblock/{userId}", userB.getUserId()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        assertFalse(blockRepository.existsByBlockerIdAndBlockedId(userA.getUserId(), userB.getUserId()));
+        assertNull(partnerFeedCache.get("social-unblock-sentinel"));
+    }
+
+    @Test
+    void unfollowAndUnblock_WhenRelationshipDoesNotExist_ReturnNotFound() throws Exception {
+        mockMvc.perform(put("/api/friends/unfollow/{userId}", userB.getUserId()))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/friends/unblock/{userId}", userB.getUserId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unfollowThenFollow_restoresSingleRelationship() throws Exception {
+        mockMvc.perform(post("/api/friends/follow/{userId}", userB.getUserId()))
+                .andExpect(status().isCreated());
+        mockMvc.perform(put("/api/friends/unfollow/{userId}", userB.getUserId()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/friends/follow/{userId}", userB.getUserId()))
+                .andExpect(status().isCreated());
+
+        assertTrue(followRepository.existsByFollowerIdAndFollowedId(userA.getUserId(), userB.getUserId()));
+        assertEquals(1L, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM follows WHERE follower_id = ? AND followed_id = ?",
+                Long.class,
+                userA.getUserId(),
+                userB.getUserId()));
+        assertEquals(1L, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM follows WHERE follower_id = ? AND followed_id = ? AND deleted_at IS NULL",
+                Long.class,
+                userA.getUserId(),
+                userB.getUserId()));
+    }
+
+    @Test
+    void unblockThenBlock_restoresSingleRelationship() throws Exception {
+        mockMvc.perform(post("/api/friends/block/{userId}", userB.getUserId()))
+                .andExpect(status().isCreated());
+        mockMvc.perform(put("/api/friends/unblock/{userId}", userB.getUserId()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/friends/block/{userId}", userB.getUserId()))
+                .andExpect(status().isCreated());
+
+        assertTrue(blockRepository.existsByBlockerIdAndBlockedId(userA.getUserId(), userB.getUserId()));
+        assertEquals(1L, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM blocks WHERE blocker_id = ? AND blocked_id = ?",
+                Long.class,
+                userA.getUserId(),
+                userB.getUserId()));
+        assertEquals(1L, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM blocks WHERE blocker_id = ? AND blocked_id = ? AND deleted_at IS NULL",
+                Long.class,
+                userA.getUserId(),
+                userB.getUserId()));
+    }
+
+    @Test
+    void blockUser_endsOnlyMatchesBetweenUsersAndClearsPartnerFeedCache() throws Exception {
+        Pet petA = createPet(userA, "PetA", Gender.MALE);
+        Pet petB = createPet(userB, "PetB", Gender.FEMALE);
+        Pet otherPetA = createPet(userA, "OtherPetA", Gender.MALE);
+        Pet petC = createPet(userC, "PetC", Gender.FEMALE);
+        PetMatch relatedMatch = createMatch(petA, petB);
+        PetMatch unrelatedMatch = createMatch(otherPetA, petC);
+
+        Cache partnerFeedCache = cacheManager.getCache(PARTNER_FEED_CACHE_NAME);
+        assertNotNull(partnerFeedCache);
+        partnerFeedCache.put("social-block-sentinel", "cached");
+        assertNotNull(partnerFeedCache.get("social-block-sentinel"));
+
+        mockMvc.perform(post("/api/friends/block/{userId}", userB.getUserId()))
+                .andExpect(status().isCreated());
+
+        assertNotNull(matchRepository.findById(relatedMatch.getId()).orElseThrow().getEndedAt());
+        assertNull(matchRepository.findById(unrelatedMatch.getId()).orElseThrow().getEndedAt());
+        assertNull(partnerFeedCache.get("social-block-sentinel"));
     }
 
     @Test
@@ -259,6 +406,33 @@ public class SocialControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.totalElements").value(3));
+    }
+
+    @Test
+    void emptySocialPages_ReturnOkWithEmptyContent() throws Exception {
+        mockMvc.perform(get("/api/friends/get-following/{userId}", userA.getUserId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/api/friends/get-followers/{userId}", userA.getUserId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/api/friends/get-blocked-users"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void removedSocialEndpoints_ReturnNotFound() throws Exception {
+        mockMvc.perform(get("/api/friends/is-blocking-exists/{id}", userB.getUserId()))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/friends/suggested"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
