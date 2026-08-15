@@ -54,10 +54,7 @@ public class UserController {
         if (!(principal instanceof UserPrincipal userPrincipal)) {
             throw new AccessDeniedException("Only the user can do this");
         }
-        if (!userPrincipal.getEmail().equals(logoutDTO.getEmail())) {
-            throw new AccessDeniedException("Undoable operation");
-        }
-        userService.logout(logoutDTO, userPrincipal.getEmail(), extractBearerToken(authorization));
+        userService.logout(logoutDTO, userPrincipal, extractBearerToken(authorization));
         return ResponseEntity.ok("User logged out successfully");
     }
 

@@ -533,12 +533,23 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         String refreshToken = obtainRefreshToken(user.getEmail(), DEFAULT_PASSWORD);
         authAs(user);
 
-        LogoutDTO dto = new LogoutDTO(user.getEmail(), refreshToken);
+        LogoutDTO dto = new LogoutDTO(refreshToken);
 
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void logout_missingRefreshToken_returnsNotAcceptable() throws Exception {
+        User user = createUser("logoutMissingToken");
+        authAs(user);
+
+        mockMvc.perform(post("/api/user/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LogoutDTO())))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -548,7 +559,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         String victimRefresh = obtainRefreshToken(userB.getEmail(), DEFAULT_PASSWORD);
         authAs(userA);
 
-        LogoutDTO dto = new LogoutDTO(userA.getEmail(), victimRefresh);
+        LogoutDTO dto = new LogoutDTO(victimRefresh);
 
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)

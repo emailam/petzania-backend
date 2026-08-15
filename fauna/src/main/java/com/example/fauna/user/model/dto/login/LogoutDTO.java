@@ -1,17 +1,14 @@
 package com.example.fauna.user.model.dto.login;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 @Data
 @AllArgsConstructor
+@NoArgsConstructor
 public class LogoutDTO {
-    @Email(message = "Invalid email format.")
-    @NotBlank(message = "Email is required.")
-    @Size(max = 100, message = "Email must not exceed 100 characters.")
-    private String email;
+    @NotBlank(message = "Refresh token is required.")
     private String refreshToken;
 }

@@ -17,6 +17,7 @@ import com.example.fauna.user.model.entity.User;
 import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.cloud.service.impl.MediaService;
 import com.example.fauna.user.model.exception.*;
+import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.user.service.contract.IEmailService;
 import com.example.fauna.user.service.contract.IUserConversionService;
@@ -512,68 +513,67 @@ class UserServiceTest {
 
     @Test
     void logout_success() {
-        LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
+        LogoutDTO dto = new LogoutDTO("refresh");
         User user = new User();
         user.setEmail("user@test.com");
         user.setUserId(UUID.randomUUID());
-        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(jwtService.extractEmail("refresh")).thenReturn("user@test.com");
         when(refreshTokenService.saveToken("refresh")).thenReturn(true);
-        assertDoesNotThrow(() -> userService.logout(dto, "user@test.com", null));
+        assertDoesNotThrow(() -> userService.logout(dto, new UserPrincipal(user), null));
         verify(presenceService).clear(user.getUserId());
+        verifyNoInteractions(userRepository);
     }
 
     @Test
     void logout_alreadyLoggedOut_throws() {
-        LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
+        LogoutDTO dto = new LogoutDTO("refresh");
         User user = new User(); user.setEmail("user@test.com");
-        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(true);
-        assertThrows(UserAlreadyLoggedOut.class, () -> userService.logout(dto, "user@test.com", null));
+        assertThrows(UserAlreadyLoggedOut.class,
+                () -> userService.logout(dto, new UserPrincipal(user), null));
     }
 
     @Test
     void logout_alsoRevokesAccessToken() {
-        LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
+        LogoutDTO dto = new LogoutDTO("refresh");
         User user = new User();
         user.setEmail("user@test.com");
         user.setUserId(UUID.randomUUID());
-        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(refreshTokenService.isTokenRevoked("access")).thenReturn(false);
         when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(jwtService.extractEmail("refresh")).thenReturn("user@test.com");
         when(jwtService.isAccessToken("access")).thenReturn(true);
         when(refreshTokenService.saveToken(anyString())).thenReturn(true);
-        assertDoesNotThrow(() -> userService.logout(dto, "user@test.com", "access"));
+        assertDoesNotThrow(() -> userService.logout(dto, new UserPrincipal(user), "access"));
         verify(refreshTokenService).saveToken("refresh");
         verify(refreshTokenService).saveToken("access");
     }
 
     @Test
     void logout_foreignRefreshToken_denied() {
-        LogoutDTO dto = new LogoutDTO("user@test.com", "refresh");
+        LogoutDTO dto = new LogoutDTO("refresh");
         User user = new User();
         user.setEmail("user@test.com");
-        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("refresh")).thenReturn(false);
         when(jwtService.isRefreshToken("refresh")).thenReturn(true);
         when(jwtService.extractEmail("refresh")).thenReturn("other@test.com");
-        assertThrows(UserAccessDenied.class, () -> userService.logout(dto, "user@test.com", null));
+        assertThrows(UserAccessDenied.class,
+                () -> userService.logout(dto, new UserPrincipal(user), null));
         verify(refreshTokenService, never()).saveToken(any());
     }
 
     @Test
     void logout_nonRefreshToken_denied() {
-        LogoutDTO dto = new LogoutDTO("user@test.com", "access-looking");
+        LogoutDTO dto = new LogoutDTO("access-looking");
         User user = new User();
         user.setEmail("user@test.com");
-        when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(refreshTokenService.isTokenRevoked("access-looking")).thenReturn(false);
         when(jwtService.isRefreshToken("access-looking")).thenReturn(false);
-        assertThrows(RefreshTokenNotValid.class, () -> userService.logout(dto, "user@test.com", null));
+        assertThrows(RefreshTokenNotValid.class,
+                () -> userService.logout(dto, new UserPrincipal(user), null));
         verify(refreshTokenService, never()).saveToken(any());
     }
 

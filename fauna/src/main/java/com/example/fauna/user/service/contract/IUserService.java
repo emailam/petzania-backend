@@ -13,6 +13,7 @@ import com.example.fauna.user.model.dto.user.SystemBlockUserDTO;
 import com.example.fauna.user.model.dto.user.UpdateUserProfileDTO;
 import com.example.fauna.user.model.dto.user.UserProfileDTO;
 import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.model.misc.UserPrincipal;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 
@@ -52,7 +53,7 @@ public interface IUserService {
 
     TokenDTO refreshToken(String refreshToken);
 
-    void logout(LogoutDTO logoutDTO, String principalEmail, String accessToken);
+    void logout(LogoutDTO logoutDTO, UserPrincipal principal, String accessToken);
 
     void blockUser(SystemBlockUserDTO systemBlockUserDTO);
 
