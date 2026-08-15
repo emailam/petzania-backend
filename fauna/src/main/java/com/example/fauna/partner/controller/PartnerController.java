@@ -63,31 +63,6 @@ public class PartnerController {
         return ResponseEntity.ok(matchmakingService.rejectRequest(userId, id));
     }
 
-    @Operation(summary = "Cancel an outgoing partner request")
-    @DeleteMapping("/requests/{id}")
-    @RateLimit
-    public ResponseEntity<Void> cancelRequest(@PathVariable("id") UUID id) {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        matchmakingService.cancelRequest(userId, id);
-        return ResponseEntity.noContent().build();
-    }
-
-    @Operation(summary = "List pending incoming partner requests")
-    @GetMapping("/requests/incoming")
-    @RateLimit
-    public ResponseEntity<List<PartnerRequestDTO>> getIncomingRequests() {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        return ResponseEntity.ok(matchmakingService.getIncomingRequests(userId));
-    }
-
-    @Operation(summary = "List pending outgoing partner requests")
-    @GetMapping("/requests/outgoing")
-    @RateLimit
-    public ResponseEntity<List<PartnerRequestDTO>> getOutgoingRequests() {
-        UUID userId = SecurityUtils.getCurrentUser().getUserId();
-        return ResponseEntity.ok(matchmakingService.getOutgoingRequests(userId));
-    }
-
     @Operation(summary = "List a pet's active matches")
     @GetMapping("/matches")
     @RateLimit

@@ -37,12 +37,6 @@ public class PartnerFeedCache {
                 viewerPetId, viewerUserId, species, gender, viewerLat, viewerLng, maxKm);
     }
 
-    // Page keys are viewerPetId:page:size — annotation can't target one pet's pages; clear all (60s TTL).
-    @CacheEvict(value = PARTNER_FEED_CACHE_NAME, allEntries = true)
-    public void evict(UUID viewerPetId) {
-        // eviction handled by annotation
-    }
-
     @CacheEvict(value = PARTNER_FEED_CACHE_NAME, allEntries = true)
     public void evictAll() {
         // eviction handled by annotation

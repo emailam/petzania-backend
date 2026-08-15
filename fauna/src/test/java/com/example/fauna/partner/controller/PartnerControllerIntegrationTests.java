@@ -249,11 +249,13 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
                 .andReturn().getResponse().getContentAsString();
         UUID requestBId = UUID.fromString(objectMapper.readTree(reqB).get("requestId").asText());
 
-        mockMvc.perform(post("/api/partner/requests")
+        String otherRequest = mockMvc.perform(post("/api/partner/requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new CreatePartnerRequestDTO(p1.getPetId(), p3.getPetId()))))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID otherRequestId = UUID.fromString(objectMapper.readTree(otherRequest).get("requestId").asText());
 
         authAs(u2);
         mockMvc.perform(post("/api/partner/requests/" + requestBId + "/accept"))
@@ -261,8 +263,10 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.status").value("ACCEPTED"));
 
         assertEquals(1, petMatchRepository.count());
-        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
+        assertEquals(PartnerRequestStatus.ACCEPTED,
+                requestRepository.findById(requestBId).orElseThrow().getStatus());
+        assertEquals(PartnerRequestStatus.CANCELLED,
+                requestRepository.findById(otherRequestId).orElseThrow().getStatus());
 
         authAs(u1);
         mockMvc.perform(get("/api/partner/matches").param("petId", p1.getPetId().toString()))
@@ -476,8 +480,8 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"));
 
-        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
+        assertEquals(PartnerRequestStatus.REJECTED,
+                requestRepository.findById(requestId).orElseThrow().getStatus());
         assertEquals(0, petMatchRepository.count());
     }
 
@@ -504,29 +508,6 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void cancelRequest_byRequester_removesPending() throws Exception {
-        User u1 = createUser("canowner1", 30.0, 31.0);
-        Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
-        Pet p2 = createPet(createUser("canowner2", 30.1, 31.1).getUserId(),
-                PetSpecies.DOG, Gender.FEMALE, "Labrador");
-
-        authAs(u1);
-        String req = mockMvc.perform(post("/api/partner/requests")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        UUID requestId = UUID.fromString(objectMapper.readTree(req).get("requestId").asText());
-
-        mockMvc.perform(delete("/api/partner/requests/" + requestId))
-                .andExpect(status().isNoContent());
-
-        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
-    }
-
-    @Test
     void deletingPet_cancelsItsPendingRequests() throws Exception {
         User u1 = createUser("delreqowner1", 30.0, 31.0);
         Pet p1 = createPet(u1.getUserId(), PetSpecies.DOG, Gender.MALE, "Labrador");
@@ -534,18 +515,20 @@ public class PartnerControllerIntegrationTests extends IntegrationTestBase {
                 PetSpecies.DOG, Gender.FEMALE, "Labrador");
 
         authAs(u1);
-        mockMvc.perform(post("/api/partner/requests")
+        String requestBody = mockMvc.perform(post("/api/partner/requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
-                .andExpect(status().isCreated());
-        assertEquals(1, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(requestBody).get("requestId").asText());
+        assertEquals(PartnerRequestStatus.PENDING,
+                requestRepository.findById(requestId).orElseThrow().getStatus());
 
         petService.deleteById(p1.getPetId());
 
-        assertEquals(0, requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(
-                u1.getUserId(), PartnerRequestStatus.PENDING).size());
+        assertEquals(PartnerRequestStatus.CANCELLED,
+                requestRepository.findById(requestId).orElseThrow().getStatus());
     }
 
     @Test

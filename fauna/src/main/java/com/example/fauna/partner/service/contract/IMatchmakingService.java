@@ -19,12 +19,6 @@ public interface IMatchmakingService {
 
     PartnerRequestDTO rejectRequest(UUID userId, UUID requestId);
 
-    void cancelRequest(UUID userId, UUID requestId);
-
-    List<PartnerRequestDTO> getIncomingRequests(UUID userId);
-
-    List<PartnerRequestDTO> getOutgoingRequests(UUID userId);
-
     List<PetMatchDTO> getMatches(UUID userId, UUID petId);
 
     PetMatchDTO endMatch(UUID userId, UUID matchId);

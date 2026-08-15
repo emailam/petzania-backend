@@ -1,13 +1,16 @@
 package com.example.fauna.pet.repository;
 
 import com.example.fauna.pet.model.entity.Pet;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,6 +20,10 @@ public interface PetRepository extends JpaRepository<Pet, UUID> {
     List<Pet> findByUserId(@Param("userId") UUID userId);
 
     long countByUserId(UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Pet p WHERE p.petId IN :petIds ORDER BY p.petId")
+    List<Pet> findAllByIdForUpdate(@Param("petIds") Collection<UUID> petIds);
 
     @Modifying
     @Query("UPDATE Pet p SET p.deletedAt = :now WHERE p.userId = :userId AND p.deletedAt IS NULL")

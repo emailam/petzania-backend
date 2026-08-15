@@ -117,7 +117,7 @@ class PetServiceTest {
         when(petRepository.save(any())).thenReturn(pet);
         Pet updated = petService.partialUpdatePet(id, dto);
         assertEquals("NewName", updated.getName());
-        verify(partnerFeedCache).evict(id);
+        verify(partnerFeedCache).evictAll();
     }
 
     @Test
@@ -189,7 +189,7 @@ class PetServiceTest {
         verify(notificationRepository).softDeleteByPetId(eq(id), any());
         verify(petMatchRepository).endActiveMatchesForPets(eq(List.of(id)), any());
         verify(petPartnerRequestRepository).cancelPendingForPets(List.of(id));
-        verify(partnerFeedCache).evict(id);
+        verify(partnerFeedCache).evictAll();
         verify(petRepository).deleteById(id);
     }
 

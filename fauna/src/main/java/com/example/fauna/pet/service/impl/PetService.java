@@ -101,7 +101,7 @@ public class PetService implements IPetService {
 
             Pet saved = petRepository.save(existingPet);
 
-            partnerFeedCache.evict(petId);
+            partnerFeedCache.evictAll();
 
             if (petDTO.getMyPicturesMediaIds() != null) {
                 mediaService.cleanupRemovedMedia(oldPictures, saved.getMyPicturesMediaIds(), userId);
@@ -125,7 +125,7 @@ public class PetService implements IPetService {
         activityReactionRepository.softDeleteOnActivitiesReferencingPet(petId, now);
         activityRepository.softDeleteByReferencedPet(petId, now);
         notificationRepository.softDeleteByPetId(petId, now);
-        partnerFeedCache.evict(petId);
+        partnerFeedCache.evictAll();
         petRepository.deleteById(petId);
     }
 

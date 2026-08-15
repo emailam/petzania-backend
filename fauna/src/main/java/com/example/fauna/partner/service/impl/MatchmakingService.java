@@ -71,7 +71,7 @@ public class MatchmakingService implements IMatchmakingService {
         requireLocation(viewer);
 
         if (refresh) {
-            feedCache.evict(petId);
+            feedCache.evictAll();
         }
 
         String species = viewerPet.getSpecies().name();
@@ -159,8 +159,7 @@ public class MatchmakingService implements IMatchmakingService {
                 .status(PartnerRequestStatus.PENDING)
                 .build());
 
-        feedCache.evict(fromPetId);
-        feedCache.evict(toPetId);
+        feedCache.evictAll();
 
         notificationPublisher.sendPartnerRequestNotification(
                 toOwnerId, userId, request.getId(), fromPetId, fromPet.getName(), toPet.getName());
@@ -170,6 +169,16 @@ public class MatchmakingService implements IMatchmakingService {
 
     @Override
     public PartnerRequestDTO acceptRequest(UUID userId, UUID requestId) {
+        PetPartnerRequestRepository.RequestPetIds requestPetIds = requestRepository.findPetIdsById(requestId)
+                .orElseThrow(() -> new PartnerRequestNotFound("Partner request not found: " + requestId));
+
+        Map<UUID, Pet> lockedPets = petRepository.findAllByIdForUpdate(
+                        List.of(requestPetIds.getFromPetId(), requestPetIds.getToPetId()))
+                .stream()
+                .collect(Collectors.toMap(Pet::getPetId, Function.identity()));
+        Pet fromPet = requireLockedPet(lockedPets, requestPetIds.getFromPetId());
+        Pet toPet = requireLockedPet(lockedPets, requestPetIds.getToPetId());
+
         PetPartnerRequest request = requestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new PartnerRequestNotFound("Partner request not found: " + requestId));
 
@@ -187,11 +196,6 @@ public class MatchmakingService implements IMatchmakingService {
             throw new PetAlreadyMatched("One of the pets already has an active partner.");
         }
 
-        Pet fromPet = petRepository.findById(request.getFromPetId())
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + request.getFromPetId()));
-        Pet toPet = petRepository.findById(request.getToPetId())
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + request.getToPetId()));
-
         PetMatch match;
         try {
             match = createActiveMatch(request.getFromPetId(), request.getToPetId());
@@ -200,16 +204,9 @@ public class MatchmakingService implements IMatchmakingService {
         }
 
         request.setStatus(PartnerRequestStatus.ACCEPTED);
-        requestRepository.save(request);
         requestRepository.cancelOtherPendingForPets(
                 request.getId(),
                 Set.of(request.getFromPetId(), request.getToPetId()));
-
-        // Bulk UPDATE can leave managed pets stale; reload before DTO mapping.
-        fromPet = petRepository.findById(request.getFromPetId())
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + request.getFromPetId()));
-        toPet = petRepository.findById(request.getToPetId())
-                .orElseThrow(() -> new PetNotFound("Pet not found with ID: " + request.getToPetId()));
 
         feedCache.evictAll();
 
@@ -233,41 +230,8 @@ public class MatchmakingService implements IMatchmakingService {
         }
         request.setStatus(PartnerRequestStatus.REJECTED);
         requestRepository.save(request);
-        feedCache.evict(request.getFromPetId());
-        feedCache.evict(request.getToPetId());
+        feedCache.evictAll();
         return toRequestDto(request);
-    }
-
-    @Override
-    public void cancelRequest(UUID userId, UUID requestId) {
-        PetPartnerRequest request = requestRepository.findByIdForUpdate(requestId)
-                .orElseThrow(() -> new PartnerRequestNotFound("Partner request not found: " + requestId));
-        if (!request.getFromOwnerId().equals(userId)) {
-            throw new UserAccessDenied("Only the requester can cancel this request.");
-        }
-        if (request.getStatus() != PartnerRequestStatus.PENDING) {
-            throw new PartnerRequestNotAllowed("Request is no longer pending.");
-        }
-        request.setStatus(PartnerRequestStatus.CANCELLED);
-        requestRepository.save(request);
-        feedCache.evict(request.getFromPetId());
-        feedCache.evict(request.getToPetId());
-    }
-
-    @Override
-    public List<PartnerRequestDTO> getIncomingRequests(UUID userId) {
-        return requestRepository.findByToOwnerIdAndStatusOrderByCreatedAtDesc(userId, PartnerRequestStatus.PENDING)
-                .stream()
-                .map(this::toRequestDto)
-                .toList();
-    }
-
-    @Override
-    public List<PartnerRequestDTO> getOutgoingRequests(UUID userId) {
-        return requestRepository.findByFromOwnerIdAndStatusOrderByCreatedAtDesc(userId, PartnerRequestStatus.PENDING)
-                .stream()
-                .map(this::toRequestDto)
-                .toList();
     }
 
     @Override
@@ -331,7 +295,15 @@ public class MatchmakingService implements IMatchmakingService {
     private PetMatch createActiveMatch(UUID petId1, UUID petId2) {
         UUID petAId = petId1.compareTo(petId2) <= 0 ? petId1 : petId2;
         UUID petBId = petId1.compareTo(petId2) <= 0 ? petId2 : petId1;
-        return matchRepository.save(PetMatch.builder().petAId(petAId).petBId(petBId).build());
+        return matchRepository.saveAndFlush(PetMatch.builder().petAId(petAId).petBId(petBId).build());
+    }
+
+    private Pet requireLockedPet(Map<UUID, Pet> lockedPets, UUID petId) {
+        Pet pet = lockedPets.get(petId);
+        if (pet == null) {
+            throw new PetNotFound("Pet not found with ID: " + petId);
+        }
+        return pet;
     }
 
     private Pet requireOwnedPet(UUID petId, UUID userId) {

@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 
 import java.time.LocalDate;
@@ -171,7 +172,7 @@ class MatchmakingServiceTest {
         matchmakingService.getFeed(u1, p1, 0, 20, true);
 
         var inOrder = inOrder(feedCache);
-        inOrder.verify(feedCache).evict(p1);
+        inOrder.verify(feedCache).evictAll();
         inOrder.verify(feedCache).rankedCandidateIds(eq(p1), eq(u1), eq("DOG"), eq("MALE"), eq("Labrador"),
                 eq(30.0), eq(31.0), anyInt(), anyInt(), eq("friendly"), eq(0), eq(20));
     }
@@ -241,8 +242,7 @@ class MatchmakingServiceTest {
         assertNotNull(dto.getRequestId());
         verify(notificationPublisher).sendPartnerRequestNotification(
                 eq(u2), eq(u1), eq(saved.getId()), eq(p1), eq("Rex"), eq("Bella"));
-        verify(feedCache).evict(p1);
-        verify(feedCache).evict(p2);
+        verify(feedCache).evictAll();
     }
 
     @Test
@@ -256,12 +256,10 @@ class MatchmakingServiceTest {
                 .toOwnerId(u2)
                 .status(PartnerRequestStatus.PENDING)
                 .build();
-        when(requestRepository.findByIdForUpdate(requestId)).thenReturn(Optional.of(pending));
+        stubLockedRequest(requestId, pending);
         when(matchRepository.existsActiveByPet(p1)).thenReturn(false);
         when(matchRepository.existsActiveByPet(p2)).thenReturn(false);
-        when(petRepository.findById(p1)).thenReturn(Optional.of(pet(p1, u1, PetSpecies.DOG, Gender.MALE, "Rex")));
-        when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.DOG, Gender.FEMALE, "Bella")));
-        when(matchRepository.save(any())).thenAnswer(inv -> {
+        when(matchRepository.saveAndFlush(any())).thenAnswer(inv -> {
             PetMatch m = inv.getArgument(0);
             m.setId(UUID.randomUUID());
             return m;
@@ -272,10 +270,17 @@ class MatchmakingServiceTest {
         PartnerRequestDTO result = matchmakingService.acceptRequest(u2, requestId);
 
         assertEquals(PartnerRequestStatus.ACCEPTED, result.getStatus());
+        assertEquals(PartnerRequestStatus.ACCEPTED, pending.getStatus());
         verify(requestRepository).cancelOtherPendingForPets(eq(requestId), eq(Set.of(p1, p2)));
         verify(notificationPublisher, times(2)).sendPartnerMatchNotification(
                 any(), any(), any(), any(), anyString(), anyString());
         verify(feedCache).evictAll();
+        verify(matchRepository).saveAndFlush(any(PetMatch.class));
+        var lockOrder = inOrder(requestRepository, petRepository);
+        lockOrder.verify(requestRepository).findPetIdsById(requestId);
+        lockOrder.verify(petRepository).findAllByIdForUpdate(argThat(ids ->
+                ids.equals(List.of(p1, p2))));
+        lockOrder.verify(requestRepository).findByIdForUpdate(requestId);
     }
 
     @Test
@@ -289,11 +294,35 @@ class MatchmakingServiceTest {
                 .toOwnerId(u2)
                 .status(PartnerRequestStatus.PENDING)
                 .build();
-        when(requestRepository.findByIdForUpdate(requestId)).thenReturn(Optional.of(pending));
+        stubLockedRequest(requestId, pending);
         when(matchRepository.existsActiveByPet(p1)).thenReturn(true);
 
         assertThrows(PetAlreadyMatched.class, () -> matchmakingService.acceptRequest(u2, requestId));
-        verify(matchRepository, never()).save(any());
+        verify(matchRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void acceptRequest_matchConstraintFailure_isReportedWithoutChangingRequest() {
+        UUID requestId = UUID.randomUUID();
+        PetPartnerRequest pending = PetPartnerRequest.builder()
+                .id(requestId)
+                .fromPetId(p1)
+                .toPetId(p2)
+                .fromOwnerId(u1)
+                .toOwnerId(u2)
+                .status(PartnerRequestStatus.PENDING)
+                .build();
+        stubLockedRequest(requestId, pending);
+        when(matchRepository.existsActiveByPet(any())).thenReturn(false);
+        when(matchRepository.saveAndFlush(any()))
+                .thenThrow(new DataIntegrityViolationException("active match conflict"));
+
+        assertThrows(PetAlreadyMatched.class, () -> matchmakingService.acceptRequest(u2, requestId));
+
+        assertEquals(PartnerRequestStatus.PENDING, pending.getStatus());
+        verify(requestRepository, never()).cancelOtherPendingForPets(any(), anyCollection());
+        verify(notificationPublisher, never()).sendPartnerMatchNotification(
+                any(), any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -319,5 +348,16 @@ class MatchmakingServiceTest {
         when(petRepository.findById(p2)).thenReturn(Optional.of(pet(p2, u2, PetSpecies.DOG, Gender.FEMALE, "Bella")));
         when(matchRepository.existsActiveByPet(any())).thenReturn(false);
         when(requestRepository.existsByFromPetIdAndToPetIdAndStatus(any(), any(), any())).thenReturn(false);
+    }
+
+    private void stubLockedRequest(UUID requestId, PetPartnerRequest request) {
+        Pet fromPet = pet(request.getFromPetId(), request.getFromOwnerId(), PetSpecies.DOG, Gender.MALE, "Rex");
+        Pet toPet = pet(request.getToPetId(), request.getToOwnerId(), PetSpecies.DOG, Gender.FEMALE, "Bella");
+        PetPartnerRequestRepository.RequestPetIds ids = mock(PetPartnerRequestRepository.RequestPetIds.class);
+        when(ids.getFromPetId()).thenReturn(request.getFromPetId());
+        when(ids.getToPetId()).thenReturn(request.getToPetId());
+        when(requestRepository.findPetIdsById(requestId)).thenReturn(Optional.of(ids));
+        when(petRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(fromPet, toPet));
+        when(requestRepository.findByIdForUpdate(requestId)).thenReturn(Optional.of(request));
     }
 }
