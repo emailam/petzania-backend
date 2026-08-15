@@ -10,21 +10,25 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface PetPartnerRequestRepository extends JpaRepository<PetPartnerRequest, UUID> {
+
+    interface RequestPetIds {
+        UUID getFromPetId();
+
+        UUID getToPetId();
+    }
+
+    @Query("SELECT r.fromPetId AS fromPetId, r.toPetId AS toPetId FROM PetPartnerRequest r WHERE r.id = :id")
+    Optional<RequestPetIds> findPetIdsById(@Param("id") UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM PetPartnerRequest r WHERE r.id = :id")
     Optional<PetPartnerRequest> findByIdForUpdate(@Param("id") UUID id);
 
     boolean existsByFromPetIdAndToPetIdAndStatus(UUID fromPetId, UUID toPetId, PartnerRequestStatus status);
-
-    List<PetPartnerRequest> findByToOwnerIdAndStatusOrderByCreatedAtDesc(UUID toOwnerId, PartnerRequestStatus status);
-
-    List<PetPartnerRequest> findByFromOwnerIdAndStatusOrderByCreatedAtDesc(UUID fromOwnerId, PartnerRequestStatus status);
 
     @Modifying(flushAutomatically = true)
     @Query("""

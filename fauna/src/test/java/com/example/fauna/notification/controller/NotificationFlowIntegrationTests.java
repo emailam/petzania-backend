@@ -1,5 +1,6 @@
 package com.example.fauna.notification.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.example.fauna.activity.model.dto.ShareActivityDTO;
 import com.example.fauna.activity.model.dto.UpdateActivityReactionDTO;
 import com.example.fauna.activity.model.enums.ActivityReactionType;
@@ -11,6 +12,7 @@ import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.notification.repository.NotificationRepository;
 import com.example.fauna.partner.model.dto.CreatePartnerRequestDTO;
 import com.example.fauna.partner.model.enums.PartnerRequestStatus;
+import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.pet.model.entity.Pet;
 import com.example.fauna.pet.model.enums.Gender;
@@ -60,6 +62,7 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
     @Autowired private PetRepository petRepository;
     @Autowired private FollowRepository followRepository;
     @Autowired private PetPartnerRequestRepository partnerRequestRepository;
+    @Autowired private PetMatchRepository petMatchRepository;
 
     @SpyBean private NotificationRepository notificationRepository;
 
@@ -192,8 +195,17 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
         assertTrue(inbox(u1.getUserId()).isEmpty());
 
         authAs(u2);
-        mockMvc.perform(post("/api/partner/requests/{id}/accept", requestId))
+        JsonNode targetInbox = notificationPage();
+        JsonNode actionableRequest = requestNotification(targetInbox, requestId);
+        assertEquals("PENDING", actionableRequest.path("payload").path("requestStatus").asText());
+        UUID requestIdFromClientPayload = UUID.fromString(
+                actionableRequest.path("payload").path("requestId").asText());
+
+        mockMvc.perform(post("/api/partner/requests/{id}/accept", requestIdFromClientPayload))
                 .andExpect(status().isOk());
+
+        assertEquals("ACCEPTED",
+                requestNotification(notificationPage(), requestId).path("payload").path("requestStatus").asText());
 
         List<Notification> u1AfterAccept = inbox(u1.getUserId()).stream()
                 .filter(n -> n.getType() == NotificationType.PET_PARTNER_MATCH)
@@ -231,6 +243,79 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
         assertEquals(matchId.toString(),
                 endedForU2.getFirst().getPayload().get(NotificationPayloadKeys.MATCH_ID).toString());
         assertTrue(inbox(u1.getUserId()).stream().noneMatch(n -> n.getType() == NotificationType.PET_PARTNER_ENDED));
+    }
+
+    @Test
+    @DisplayName("Notification payload drives request rejection and then reports REJECTED")
+    void partnerRequest_notificationPayloadCanDriveRejection() throws Exception {
+        User sender = createUser("notificationRejectSender");
+        User target = createUser("notificationRejectTarget");
+        Pet fromPet = createPet(sender.getUserId(), "RejectRex", Gender.MALE);
+        Pet toPet = createPet(target.getUserId(), "RejectBella", Gender.FEMALE);
+
+        authAs(sender);
+        String requestBody = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(fromPet.getPetId(), toPet.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(requestBody).get("requestId").asText());
+
+        authAs(target);
+        JsonNode actionableRequest = requestNotification(notificationPage(), requestId);
+        assertEquals("PENDING", actionableRequest.path("payload").path("requestStatus").asText());
+        UUID requestIdFromClientPayload = UUID.fromString(
+                actionableRequest.path("payload").path("requestId").asText());
+
+        mockMvc.perform(post("/api/partner/requests/{id}/reject", requestIdFromClientPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("REJECTED")));
+
+        assertEquals("REJECTED",
+                requestNotification(notificationPage(), requestId).path("payload").path("requestStatus").asText());
+        assertEquals(PartnerRequestStatus.REJECTED,
+                partnerRequestRepository.findById(requestId).orElseThrow().getStatus());
+        assertEquals(0, petMatchRepository.count());
+    }
+
+    @Test
+    @DisplayName("When another request wins, the remaining target sees CANCELLED in notifications")
+    void partnerRequest_competingRequestNotificationBecomesCancelled() throws Exception {
+        User sender = createUser("notificationCancelSender");
+        User winningTarget = createUser("notificationCancelWinner");
+        User cancelledTarget = createUser("notificationCancelLoser");
+        Pet fromPet = createPet(sender.getUserId(), "CancelRex", Gender.MALE);
+        Pet winningPet = createPet(winningTarget.getUserId(), "WinningBella", Gender.FEMALE);
+        Pet cancelledPet = createPet(cancelledTarget.getUserId(), "CancelledBella", Gender.FEMALE);
+
+        authAs(sender);
+        String winningBody = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(fromPet.getPetId(), winningPet.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID winningRequestId = UUID.fromString(objectMapper.readTree(winningBody).get("requestId").asText());
+        String cancelledBody = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(fromPet.getPetId(), cancelledPet.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID cancelledRequestId = UUID.fromString(objectMapper.readTree(cancelledBody).get("requestId").asText());
+
+        authAs(winningTarget);
+        mockMvc.perform(post("/api/partner/requests/{id}/accept", winningRequestId))
+                .andExpect(status().isOk());
+
+        authAs(cancelledTarget);
+        assertEquals("CANCELLED", requestNotification(notificationPage(), cancelledRequestId)
+                .path("payload").path("requestStatus").asText());
+        mockMvc.perform(post("/api/partner/requests/{id}/accept", cancelledRequestId))
+                .andExpect(status().isBadRequest());
+        assertEquals(PartnerRequestStatus.CANCELLED,
+                partnerRequestRepository.findById(cancelledRequestId).orElseThrow().getStatus());
     }
 
     @Test
@@ -275,9 +360,7 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
             assertTrue(causedByNotifBoom(thrown), () -> "unexpected: " + thrown);
         }
 
-        assertEquals(0, partnerRequestRepository.findAll().stream()
-                .filter(r -> r.getStatus() == PartnerRequestStatus.PENDING)
-                .count());
+        assertEquals(0, partnerRequestRepository.count());
         assertTrue(inbox(u2.getUserId()).isEmpty());
     }
 
@@ -286,8 +369,10 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
     void partnerAccept_rollsBackWhenNotificationPersistFails() throws Exception {
         User u1 = createUser("accOwner1");
         User u2 = createUser("accOwner2");
+        User u3 = createUser("accOwner3");
         Pet p1 = createPet(u1.getUserId(), "AccRex", Gender.MALE);
         Pet p2 = createPet(u2.getUserId(), "AccBella", Gender.FEMALE);
+        Pet p3 = createPet(u3.getUserId(), "AccOtherBella", Gender.FEMALE);
 
         authAs(u1);
         String reqBody = mockMvc.perform(post("/api/partner/requests")
@@ -297,6 +382,14 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         UUID requestId = UUID.fromString(objectMapper.readTree(reqBody).get("requestId").asText());
+        String otherRequestBody = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p3.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID otherRequestId = UUID.fromString(
+                objectMapper.readTree(otherRequestBody).get("requestId").asText());
         assertEquals(1, inbox(u2.getUserId()).size());
 
         doThrow(new RuntimeException("notif boom"))
@@ -314,8 +407,67 @@ class NotificationFlowIntegrationTests extends IntegrationTestBase {
 
         var request = partnerRequestRepository.findById(requestId).orElseThrow();
         assertEquals(PartnerRequestStatus.PENDING, request.getStatus());
+        assertEquals(PartnerRequestStatus.PENDING,
+                partnerRequestRepository.findById(otherRequestId).orElseThrow().getStatus());
+        assertEquals(0, petMatchRepository.count());
         assertTrue(inbox(u1.getUserId()).stream().noneMatch(n -> n.getType() == NotificationType.PET_PARTNER_MATCH));
         assertTrue(inbox(u2.getUserId()).stream().noneMatch(n -> n.getType() == NotificationType.PET_PARTNER_MATCH));
+    }
+
+    @Test
+    @DisplayName("End match failure on notify rolls back endedAt")
+    void partnerEnd_rollsBackWhenNotificationPersistFails() throws Exception {
+        User u1 = createUser("endRollbackOwner1");
+        User u2 = createUser("endRollbackOwner2");
+        Pet p1 = createPet(u1.getUserId(), "EndRollbackRex", Gender.MALE);
+        Pet p2 = createPet(u2.getUserId(), "EndRollbackBella", Gender.FEMALE);
+
+        authAs(u1);
+        String requestBody = mockMvc.perform(post("/api/partner/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreatePartnerRequestDTO(p1.getPetId(), p2.getPetId()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID requestId = UUID.fromString(objectMapper.readTree(requestBody).get("requestId").asText());
+        authAs(u2);
+        mockMvc.perform(post("/api/partner/requests/{id}/accept", requestId))
+                .andExpect(status().isOk());
+        UUID matchId = petMatchRepository.findActiveByPet(p1.getPetId()).getFirst().getId();
+
+        doThrow(new RuntimeException("notif boom"))
+                .when(notificationRepository).save(any(Notification.class));
+
+        authAs(u1);
+        try {
+            mockMvc.perform(post("/api/partner/matches/{id}/end", matchId)).andReturn();
+            throw new AssertionError("expected notification persist failure");
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Exception thrown) {
+            assertTrue(causedByNotifBoom(thrown), () -> "unexpected: " + thrown);
+        }
+
+        assertTrue(petMatchRepository.findById(matchId).orElseThrow().isActive());
+        assertTrue(inbox(u2.getUserId()).stream()
+                .noneMatch(notification -> notification.getType() == NotificationType.PET_PARTNER_ENDED));
+    }
+
+    private JsonNode notificationPage() throws Exception {
+        String body = mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body);
+    }
+
+    private JsonNode requestNotification(JsonNode page, UUID requestId) {
+        for (JsonNode notification : page.path("content")) {
+            if (notification.path("type").asText().equals(NotificationType.PET_PARTNER_REQUEST.name())
+                    && notification.path("payload").path("requestId").asText().equals(requestId.toString())) {
+                return notification;
+            }
+        }
+        throw new AssertionError("Partner request notification not found: " + requestId);
     }
 
     private static boolean causedByNotifBoom(Throwable thrown) {
