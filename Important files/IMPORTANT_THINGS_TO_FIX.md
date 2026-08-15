@@ -20,3 +20,8 @@
 - encryption for messages before production
 - hardly removing users older than 30 days from the database before 
 - add a breed validator in the pet module
+- **Partner reverse-request race** - prevent simultaneous A-to-B and B-to-A requests from both being created.
+- **Partner acceptance compatibility** - revalidate species and gender when accepting in case either pet changed after the request was created.
+- **Partner system-blocked users** - exclude system-blocked users and their pets from partner discovery and new requests.
+- **Partner request expiration** - expire unanswered pending requests after an appropriate period.
+- **Partner request management** - restore incoming/outgoing request views and requester cancellation when the client needs them.
