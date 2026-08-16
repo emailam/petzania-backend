@@ -1,5 +1,11 @@
 package com.example.fauna.user.controller;
 
+import com.example.fauna.activity.model.entity.Activity;
+import com.example.fauna.activity.model.entity.ActivityReaction;
+import com.example.fauna.activity.model.enums.ActivityReactionType;
+import com.example.fauna.activity.model.enums.ActivityType;
+import com.example.fauna.activity.repository.ActivityReactionRepository;
+import com.example.fauna.activity.repository.ActivityRepository;
 import com.example.fauna.chat.model.entity.Chat;
 import com.example.fauna.chat.model.entity.Message;
 import com.example.fauna.chat.model.enums.MessageReact;
@@ -8,10 +14,15 @@ import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.cloud.model.entity.Media;
 import com.example.fauna.cloud.model.enums.MediaPurpose;
 import com.example.fauna.cloud.repository.MediaRepository;
+import com.example.fauna.notification.model.NotificationPayloadKeys;
 import com.example.fauna.notification.model.entity.Notification;
 import com.example.fauna.notification.model.enums.NotificationStatus;
 import com.example.fauna.notification.model.enums.NotificationType;
 import com.example.fauna.notification.repository.NotificationRepository;
+import com.example.fauna.pet.model.entity.Pet;
+import com.example.fauna.pet.model.enums.Gender;
+import com.example.fauna.pet.model.enums.PetSpecies;
+import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.social.model.entity.Block;
 import com.example.fauna.social.model.entity.Follow;
 import com.example.fauna.social.repository.BlockRepository;
@@ -28,6 +39,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,6 +60,9 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
     @Autowired private MessageRepository messageRepository;
     @Autowired private MediaRepository mediaRepository;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private PetRepository petRepository;
+    @Autowired private ActivityRepository activityRepository;
+    @Autowired private ActivityReactionRepository activityReactionRepository;
     @Autowired private UserDeletionOrchestrator userDeletionOrchestrator;
 
     @PersistenceContext
@@ -467,6 +483,95 @@ public class UserDeletionEffectsTests extends IntegrationTestBase {
 
         assertFalse(notificationRepository.existsById(mine.getNotificationId()));
         assertTrue(notificationRepository.existsById(theirs.getNotificationId()));
+    }
+
+    @Test
+    void deletingUser_removesAllActivitiesReactionsAndNotificationsReferencingTheirPets() {
+        String timestamp = String.valueOf(System.currentTimeMillis());
+        User deletedOwner = createUser("activityDeleted_" + timestamp);
+        User survivingOwner = createUser("activitySurvivor_" + timestamp);
+        User reactor = createUser("activityReactor_" + timestamp);
+        User unrelatedOwner = createUser("activityUnrelated_" + timestamp);
+
+        Pet deletedPet = petRepository.save(TestDataUtil.createTestPet(
+                deletedOwner.getUserId(), "Deleted pet", PetSpecies.DOG, Gender.MALE, 24));
+        Pet survivingPet = petRepository.save(TestDataUtil.createTestPet(
+                survivingOwner.getUserId(), "Surviving pet", PetSpecies.DOG, Gender.FEMALE, 24));
+        Pet unrelatedPet = petRepository.save(TestDataUtil.createTestPet(
+                unrelatedOwner.getUserId(), "Unrelated pet", PetSpecies.CAT, Gender.FEMALE, 18));
+
+        Activity deletedOwnerActivity = activityRepository.save(Activity.builder()
+                .authorId(deletedOwner.getUserId())
+                .type(ActivityType.NEW_PET)
+                .subjectPetId(deletedPet.getPetId())
+                .build());
+        Activity referencedPetActivity = activityRepository.save(Activity.builder()
+                .authorId(survivingOwner.getUserId())
+                .type(ActivityType.MATCHED)
+                .matchId(UUID.randomUUID())
+                .subjectPetId(survivingPet.getPetId())
+                .partnerPetId(deletedPet.getPetId())
+                .partnerOwnerId(deletedOwner.getUserId())
+                .build());
+        Activity unrelatedActivity = activityRepository.save(Activity.builder()
+                .authorId(unrelatedOwner.getUserId())
+                .type(ActivityType.NEW_PET)
+                .subjectPetId(unrelatedPet.getPetId())
+                .build());
+
+        ActivityReaction reactionOnDeletedOwnerActivity = activityReactionRepository.save(ActivityReaction.builder()
+                .activityId(deletedOwnerActivity.getId())
+                .userId(reactor.getUserId())
+                .reactionType(ActivityReactionType.LIKE)
+                .build());
+        ActivityReaction reactionOnReferencedPetActivity = activityReactionRepository.save(ActivityReaction.builder()
+                .activityId(referencedPetActivity.getId())
+                .userId(reactor.getUserId())
+                .reactionType(ActivityReactionType.LOVE)
+                .build());
+        ActivityReaction unrelatedReaction = activityReactionRepository.save(ActivityReaction.builder()
+                .activityId(unrelatedActivity.getId())
+                .userId(reactor.getUserId())
+                .reactionType(ActivityReactionType.HAHA)
+                .build());
+
+        Notification referencedPetNotification = notificationRepository.save(Notification.builder()
+                .initiatorId(reactor.getUserId())
+                .recipientId(survivingOwner.getUserId())
+                .type(NotificationType.PET_PARTNER_MATCH)
+                .message("Referenced deleted pet")
+                .status(NotificationStatus.UNREAD)
+                .payload(new HashMap<>(Map.of(
+                        NotificationPayloadKeys.PET_ID, deletedPet.getPetId().toString())))
+                .build());
+        Notification unrelatedNotification = notificationRepository.save(Notification.builder()
+                .initiatorId(reactor.getUserId())
+                .recipientId(unrelatedOwner.getUserId())
+                .type(NotificationType.PET_PARTNER_MATCH)
+                .message("Unrelated pet")
+                .status(NotificationStatus.UNREAD)
+                .payload(new HashMap<>(Map.of(
+                        NotificationPayloadKeys.PET_ID, unrelatedPet.getPetId().toString())))
+                .build());
+        entityManager.flush();
+
+        deactivateUser(deletedOwner.getUserId());
+
+        assertFalse(activityRepository.existsById(deletedOwnerActivity.getId()));
+        assertFalse(activityRepository.existsById(referencedPetActivity.getId()));
+        assertFalse(activityReactionRepository.existsById(reactionOnDeletedOwnerActivity.getId()));
+        assertFalse(activityReactionRepository.existsById(reactionOnReferencedPetActivity.getId()));
+        assertFalse(notificationRepository.existsById(referencedPetNotification.getNotificationId()));
+        assertFalse(petRepository.existsById(deletedPet.getPetId()));
+
+        assertTrue(activityRepository.existsById(unrelatedActivity.getId()));
+        assertTrue(activityReactionRepository.existsById(unrelatedReaction.getId()));
+        assertTrue(notificationRepository.existsById(unrelatedNotification.getNotificationId()));
+        assertTrue(petRepository.existsById(survivingPet.getPetId()));
+        assertTrue(petRepository.existsById(unrelatedPet.getPetId()));
+        assertTrue(userRepository.existsById(survivingOwner.getUserId()));
+        assertTrue(userRepository.existsById(reactor.getUserId()));
+        assertTrue(userRepository.existsById(unrelatedOwner.getUserId()));
     }
 
     @Test

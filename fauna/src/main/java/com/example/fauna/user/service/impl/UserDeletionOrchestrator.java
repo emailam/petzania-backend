@@ -14,6 +14,7 @@ import com.example.fauna.pet.repository.PetRepository;
 import com.example.fauna.partner.repository.PetMatchRepository;
 import com.example.fauna.partner.repository.PetPartnerRequestRepository;
 import com.example.fauna.partner.service.impl.PartnerFeedCache;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -31,6 +32,7 @@ import static com.example.fauna._common.constant.CommonConstants.PETS_CACHE_NAME
  * Mirrors the old hard-delete cascade, but flips deleted_at instead of removing rows.
  */
 @Service
+@Transactional
 @RequiredArgsConstructor
 @Slf4j
 public class UserDeletionOrchestrator {
@@ -72,6 +74,15 @@ public class UserDeletionOrchestrator {
         activityReactionRepository.softDeleteOnActivitiesByAuthor(userId, now);
         activityReactionRepository.softDeleteByUser(userId, now);
         activityRepository.softDeleteByAuthor(userId, now);
+
+        // Another owner's match activity can still reference one of this user's pets.
+        // Mirror normal pet deletion so those activities and their reactions do not stay visible
+        // with a missing subject/partner pet. Pet-based notifications are cleaned as well.
+        for (UUID petId : petIds) {
+            activityReactionRepository.softDeleteOnActivitiesReferencingPet(petId, now);
+            activityRepository.softDeleteByReferencedPet(petId, now);
+            notificationRepository.softDeleteByPetId(petId, now);
+        }
 
         // Pets and media.
         petRepository.softDeleteByUser(userId, now);
