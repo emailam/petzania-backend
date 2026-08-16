@@ -89,7 +89,7 @@ class MaintenanceFilterIntegrationTests extends IntegrationTestBase {
     void enableMaintenance_blocksUnauthenticatedApi() throws Exception {
         setMaintenance(true, CUSTOM_MESSAGE);
 
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/user/auth/users"))
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/user/auth/suggested"))
                 .andExpect(MockMvcResultMatchers.status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message", is(CUSTOM_MESSAGE)));
     }

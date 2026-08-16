@@ -13,6 +13,7 @@ import com.example.fauna.user.model.dto.user.SystemBlockUserDTO;
 import com.example.fauna.user.model.dto.user.UpdateUserProfileDTO;
 import com.example.fauna.user.model.dto.user.UserProfileDTO;
 import com.example.fauna.user.model.entity.User;
+import com.example.fauna.user.model.misc.UserPrincipal;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 
@@ -29,7 +30,6 @@ public interface IUserService {
     void sendDeactivationMessage(String email);
 
     ProfilePictureDTO getProfilePictureURLByUserId(UUID requesterId, UUID userId);
-    Page<UserProfileDTO> getUsers(UUID requesterId, int page, int size, String sortBy, String direction);
 
     Page<UserProfileDTO> getUsersByPrefixUsername(UUID requesterId, int page, int size, String sortBy, String direction, String prefix);
 
@@ -53,15 +53,13 @@ public interface IUserService {
 
     TokenDTO refreshToken(String refreshToken);
 
-    void logout(LogoutDTO logoutDTO, String principalEmail, String accessToken);
+    void logout(LogoutDTO logoutDTO, UserPrincipal principal, String accessToken);
 
     void blockUser(SystemBlockUserDTO systemBlockUserDTO);
 
     void unblockUser(SystemBlockUserDTO systemBlockUserDTO);
 
     void changePassword(ChangePasswordDTO changePasswordDTO);
-
-    void deleteAll();
 
     void verifyCode(OTPValidationDTO otpValidationDTO);
 

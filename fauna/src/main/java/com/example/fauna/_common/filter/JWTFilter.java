@@ -1,6 +1,5 @@
 package com.example.fauna._common.filter;
 
-import com.example.fauna._common.model.exception.InvalidToken;
 import com.example.fauna._common.service.contract.IPresenceService;
 import com.example.fauna._common.service.contract.IRefreshTokenService;
 import com.example.fauna._common.service.impl.JWTService;
@@ -71,14 +70,9 @@ public class JWTFilter extends OncePerRequestFilter {
                     UserPrincipal userDetails = (UserPrincipal) context.getBean(MyUserDetailsService.class).loadUserByEmail(email);
                     userDetails.setGrantedAuthority(new SimpleGrantedAuthority(role));
 
-                    if (!userDetails.isEnabled()) {
-                        throw new InvalidToken("Account is no longer active");
-                    }
-                    if (userDetails.getUser().isBlocked()) {
-                        throw new InvalidToken("Account is blocked");
-                    }
-
-                    if (jwtService.validateTokenForUser(token, userDetails)) {
+                    if (userDetails.isEnabled()
+                            && !userDetails.getUser().isBlocked()
+                            && jwtService.validateTokenForUser(token, userDetails)) {
                         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authToken);

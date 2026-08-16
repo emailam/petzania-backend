@@ -54,10 +54,7 @@ public class UserController {
         if (!(principal instanceof UserPrincipal userPrincipal)) {
             throw new AccessDeniedException("Only the user can do this");
         }
-        if (!userPrincipal.getEmail().equals(logoutDTO.getEmail())) {
-            throw new AccessDeniedException("Undoable operation");
-        }
-        userService.logout(logoutDTO, userPrincipal.getEmail(), extractBearerToken(authorization));
+        userService.logout(logoutDTO, userPrincipal, extractBearerToken(authorization));
         return ResponseEntity.ok("User logged out successfully");
     }
 
@@ -190,33 +187,6 @@ public class UserController {
 
         userService.deleteUser(emailDTO);
         return ResponseEntity.ok("User deleted successfully");
-    }
-
-    @Operation(summary = "Delete all users")
-    @DeleteMapping("/delete-all")
-    @RateLimit
-    public ResponseEntity<String> deleteAllUsers() {
-        userService.deleteAll();
-        return ResponseEntity.ok("All users deleted successfully");
-    }
-
-    @Operation(summary = "Get paginated list of users")
-    @GetMapping("/users")
-    @RateLimit
-    public ResponseEntity<Page<UserProfileDTO>> getUsers(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "userId") String sortBy,
-            @RequestParam(defaultValue = "asc") String direction
-    ) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        Object principal = authentication.getPrincipal();
-        UUID requesterId = UUID.randomUUID();
-        if (principal instanceof UserPrincipal userPrincipal) {
-            requesterId = userPrincipal.getUserId();
-        }
-        Page<UserProfileDTO> users = userService.getUsers(requesterId, page, size, sortBy, direction);
-        return users.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(users);
     }
 
     @Operation(summary = "Suggested users sorted by follower count")

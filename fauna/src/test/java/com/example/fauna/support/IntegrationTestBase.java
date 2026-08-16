@@ -1,5 +1,6 @@
 package com.example.fauna.support;
 
+import com.example.fauna.user.service.contract.IEmailService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,8 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -37,6 +40,7 @@ import static com.example.fauna.app.constant.AppConstants.MAINTENANCE_CONFIG_KEY
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestContainersConfiguration.class)
+@ActiveProfiles("test")
 public abstract class IntegrationTestBase {
 
     protected static final String DEFAULT_PASSWORD = "Password123#";
@@ -45,6 +49,9 @@ public abstract class IntegrationTestBase {
     @Autowired protected ObjectMapper objectMapper;
     @Autowired protected JdbcTemplate jdbcTemplate;
     @Autowired protected RedisTemplate<String, String> redisTemplate;
+
+    /** Prevents integration tests from making real requests to the email provider. */
+    @MockitoBean protected IEmailService emailService;
 
     @BeforeEach
     void resetDatabaseAndRedis() throws Exception {

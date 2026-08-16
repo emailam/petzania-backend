@@ -190,7 +190,7 @@ class JWTFilterTest {
     }
 
     @Test
-    void shouldRejectBlockedUser() throws Exception {
+    void blockedUser_leavesRequestUnauthenticated() throws Exception {
         String token = "valid-user-token";
         String email = "user@mail.com";
 
@@ -208,9 +208,12 @@ class JWTFilterTest {
         when(applicationContext.getBean(MyUserDetailsService.class)).thenReturn(userDetailsService);
         when(userDetailsService.loadUserByEmail(email)).thenReturn(userPrincipal);
 
-        org.junit.jupiter.api.Assertions.assertThrows(
-                com.example.fauna._common.model.exception.InvalidToken.class,
-                () -> filter.doFilterInternal(request, response, chain));
+        filter.doFilterInternal(request, response, chain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(jwtService, never()).validateTokenForUser(token, userPrincipal);
+        verify(presenceService, never()).touch(any());
+        verify(chain).doFilter(request, response);
     }
 
     @Test

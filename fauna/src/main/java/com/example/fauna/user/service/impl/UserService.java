@@ -20,6 +20,7 @@ import com.example.fauna.user.model.dto.profile_picture.ProfilePictureDTO;
 import com.example.fauna.user.model.dto.user.*;
 import com.example.fauna.user.model.entity.User;
 import com.example.fauna.user.model.exception.*;
+import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.user.service.contract.IEmailService;
 import com.example.fauna.user.service.contract.IUserConversionService;
@@ -99,15 +100,6 @@ public class UserService implements IUserService {
         }
 
         return converter.mapToUserProfileDto(user);
-    }
-
-    @Override
-    public Page<UserProfileDTO> getUsers(UUID requesterId, int page, int size, String sortBy, String direction) {
-        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
-
-        return userRepository.findAllExcludingBlocked(requesterId, pageable)
-                .map(converter::mapToUserProfileDto);
     }
 
     @Override
@@ -297,9 +289,7 @@ public class UserService implements IUserService {
 
 
     @Override
-    public void logout(LogoutDTO logoutDTO, String principalEmail, String accessToken) {
-        User user = userRepository.findByEmailIgnoreCase(logoutDTO.getEmail()).orElseThrow(() -> new UserNotFound("User does not exist"));
-
+    public void logout(LogoutDTO logoutDTO, UserPrincipal principal, String accessToken) {
         String refreshToken = logoutDTO.getRefreshToken();
         if (refreshTokenService.isTokenRevoked(refreshToken)) {
             throw new UserAlreadyLoggedOut("User already logged out");
@@ -314,13 +304,13 @@ public class UserService implements IUserService {
         } catch (JwtException e) {
             throw new RefreshTokenNotValid("Refresh token is not valid");
         }
-        if (subject == null || !subject.equalsIgnoreCase(principalEmail)) {
+        if (subject == null || !subject.equalsIgnoreCase(principal.getEmail())) {
             throw new UserAccessDenied("You can only logout your own session");
         }
 
         refreshTokenService.saveToken(refreshToken);
         revokeAccessTokenBestEffort(accessToken);
-        presenceService.clear(user.getUserId());
+        presenceService.clear(principal.getUserId());
     }
 
     private void revokeAccessTokenBestEffort(String accessToken) {
@@ -368,13 +358,6 @@ public class UserService implements IUserService {
         }
         user.setPassword(passwordEncoder.encode(changePasswordDTO.getNewPassword()));
         userRepository.save(user);
-    }
-
-    @Override
-    public void deleteAll() {
-        List<User> users = userRepository.findAll();
-        users.forEach(user -> userDeletionOrchestrator.softDeleteUserData(user.getUserId()));
-        userRepository.deleteAll();
     }
 
     @Override

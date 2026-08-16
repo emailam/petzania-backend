@@ -68,7 +68,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
         @ValueSource(strings = {
                 "/api/partner/feed",
                 "/api/activities/feed",
-                "/api/user/auth/users",
+                "/api/user/auth/suggested",
                 "/api/admin/get-all",
                 "/api/payment/create",
                 "/api/payment/refund",
@@ -93,7 +93,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
         @Test
         void missingAuth_uses401Not403() throws Exception {
             // Guards the HttpStatusEntryPoint(UNAUTHORIZED) comment in SecurityConfig.
-            mockMvc.perform(get("/api/user/auth/users"))
+            mockMvc.perform(get("/api/user/auth/suggested"))
                     .andExpect(status().isUnauthorized());
         }
     }
@@ -135,7 +135,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
 
         @Test
         void corsPreflight_fromAllowedOrigin_exposesHeaders() throws Exception {
-            mockMvc.perform(options("/api/user/auth/users")
+            mockMvc.perform(options("/api/user/auth/suggested")
                             .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                             .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
                     .andExpect(status().isOk())
@@ -145,7 +145,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
 
         @Test
         void corsPreflight_fromDisallowedOrigin_doesNotReflectOrigin() throws Exception {
-            mockMvc.perform(options("/api/user/auth/users")
+            mockMvc.perform(options("/api/user/auth/suggested")
                             .header(HttpHeaders.ORIGIN, DISALLOWED_ORIGIN)
                             .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
                     .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
@@ -300,12 +300,9 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
                 arguments(HttpMethod.POST, "/api/user/auth/block", "USER", ExpectedSecurity.FORBIDDEN),
                 arguments(HttpMethod.POST, "/api/user/auth/block", "ADMIN", ExpectedSecurity.ALLOWED),
                 arguments(HttpMethod.POST, "/api/user/auth/unblock", "SUPER_ADMIN", ExpectedSecurity.ALLOWED),
-                arguments(HttpMethod.DELETE, "/api/user/auth/delete-all", "USER", ExpectedSecurity.FORBIDDEN),
-                arguments(HttpMethod.DELETE, "/api/user/auth/delete-all", "ADMIN", ExpectedSecurity.ALLOWED),
-
-                // delete / users list — USER, ADMIN, SUPER_ADMIN
-                arguments(HttpMethod.GET, "/api/user/auth/users", "USER", ExpectedSecurity.ALLOWED),
-                arguments(HttpMethod.GET, "/api/user/auth/users", "ADMIN", ExpectedSecurity.ALLOWED),
+                // regular authenticated user endpoints
+                arguments(HttpMethod.GET, "/api/user/auth/suggested", "USER", ExpectedSecurity.ALLOWED),
+                arguments(HttpMethod.GET, "/api/user/auth/suggested", "ADMIN", ExpectedSecurity.ALLOWED),
                 arguments(HttpMethod.DELETE, "/api/user/auth/delete", "USER", ExpectedSecurity.ALLOWED),
 
                 // admin area

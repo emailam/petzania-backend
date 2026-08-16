@@ -49,7 +49,7 @@ class MaintenanceFilterTest {
     @Test
     void passesThroughWhenMaintenanceDisabled() throws Exception {
         when(appConfigService.isMaintenanceEnabled()).thenReturn(false);
-        MockHttpServletRequest request = request("GET", "/api/user/auth/users");
+        MockHttpServletRequest request = request("GET", "/api/user/auth/suggested");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilterInternal(request, response, filterChain);
@@ -95,7 +95,7 @@ class MaintenanceFilterTest {
     void blocksUnauthenticatedRequestsDuringMaintenance() throws Exception {
         when(appConfigService.isMaintenanceEnabled()).thenReturn(true);
         when(appConfigService.getMaintenanceMessage()).thenReturn(MAINTENANCE_MESSAGE);
-        MockHttpServletRequest request = request("GET", "/api/user/auth/users");
+        MockHttpServletRequest request = request("GET", "/api/user/auth/suggested");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilterInternal(request, response, filterChain);

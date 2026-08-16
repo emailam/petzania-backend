@@ -87,7 +87,7 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
         String rawAccess = accessToken.startsWith("Bearer ") ? accessToken.substring(7) : accessToken;
         String refreshToken = obtainRefreshToken(user.getEmail(), DEFAULT_PASSWORD);
 
-        LogoutDTO logoutDTO = new LogoutDTO(user.getEmail(), refreshToken);
+        LogoutDTO logoutDTO = new LogoutDTO(refreshToken);
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(logoutDTO))
@@ -112,7 +112,7 @@ public class RefreshTokenServiceIntegrationTest extends IntegrationTestBase {
         String accessToken = obtainAccessToken(user.getEmail(), DEFAULT_PASSWORD);
         String refreshToken = obtainRefreshToken(user.getEmail(), DEFAULT_PASSWORD);
 
-        LogoutDTO logoutDTO = new LogoutDTO(user.getEmail(), refreshToken);
+        LogoutDTO logoutDTO = new LogoutDTO(refreshToken);
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(logoutDTO))

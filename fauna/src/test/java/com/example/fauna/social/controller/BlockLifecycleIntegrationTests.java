@@ -294,7 +294,7 @@ class BlockLifecycleIntegrationTests extends IntegrationTestBase {
                                 .build())))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/user/auth/users").param("size", "20"))
+        mockMvc.perform(get("/api/user/auth/suggested").param("size", "20"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].userId", hasItem(unrelatedUser.getUserId().toString())))
                 .andExpect(jsonPath("$.content[*].userId", not(hasItem(userB.getUserId().toString()))));

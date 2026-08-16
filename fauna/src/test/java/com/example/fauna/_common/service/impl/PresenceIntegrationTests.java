@@ -79,7 +79,7 @@ public class PresenceIntegrationTests extends IntegrationTestBase {
                         .header("Authorization", token))
                 .andExpect(jsonPath("$.online").value(true));
 
-        LogoutDTO logoutDTO = new LogoutDTO(user.getEmail(), refreshToken);
+        LogoutDTO logoutDTO = new LogoutDTO(refreshToken);
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(logoutDTO))

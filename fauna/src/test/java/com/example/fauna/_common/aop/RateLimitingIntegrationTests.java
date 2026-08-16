@@ -58,7 +58,7 @@ public class RateLimitingIntegrationTests extends IntegrationTestBase {
     @Test
     void rateLimit_differentEndpoints_haveSeparateLimits() throws Exception {
         String endpoint1 = "/api/admin/get-all";
-        String endpoint2 = "/api/user/auth/users";
+        String endpoint2 = "/api/user/auth/suggested";
 
         for (int i = 0; i < RATE_LIMIT_DEFAULT_REQUESTS; i++) {
             mockMvc.perform(get(endpoint1)

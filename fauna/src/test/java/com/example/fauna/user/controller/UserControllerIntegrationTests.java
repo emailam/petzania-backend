@@ -4,6 +4,7 @@ import com.example.fauna.social.repository.BlockRepository;
 import com.example.fauna.support.IntegrationTestBase;
 import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.dto.email.EmailDTO;
+import com.example.fauna.user.model.dto.email.EmailRequestDTO;
 import com.example.fauna.user.model.dto.login.LoginUserDTO;
 import com.example.fauna.user.model.dto.login.LogoutDTO;
 import com.example.fauna.user.model.dto.otp.OTPValidationDTO;
@@ -30,6 +31,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -99,6 +102,8 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated());
+
+        verify(emailService).sendEmail(any(EmailRequestDTO.class));
     }
 
     @Test
@@ -474,33 +479,6 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void getUsers_returnsUsers() throws Exception {
-        User userA = createUser("userA");
-        createUser("userB");
-        authAs(userA);
-
-        mockMvc.perform(get("/api/user/auth/users")
-                        .param("page", "0")
-                        .param("size", "10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(2));
-    }
-
-    @Test
-    void getUsers_excludesBlockedUsers() throws Exception {
-        User userA = createUser("userA");
-        User userB = createUser("userB");
-        blockRepository.save(TestDataUtil.block(userA.getUserId(), userB.getUserId()));
-        authAs(userA);
-
-        mockMvc.perform(get("/api/user/auth/users")
-                        .param("page", "0")
-                        .param("size", "10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[?(@.userId == '" + userB.getUserId() + "')]").doesNotExist());
-    }
-
-    @Test
     void getUsersByPrefix_returnsMatching() throws Exception {
         User userA = createUser("testUserA");
         createUser("testUserB");
@@ -555,12 +533,23 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         String refreshToken = obtainRefreshToken(user.getEmail(), DEFAULT_PASSWORD);
         authAs(user);
 
-        LogoutDTO dto = new LogoutDTO(user.getEmail(), refreshToken);
+        LogoutDTO dto = new LogoutDTO(refreshToken);
 
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void logout_missingRefreshToken_returnsNotAcceptable() throws Exception {
+        User user = createUser("logoutMissingToken");
+        authAs(user);
+
+        mockMvc.perform(post("/api/user/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LogoutDTO())))
+                .andExpect(status().isNotAcceptable());
     }
 
     @Test
@@ -570,7 +559,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         String victimRefresh = obtainRefreshToken(userB.getEmail(), DEFAULT_PASSWORD);
         authAs(userA);
 
-        LogoutDTO dto = new LogoutDTO(userA.getEmail(), victimRefresh);
+        LogoutDTO dto = new LogoutDTO(victimRefresh);
 
         mockMvc.perform(post("/api/user/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -607,7 +596,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isNotFound());
     }
 
-    // ---------- block / unblock / delete-all ----------
+    // ---------- block / unblock ----------
 
     @Test
     void blockUser_existing_returnsOk() throws Exception {
@@ -647,12 +636,4 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk());
     }
 
-    @Test
-    void deleteAllUsers_returnsOk() throws Exception {
-        createUser("userA");
-        createUser("userB");
-
-        mockMvc.perform(delete("/api/user/auth/delete-all"))
-                .andExpect(status().isOk());
-    }
 }

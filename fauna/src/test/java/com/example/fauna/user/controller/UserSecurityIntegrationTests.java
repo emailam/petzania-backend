@@ -17,7 +17,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,23 +41,23 @@ public class UserSecurityIntegrationTests extends IntegrationTestBase {
 
     @Test
     void protectedEndpoint_withoutToken_returns401() throws Exception {
-        mockMvc.perform(get("/api/user/auth/users"))
+        mockMvc.perform(get("/api/user/auth/suggested"))
                 .andExpect(status().isUnauthorized());
     }
 
     // Regression guard for the JWTFilter fix: a garbage token must not surface as a 500.
     @Test
     void malformedBearerToken_returns401_notServerError() throws Exception {
-        mockMvc.perform(get("/api/user/auth/users")
+        mockMvc.perform(get("/api/user/auth/suggested")
                         .header("Authorization", "Bearer not-a-real-jwt"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void user_canListUsers_withValidToken() throws Exception {
+    void user_canAccessSuggestedUsers_withValidToken() throws Exception {
         User u = createVerifiedUser("listuser");
         String token = obtainAccessToken(u.getEmail(), DEFAULT_PASSWORD);
-        mockMvc.perform(get("/api/user/auth/users").header("Authorization", token))
+        mockMvc.perform(get("/api/user/auth/suggested").header("Authorization", token))
                 .andExpect(status().is2xxSuccessful());
     }
 
@@ -78,14 +77,6 @@ public class UserSecurityIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void regularUser_cannotDeleteAll_returns403() throws Exception {
-        User actor = createVerifiedUser("delallactor");
-        String token = obtainAccessToken(actor.getEmail(), DEFAULT_PASSWORD);
-        mockMvc.perform(delete("/api/user/auth/delete-all").header("Authorization", token))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void admin_canBlockUser_andUserIsBlocked() throws Exception {
         Admin admin = TestDataUtil.createAdmin("secadmin");
         adminService.saveAdmin(admin);
@@ -101,6 +92,28 @@ public class UserSecurityIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isOk());
 
         assertTrue(userRepository.findByEmailIgnoreCase(target.getEmail()).orElseThrow().isBlocked());
+    }
+
+    @Test
+    void blockedUser_reusingExistingAccessToken_returns401() throws Exception {
+        Admin admin = TestDataUtil.createAdmin("tokenBlockAdmin");
+        adminService.saveAdmin(admin);
+        String adminToken = obtainAdminToken(admin.getUsername(), DEFAULT_PASSWORD);
+
+        User target = createVerifiedUser("tokenBlockTarget");
+        String existingToken = obtainAccessToken(target.getEmail(), DEFAULT_PASSWORD);
+
+        SystemBlockUserDTO dto = new SystemBlockUserDTO();
+        dto.setEmail(target.getEmail());
+        mockMvc.perform(post("/api/user/auth/block")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/user/auth/suggested")
+                        .header("Authorization", existingToken))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -132,7 +145,7 @@ public class UserSecurityIntegrationTests extends IntegrationTestBase {
         String refreshToken = objectMapper.readTree(login.getResponse().getContentAsString())
                 .get("tokenDTO").get("refreshToken").asText();
 
-        mockMvc.perform(get("/api/user/auth/users")
+        mockMvc.perform(get("/api/user/auth/suggested")
                         .header("Authorization", "Bearer " + refreshToken))
                 .andExpect(status().isUnauthorized());
     }

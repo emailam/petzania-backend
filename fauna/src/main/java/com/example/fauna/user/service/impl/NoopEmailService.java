@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("dev")
+@Profile({"dev", "test"})
 @Slf4j
 public class NoopEmailService  implements IEmailService {
     @Override
