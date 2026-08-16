@@ -26,3 +26,5 @@
 - **Partner request expiration** - expire unanswered pending requests after an appropriate period.
 - **Partner request management** - restore incoming/outgoing request views and requester cancellation when the client needs them.
 - **Public user emails** - `UserProfileDTO` exposes email addresses in profile, search, suggested-user, and user-list responses. Hide the field before a public/privacy-sensitive release.
+- **User deletion confirmation email** - send the confirmation after the deletion commits and make email failure non-blocking. Currently, SendGrid failure can prevent deletion, or a later database failure can leave the user with an incorrect confirmation email.
+- **DTO request validation** - add the appropriate validation constraints to every request DTO and ensure controller request bodies use `@Valid`.
