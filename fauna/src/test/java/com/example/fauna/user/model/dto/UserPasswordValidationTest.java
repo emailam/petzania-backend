@@ -18,7 +18,13 @@ class UserPasswordValidationTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     static Stream<String> validPasswords() {
-        return Stream.of("password", "x".repeat(32));
+        return Stream.of(
+                "password",   // lowercase only, exactly 8
+                "PASSWORD",   // uppercase only
+                "12345678",   // numbers only
+                "!!!!!!!!",   // symbols only
+                "x".repeat(32) // maximum length
+        );
     }
 
     static Stream<String> invalidPasswords() {

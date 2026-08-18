@@ -19,19 +19,30 @@ import com.example.fauna.user.repository.UserRepository;
 import com.example.fauna.user.service.contract.IUserService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,6 +55,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @AutoConfigureMockMvc(addFilters = false)
 public class UserControllerIntegrationTests extends IntegrationTestBase {
+
+    private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder();
+    private static final String PASSWORD_REQUIRED_MESSAGE = "Password is required.";
+    private static final String PASSWORD_LENGTH_MESSAGE = "Password must be between 8 and 32 characters.";
+
+    private static Stream<String> validSimplifiedPasswords() {
+        return Stream.of("password", "PASSWORD", "12345678", "!!!!!!!!", "x".repeat(32));
+    }
+
+    private static String validationError(String field, String message) {
+        return "$.message[?(@.field == '" + field + "' && @.message == '" + message + "')]";
+    }
 
     @Autowired private IUserService userService;
     @Autowired private UserRepository userRepository;
@@ -78,6 +101,17 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         return json.get("tokenDTO").get("refreshToken").asText();
     }
 
+    private void assertLoginRejected(String email, String password) throws Exception {
+        LoginUserDTO login = new LoginUserDTO();
+        login.setEmail(email);
+        login.setPassword(password);
+
+        mockMvc.perform(post("/api/user/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void getSuggestedUsers_whenEmpty_returnsOkWithEmptyPage() throws Exception {
         User user = createUser("suggestedEmptyUser");
@@ -91,32 +125,43 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
 
     // ---------- signup ----------
 
-    @Test
-    void signup_validData_returnsCreated() throws Exception {
+    @ParameterizedTest
+    @MethodSource("validSimplifiedPasswords")
+    void signup_validSimplifiedPassword_returnsCreatedAndStoresHash(String password) throws Exception {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("newuser");
         dto.setEmail("newuser@example.com");
-        dto.setPassword("password");
+        dto.setPassword(password);
 
         mockMvc.perform(post("/api/user/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated());
 
+        User savedUser = userRepository.findByEmailIgnoreCase(dto.getEmail()).orElseThrow();
+        assertNotEquals(dto.getPassword(), savedUser.getPassword());
+        assertTrue(PASSWORD_ENCODER.matches(dto.getPassword(), savedUser.getPassword()));
         verify(emailService).sendEmail(any(EmailRequestDTO.class));
     }
 
     @Test
-    void signup_tooShortPassword_returnsNotAcceptable() throws Exception {
+    void signup_sevenCharacterPassword_returnsNotAcceptableWithoutCreatingUser() throws Exception {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("newuser");
         dto.setEmail("newuser@example.com");
-        dto.setPassword("in1234");
+        dto.setPassword("1234567");
 
         mockMvc.perform(post("/api/user/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
-                .andExpect(status().isNotAcceptable());
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath(
+                        validationError("password", PASSWORD_LENGTH_MESSAGE),
+                        hasSize(1)
+                ));
+
+        assertTrue(userRepository.findByEmailIgnoreCase(dto.getEmail()).isEmpty());
+        verify(emailService, never()).sendEmail(any(EmailRequestDTO.class));
     }
 
     @Test
@@ -334,24 +379,44 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
+
+        User updatedUser = userRepository.findByEmailIgnoreCase(user.getEmail()).orElseThrow();
+        assertTrue(PASSWORD_ENCODER.matches(dto.getPassword(), updatedUser.getPassword()));
+        assertFalse(PASSWORD_ENCODER.matches(DEFAULT_PASSWORD, updatedUser.getPassword()));
+        assertNull(updatedUser.getResetCode());
+        assertNull(updatedUser.getResetCodeExpirationTime());
+        assertNotNull(obtainRefreshToken(user.getEmail(), dto.getPassword()));
+        assertLoginRejected(user.getEmail(), DEFAULT_PASSWORD);
     }
 
     @Test
-    void resetPassword_tooShortPassword_returnsNotAcceptable() throws Exception {
+    void resetPassword_thirtyThreeCharacterPassword_returnsNotAcceptableWithoutChangingState() throws Exception {
         User user = createUser("userA");
         user.setResetCode("123456");
         user.setResetCodeExpirationTime(Instant.now().plus(10, ChronoUnit.MINUTES));
         userRepository.save(user);
+        User storedUser = userRepository.findByEmailIgnoreCase(user.getEmail()).orElseThrow();
+        String originalPasswordHash = storedUser.getPassword();
+        Instant originalResetExpiration = storedUser.getResetCodeExpirationTime();
 
         ResetPasswordDTO dto = new ResetPasswordDTO();
         dto.setEmail(user.getEmail());
         dto.setOtp("123456");
-        dto.setPassword("1234#");
+        dto.setPassword("x".repeat(33));
 
         mockMvc.perform(put("/api/user/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
-                .andExpect(status().isNotAcceptable());
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath(
+                        validationError("password", PASSWORD_LENGTH_MESSAGE),
+                        hasSize(1)
+                ));
+
+        User unchangedUser = userRepository.findByEmailIgnoreCase(user.getEmail()).orElseThrow();
+        assertEquals(originalPasswordHash, unchangedUser.getPassword());
+        assertEquals("123456", unchangedUser.getResetCode());
+        assertEquals(originalResetExpiration, unchangedUser.getResetCodeExpirationTime());
     }
 
     @Test
@@ -420,6 +485,36 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
+
+        User updatedUser = userRepository.findByEmailIgnoreCase(user.getEmail()).orElseThrow();
+        assertTrue(PASSWORD_ENCODER.matches(dto.getNewPassword(), updatedUser.getPassword()));
+        assertFalse(PASSWORD_ENCODER.matches(DEFAULT_PASSWORD, updatedUser.getPassword()));
+        assertNotNull(obtainRefreshToken(user.getEmail(), dto.getNewPassword()));
+        assertLoginRejected(user.getEmail(), DEFAULT_PASSWORD);
+    }
+
+    @Test
+    void changePassword_blankNewPassword_returnsNotAcceptableWithoutChangingPassword() throws Exception {
+        User user = createUser("userA");
+        authAs(user);
+        String originalPasswordHash = user.getPassword();
+
+        ChangePasswordDTO dto = new ChangePasswordDTO();
+        dto.setEmail(user.getEmail());
+        dto.setCurrentPassword(DEFAULT_PASSWORD);
+        dto.setNewPassword("        ");
+
+        mockMvc.perform(put("/api/user/auth/change-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath(
+                        validationError("newPassword", PASSWORD_REQUIRED_MESSAGE),
+                        hasSize(1)
+                ));
+
+        User unchangedUser = userRepository.findByEmailIgnoreCase(user.getEmail()).orElseThrow();
+        assertEquals(originalPasswordHash, unchangedUser.getPassword());
     }
 
     @Test
