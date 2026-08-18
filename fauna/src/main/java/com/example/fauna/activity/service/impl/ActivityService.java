@@ -91,6 +91,16 @@ public class ActivityService implements IActivityService {
     }
 
     @Override
+    public Page<ActivityDTO> getMyActivities(UUID userId, int page, int size) {
+        Page<Activity> activities = activityRepository.findByAuthorId(
+                userId,
+                PageRequest.of(page, size, Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("id"))));
+        return activities.map(activity -> toDto(activity, userId));
+    }
+
+    @Override
     public ActivityDTO react(UUID userId, UUID activityId, ActivityReactionType reactionType) {
         Activity activity = activityRepository.findById(activityId)
                 .orElseThrow(() -> new ActivityNotFound("Activity not found"));

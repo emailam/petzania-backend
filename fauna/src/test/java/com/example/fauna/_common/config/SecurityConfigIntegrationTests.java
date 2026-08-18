@@ -68,6 +68,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
         @ValueSource(strings = {
                 "/api/partner/feed",
                 "/api/activities/feed",
+                "/api/activities/my-activities",
                 "/api/user/auth/suggested",
                 "/api/admin/get-all",
                 "/api/payment/create",
@@ -273,6 +274,8 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
                 arguments(HttpMethod.GET, "/api/partner/feed", "SUPER_ADMIN", ExpectedSecurity.FORBIDDEN),
                 arguments(HttpMethod.GET, "/api/activities/feed", "USER", ExpectedSecurity.ALLOWED),
                 arguments(HttpMethod.GET, "/api/activities/feed", "ADMIN", ExpectedSecurity.FORBIDDEN),
+                arguments(HttpMethod.GET, "/api/activities/my-activities", "USER", ExpectedSecurity.ALLOWED),
+                arguments(HttpMethod.GET, "/api/activities/my-activities", "ADMIN", ExpectedSecurity.FORBIDDEN),
 
                 // payment — create USER, refund admin*, other authenticated
                 arguments(HttpMethod.POST, "/api/payment/create", "USER", ExpectedSecurity.ALLOWED),

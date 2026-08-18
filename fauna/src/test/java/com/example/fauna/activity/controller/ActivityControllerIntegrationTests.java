@@ -389,6 +389,69 @@ public class ActivityControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void getMyActivities_returnsOnlyCurrentUsersActivitiesNewestFirst() throws Exception {
+        User owner = createUser("myactown");
+        User other = createUser("myactoth");
+
+        UUID older = shareNewPet(owner);
+        UUID newer = shareNewPet(owner);
+        shareNewPet(other);
+        setActivityCreatedAt(older, Instant.parse("2024-04-01T10:00:00Z"));
+        setActivityCreatedAt(newer, Instant.parse("2024-04-01T12:00:00Z"));
+        reactAs(owner, newer, ActivityReactionType.LOVE);
+
+        authAs(owner);
+        mockMvc.perform(get("/api/activities/my-activities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].activityId").value(newer.toString()))
+                .andExpect(jsonPath("$.content[1].activityId").value(older.toString()))
+                .andExpect(jsonPath("$.content[0].author.userId").value(owner.getUserId().toString()))
+                .andExpect(jsonPath("$.content[0].viewerReaction").value("LOVE"))
+                .andExpect(jsonPath("$.content[0].reactionCounts.LOVE").value(1));
+    }
+
+    @Test
+    void getMyActivities_paginatesAndExcludesDeletedActivities() throws Exception {
+        User owner = createUser("myactpage");
+        UUID oldest = shareNewPet(owner);
+        UUID middle = shareNewPet(owner);
+        UUID newest = shareNewPet(owner);
+        setActivityCreatedAt(oldest, Instant.parse("2024-05-01T10:00:00Z"));
+        setActivityCreatedAt(middle, Instant.parse("2024-05-01T11:00:00Z"));
+        setActivityCreatedAt(newest, Instant.parse("2024-05-01T12:00:00Z"));
+
+        authAs(owner);
+        mockMvc.perform(delete("/api/activities/" + middle))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/activities/my-activities").param("page", "0").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].activityId").value(newest.toString()));
+
+        mockMvc.perform(get("/api/activities/my-activities").param("page", "1").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].activityId").value(oldest.toString()));
+    }
+
+    @Test
+    void getMyActivities_emptyPageAndInvalidSize() throws Exception {
+        User owner = createUser("myactempty");
+        authAs(owner);
+
+        mockMvc.perform(get("/api/activities/my-activities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content.length()").value(0));
+
+        mockMvc.perform(get("/api/activities/my-activities").param("size", "0"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void deleteActivity_unknown_notFound() throws Exception {
         User user = createUser("delmiss");
         authAs(user);
