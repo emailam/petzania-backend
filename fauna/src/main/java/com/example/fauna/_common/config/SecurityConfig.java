@@ -46,6 +46,7 @@ public class SecurityConfig {
         http.authorizeHttpRequests(request ->
                 request.requestMatchers(HttpMethod.GET, "/api/config/**").permitAll()
                         .requestMatchers("/api/user/auth/signup",
+                                "/api/user/auth/username-exists",
                                 "/api/user/auth/send-reset-password-otp",
                                 "/api/user/auth/verify-reset-otp",
                                 "/api/user/auth/login",

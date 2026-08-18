@@ -83,6 +83,14 @@ class UserServiceTest {
     }
 
     @Test
+    void usernameExists_returnsRepositoryResult() {
+        when(userRepository.existsByUsernameIncludingDeleted("ExistingUser123")).thenReturn(true);
+
+        assertTrue(userService.usernameExists("ExistingUser123"));
+        verify(userRepository).existsByUsernameIncludingDeleted("ExistingUser123");
+    }
+
+    @Test
     void registerUser_emailExists_throws() {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("user");

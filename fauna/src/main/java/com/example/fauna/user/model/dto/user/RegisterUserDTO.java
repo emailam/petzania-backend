@@ -8,7 +8,9 @@ import lombok.Data;
 
 @Data
 public class RegisterUserDTO {
+    @NotBlank(message = "Username is required.")
     @Size(min = 5, max = 32, message = "Username must be between 5 and 32 characters.")
+    @Pattern(regexp = "^[A-Za-z0-9]+$", message = "Username can only contain letters and numbers.")
     private String username;
 
     @Email(message = "Invalid email format.")

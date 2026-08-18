@@ -109,6 +109,12 @@ public class UserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new SignUpResponseDTO("User registered successfully", userProfileDTO));
     }
 
+    @Operation(summary = "Check whether a username already exists")
+    @GetMapping("/username-exists")
+    public ResponseEntity<Boolean> usernameExists(@RequestParam String username) {
+        return ResponseEntity.ok(userService.usernameExists(username));
+    }
+
     @Operation(summary = "Update current user profile")
     @PatchMapping("/{id}")
     @RateLimit

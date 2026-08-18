@@ -30,10 +30,12 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -143,6 +145,37 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
+    void signup_usernameWithNonAlphanumericCharacters_returnsNotAcceptable() throws Exception {
+        RegisterUserDTO dto = new RegisterUserDTO();
+        dto.setUsername("example@gmail.com");
+        dto.setEmail("newuser@example.com");
+        dto.setPassword("Test123#");
+
+        mockMvc.perform(post("/api/user/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.message[*].field", hasItem("username")))
+                .andExpect(jsonPath("$.message[*].message",
+                        hasItem("Username can only contain letters and numbers.")));
+    }
+
+    @Test
+    void usernameExists_returnsCaseInsensitiveResult() throws Exception {
+        mockMvc.perform(get("/api/user/auth/username-exists")
+                        .param("username", "Available123"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("false"));
+
+        createUser("ExistingUser123");
+
+        mockMvc.perform(get("/api/user/auth/username-exists")
+                        .param("username", "existinguser123"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("true"));
     }
 
     // ---------- login ----------
