@@ -2,7 +2,6 @@ package com.example.fauna.user.model.dto.password;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -17,11 +16,8 @@ public class ResetPasswordDTO {
     private String email;
 
 
+    @NotBlank(message = "Password is required.")
     @Size(min = 8, max = 32, message = "Password must be between 8 and 32 characters.")
-    @Pattern(
-            regexp = "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[!@#$&~%*()\\[\\]]).{8,}$",
-            message = "Password must include at least 1 uppercase letter, 1 lowercase letter, 1 special symbol (!@#$&~%*()[]), and 1 number."
-    )
     private String password;
 
 }

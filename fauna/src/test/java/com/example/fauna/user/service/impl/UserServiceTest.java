@@ -27,6 +27,7 @@ import org.mockito.*;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.time.Instant;
 import java.util.*;
@@ -57,11 +58,12 @@ class UserServiceTest {
 
     @Test
     void registerUser_success() {
+        String plaintextPassword = "password";
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("user");
         dto.setEmail("user@test.com");
-        dto.setPassword("pass");
-        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("pass");
+        dto.setPassword(plaintextPassword);
+        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword(plaintextPassword);
         when(converter.mapToUser(dto)).thenReturn(user);
         when(userRepository.existsByUsernameIncludingDeleted("user")).thenReturn(false);
         when(userRepository.existsByEmailIncludingDeleted("user@test.com")).thenReturn(false);
@@ -69,7 +71,14 @@ class UserServiceTest {
         doNothing().when(emailService).sendEmail(any());
         when(converter.mapToUserProfileDto(user)).thenReturn(new UserProfileDTO());
         UserProfileDTO result = userService.registerUser(dto);
+
+        ArgumentCaptor<User> savedUserCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedUserCaptor.capture());
+        String storedPassword = savedUserCaptor.getValue().getPassword();
+
         assertNotNull(result);
+        assertNotEquals(plaintextPassword, storedPassword);
+        assertTrue(new BCryptPasswordEncoder().matches(plaintextPassword, storedPassword));
     }
 
     @Test
@@ -107,8 +116,8 @@ class UserServiceTest {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("user");
         dto.setEmail("user@test.com");
-        dto.setPassword("pass");
-        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("pass");
+        dto.setPassword("password");
+        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("password");
         when(converter.mapToUser(dto)).thenReturn(user);
         when(userRepository.existsByUsernameIncludingDeleted("user")).thenReturn(false);
         when(userRepository.existsByEmailIncludingDeleted("user@test.com")).thenReturn(false);
@@ -357,11 +366,22 @@ class UserServiceTest {
 
     @Test
     void resetPassword_success() {
+        String newPassword = "password";
         User user = new User(); user.setEmail("user@test.com"); user.setResetCode("607234");
         user.setResetCodeExpirationTime(Instant.now().plusSeconds(60));
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(userRepository.save(any())).thenReturn(user);
-        assertDoesNotThrow(() -> userService.resetPassword("user@test.com", "607234", "newPass123!"));
+
+        assertDoesNotThrow(() -> userService.resetPassword("user@test.com", "607234", newPassword));
+
+        ArgumentCaptor<User> savedUserCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedUserCaptor.capture());
+        User savedUser = savedUserCaptor.getValue();
+
+        assertNotEquals(newPassword, savedUser.getPassword());
+        assertTrue(new BCryptPasswordEncoder().matches(newPassword, savedUser.getPassword()));
+        assertNull(savedUser.getResetCode());
+        assertNull(savedUser.getResetCodeExpirationTime());
     }
 
     @Test
@@ -459,17 +479,28 @@ class UserServiceTest {
 
     @Test
     void changePassword_success() {
+        String currentPassword = "password";
+        String newPassword = "newwords";
+        BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder(12);
         ChangePasswordDTO dto = new ChangePasswordDTO();
         dto.setEmail("user@test.com");
-        dto.setCurrentPassword("OldPass123!");
-        dto.setNewPassword("NewPass123!");
+        dto.setCurrentPassword(currentPassword);
+        dto.setNewPassword(newPassword);
         User user = new User();
         user.setEmail("user@test.com");
-        user.setPassword(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode("OldPass123!"));
+        user.setPassword(passwordEncoder.encode(currentPassword));
         when(userRepository.findByEmailIgnoreCase("user@test.com")).thenReturn(Optional.of(user));
         when(userRepository.save(any())).thenReturn(user);
+
         assertDoesNotThrow(() -> userService.changePassword(dto));
-        verify(userRepository).save(user);
+
+        ArgumentCaptor<User> savedUserCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedUserCaptor.capture());
+        String storedPassword = savedUserCaptor.getValue().getPassword();
+
+        assertNotEquals(newPassword, storedPassword);
+        assertTrue(passwordEncoder.matches(newPassword, storedPassword));
+        assertFalse(passwordEncoder.matches(currentPassword, storedPassword));
     }
 
     @Test
