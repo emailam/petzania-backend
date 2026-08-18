@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -250,17 +251,89 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         sendMessageDTO.setContent("Test message");
         sendMessageDTO.setFile(false);
 
-        mockMvc.perform(post("/api/messages/send")
+        String messageId = objectMapper.readTree(mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value("Test message"))
                 .andExpect(jsonPath("$.senderId").value(userA.getUserId().toString()))
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
-                .andExpect(jsonPath("$.status").value("SENT"));
+                .andExpect(jsonPath("$.status").value("SENT"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()).get("messageId").asText();
+
+        String storedContent = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                UUID.fromString(messageId));
+        assertTrue(storedContent.startsWith("enc:v1:"));
+        assertNotEquals("Test message", storedContent);
+        assertFalse(storedContent.contains("Test message"));
 
         entityManager.clear();
         assertEquals(3, messageRepository.count());
+        assertEquals("Test message",
+                messageRepository.findById(UUID.fromString(messageId)).orElseThrow().getContent());
+    }
+
+    @Test
+    void samePlaintext_isStoredWithDifferentCiphertext() {
+        String plaintext = "Repeated secret message";
+        Message first = messageRepository.saveAndFlush(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content(plaintext)
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .build());
+        Message second = messageRepository.saveAndFlush(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content(plaintext)
+                .status(MessageStatus.SENT)
+                .isFile(false)
+                .isEdited(false)
+                .build());
+
+        String firstCiphertext = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                first.getMessageId());
+        String secondCiphertext = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                second.getMessageId());
+
+        assertTrue(firstCiphertext.startsWith("enc:v1:"));
+        assertTrue(secondCiphertext.startsWith("enc:v1:"));
+        assertNotEquals(firstCiphertext, secondCiphertext,
+                "a fresh nonce must produce different ciphertext for identical messages");
+
+        entityManager.clear();
+        assertEquals(plaintext, messageRepository.findById(first.getMessageId()).orElseThrow().getContent());
+        assertEquals(plaintext, messageRepository.findById(second.getMessageId()).orElseThrow().getContent());
+    }
+
+    @Test
+    void nullFileContent_remainsNullAtRestAndOnRead() {
+        Message fileMessage = messageRepository.saveAndFlush(Message.builder()
+                .chatId(chatAB.getChatId())
+                .senderId(userA.getUserId())
+                .content(null)
+                .status(MessageStatus.SENT)
+                .isFile(true)
+                .isEdited(false)
+                .build());
+
+        assertNull(jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                fileMessage.getMessageId()));
+
+        entityManager.clear();
+        assertNull(messageRepository.findById(fileMessage.getMessageId()).orElseThrow().getContent());
     }
 
     @Test
@@ -446,6 +519,10 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     @Test
     void updateMessageContent_Success() throws Exception {
         authAs(userA);
+        String previousCiphertext = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                messageFromA.getMessageId());
         UpdateMessageContentDTO updateDTO = new UpdateMessageContentDTO();
         updateDTO.setContent("Updated content");
 
@@ -456,9 +533,45 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(jsonPath("$.content").value("Updated content"))
                 .andExpect(jsonPath("$.edited").value(true));
 
+        String updatedCiphertext = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                messageFromA.getMessageId());
+        assertTrue(updatedCiphertext.startsWith("enc:v1:"));
+        assertNotEquals("Updated content", updatedCiphertext);
+        assertNotEquals(previousCiphertext, updatedCiphertext);
+
+        entityManager.clear();
         Message updatedMessage = messageRepository.findById(messageFromA.getMessageId()).orElseThrow();
         assertEquals("Updated content", updatedMessage.getContent());
         assertTrue(updatedMessage.isEdited());
+    }
+
+    @Test
+    void legacyPlaintextRow_remainsReadableThroughRepositoryAndApi() throws Exception {
+        UUID legacyMessageId = UUID.randomUUID();
+        String legacyContent = "Legacy plaintext message";
+        jdbcTemplate.update("""
+                        INSERT INTO messages
+                            (message_id, chat_id, sender_id, content, sent_at, updated_at,
+                             status, is_file, is_edited)
+                        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                                'SENT', FALSE, FALSE)
+                        """,
+                legacyMessageId,
+                chatAB.getChatId(),
+                userA.getUserId(),
+                legacyContent);
+
+        entityManager.clear();
+        assertEquals(legacyContent,
+                messageRepository.findById(legacyMessageId).orElseThrow().getContent());
+
+        authAs(userA);
+        mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].messageId").value(legacyMessageId.toString()))
+                .andExpect(jsonPath("$.content[0].content").value(legacyContent));
     }
 
     @Test

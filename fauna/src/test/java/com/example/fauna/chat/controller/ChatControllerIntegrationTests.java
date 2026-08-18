@@ -10,6 +10,7 @@ import com.example.fauna.support.TestDataUtil;
 import com.example.fauna.user.model.entity.User;
 import com.example.fauna.user.model.misc.UserPrincipal;
 import com.example.fauna.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,7 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
     @Autowired private UserRepository userRepository;
     @Autowired private ChatRepository chatRepository;
     @Autowired private MessageRepository messageRepository;
+    @Autowired private EntityManager entityManager;
 
     private User userA;
     private User userB;
@@ -126,7 +128,7 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
     @Test
     void getChats_returnsChatsSharedWithCurrentUser() throws Exception {
         Instant sentAt = Instant.parse("2026-08-02T10:15:30Z");
-        messageRepository.save(Message.builder()
+        Message latestMessage = messageRepository.save(Message.builder()
                 .chatId(chatAB.getChatId())
                 .senderId(userA.getUserId())
                 .content("See you at the park")
@@ -134,10 +136,17 @@ class ChatControllerIntegrationTests extends IntegrationTestBase {
                 .status(MessageStatus.SENT)
                 .isFile(false)
                 .build());
+        String storedContent = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                latestMessage.getMessageId());
+        assertTrue(storedContent.startsWith("enc:v1:"));
+        assertNotEquals("See you at the park", storedContent);
         chatRepository.save(Chat.builder()
                 .user1Id(userB.getUserId())
                 .user2Id(userC.getUserId())
                 .build());
+        entityManager.clear();
 
         mockMvc.perform(get("/api/chats"))
                 .andExpect(status().isOk())
