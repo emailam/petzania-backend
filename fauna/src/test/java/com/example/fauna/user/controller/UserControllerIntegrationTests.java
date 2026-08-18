@@ -96,7 +96,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("newuser");
         dto.setEmail("newuser@example.com");
-        dto.setPassword("Test123#");
+        dto.setPassword("password");
 
         mockMvc.perform(post("/api/user/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -107,7 +107,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void signup_invalidPassword_returnsNotAcceptable() throws Exception {
+    void signup_tooShortPassword_returnsNotAcceptable() throws Exception {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("newuser");
         dto.setEmail("newuser@example.com");
@@ -328,7 +328,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         ResetPasswordDTO dto = new ResetPasswordDTO();
         dto.setEmail(user.getEmail());
         dto.setOtp("123456");
-        dto.setPassword("Abcd1234#");
+        dto.setPassword("password");
 
         mockMvc.perform(put("/api/user/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -337,7 +337,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void resetPassword_invalidPassword_returnsNotAcceptable() throws Exception {
+    void resetPassword_tooShortPassword_returnsNotAcceptable() throws Exception {
         User user = createUser("userA");
         user.setResetCode("123456");
         user.setResetCodeExpirationTime(Instant.now().plus(10, ChronoUnit.MINUTES));
@@ -414,7 +414,7 @@ public class UserControllerIntegrationTests extends IntegrationTestBase {
         ChangePasswordDTO dto = new ChangePasswordDTO();
         dto.setEmail(user.getEmail());
         dto.setCurrentPassword(DEFAULT_PASSWORD);
-        dto.setNewPassword("NewPass123#");
+        dto.setNewPassword("password");
 
         mockMvc.perform(put("/api/user/auth/change-password")
                         .contentType(MediaType.APPLICATION_JSON)

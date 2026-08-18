@@ -60,8 +60,8 @@ class UserServiceTest {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("user");
         dto.setEmail("user@test.com");
-        dto.setPassword("pass");
-        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("pass");
+        dto.setPassword("password");
+        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("password");
         when(converter.mapToUser(dto)).thenReturn(user);
         when(userRepository.existsByUsernameIncludingDeleted("user")).thenReturn(false);
         when(userRepository.existsByEmailIncludingDeleted("user@test.com")).thenReturn(false);
@@ -99,8 +99,8 @@ class UserServiceTest {
         RegisterUserDTO dto = new RegisterUserDTO();
         dto.setUsername("user");
         dto.setEmail("user@test.com");
-        dto.setPassword("pass");
-        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("pass");
+        dto.setPassword("password");
+        User user = new User(); user.setUsername("user"); user.setEmail("user@test.com"); user.setPassword("password");
         when(converter.mapToUser(dto)).thenReturn(user);
         when(userRepository.existsByUsernameIncludingDeleted("user")).thenReturn(false);
         when(userRepository.existsByEmailIncludingDeleted("user@test.com")).thenReturn(false);
