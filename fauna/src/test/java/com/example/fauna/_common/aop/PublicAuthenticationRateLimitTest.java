@@ -35,6 +35,11 @@ class PublicAuthenticationRateLimitTest {
         assertSharedLimit(AdminController.class, List.of("login", "refreshToken"));
     }
 
+    @Test
+    void rateLimit_defaultsToJwtIdentityForExistingProtectedEndpoints() throws NoSuchMethodException {
+        assertEquals(Boolean.FALSE, RateLimit.class.getDeclaredMethod("useClientIp").getDefaultValue());
+    }
+
     private static void assertSharedLimit(Class<?> controller, List<String> methodNames) {
         for (String methodName : methodNames) {
             Method method = Arrays.stream(controller.getDeclaredMethods())

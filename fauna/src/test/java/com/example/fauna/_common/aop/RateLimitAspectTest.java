@@ -56,8 +56,10 @@ class RateLimitAspectTest {
     }
 
     @Test
-    void publicRequest_usesDirectClientIp() throws Throwable {
+    void publicRequest_ignoresForwardedForAndAuthorizationAndUsesDirectClientIp() throws Throwable {
         request.setRemoteAddr("203.0.113.10");
+        request.addHeader("X-Forwarded-For", "198.51.100.99");
+        request.addHeader("Authorization", "Bearer token-that-must-not-change-the-bucket");
         when(rateLimit.useClientIp()).thenReturn(true);
         when(rateLimitService.isAllowed("ip:203.0.113.10", "UserController.login(..)", 120, 300))
                 .thenReturn(true);
@@ -71,21 +73,9 @@ class RateLimitAspectTest {
     }
 
     @Test
-    void publicRequest_doesNotTrustForwardedForHeader() throws Throwable {
-        request.setRemoteAddr("203.0.113.10");
-        request.addHeader("X-Forwarded-For", "198.51.100.99");
-        when(rateLimit.useClientIp()).thenReturn(true);
-        when(rateLimitService.isAllowed("ip:203.0.113.10", "UserController.login(..)", 120, 300))
-                .thenReturn(true);
-
-        aspect.checkRateLimit(joinPoint, rateLimit);
-
-        verify(rateLimitService).isAllowed("ip:203.0.113.10", "UserController.login(..)", 120, 300);
-    }
-
-    @Test
     void authenticatedRequest_preservesJwtIdentity() throws Throwable {
         request.setRemoteAddr("203.0.113.10");
+        when(rateLimit.useClientIp()).thenReturn(false);
         when(jwtUtil.getUserIdentifierFromRequest(request)).thenReturn("user@example.com");
         when(rateLimitService.isAllowed("user@example.com", "UserController.login(..)", 120, 300))
                 .thenReturn(true);
@@ -93,20 +83,6 @@ class RateLimitAspectTest {
         aspect.checkRateLimit(joinPoint, rateLimit);
 
         verify(rateLimitService).isAllowed("user@example.com", "UserController.login(..)", 120, 300);
-    }
-
-    @Test
-    void publicEndpoint_withAuthorizationHeader_stillUsesClientIpWithoutParsingJwt() throws Throwable {
-        request.setRemoteAddr("203.0.113.10");
-        request.addHeader("Authorization", "Bearer token-that-must-not-change-the-bucket");
-        when(rateLimit.useClientIp()).thenReturn(true);
-        when(rateLimitService.isAllowed("ip:203.0.113.10", "UserController.login(..)", 120, 300))
-                .thenReturn(true);
-
-        aspect.checkRateLimit(joinPoint, rateLimit);
-
-        verify(rateLimitService).isAllowed("ip:203.0.113.10", "UserController.login(..)", 120, 300);
-        verify(jwtUtil, never()).getUserIdentifierFromRequest(request);
     }
 
     @Test
