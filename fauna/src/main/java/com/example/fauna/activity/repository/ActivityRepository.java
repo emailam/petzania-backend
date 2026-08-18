@@ -17,6 +17,8 @@ import java.util.UUID;
 
 public interface ActivityRepository extends JpaRepository<Activity, UUID> {
 
+    Page<Activity> findByAuthorId(UUID authorId, Pageable pageable);
+
     Optional<Activity> findByAuthorIdAndTypeAndMatchId(UUID authorId, ActivityType type, UUID matchId);
 
     List<Activity> findByAuthorIdAndTypeAndMatchIdIn(UUID authorId, ActivityType type, Collection<UUID> matchIds);

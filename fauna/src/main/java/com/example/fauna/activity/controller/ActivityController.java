@@ -53,6 +53,16 @@ public class ActivityController {
         return ResponseEntity.ok(activityService.getFeed(userId, page, size));
     }
 
+    @Operation(summary = "List your activities")
+    @GetMapping("/my-activities")
+    @RateLimit
+    public ResponseEntity<Page<ActivityDTO>> getMyActivities(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        UUID userId = SecurityUtils.getCurrentUser().getUserId();
+        return ResponseEntity.ok(activityService.getMyActivities(userId, page, size));
+    }
+
     @Operation(summary = "React to an activity")
     @PutMapping("/{activityId}/reactions")
     @RateLimit

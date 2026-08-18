@@ -16,6 +16,8 @@ public interface IActivityService {
 
     Page<ActivityDTO> getFeed(UUID viewerId, int page, int size);
 
+    Page<ActivityDTO> getMyActivities(UUID userId, int page, int size);
+
     ActivityDTO react(UUID userId, UUID activityId, ActivityReactionType reactionType);
 
     void removeReaction(UUID userId, UUID activityId);
