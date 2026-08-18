@@ -25,12 +25,16 @@ public class RateLimitAspect {
         // Get current HTTP request
         HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
 
-        // Extract user email from JWT token
-        String userEmail = jwtUtil.getUserIdentifierFromRequest(request);
+        String rateLimitIdentity;
+        if (rateLimit.useClientIp()) {
+            rateLimitIdentity = "ip:" + request.getRemoteAddr();
+        } else {
+            rateLimitIdentity = jwtUtil.getUserIdentifierFromRequest(request);
+        }
         String methodName = joinPoint.getSignature().toShortString();
 
         // Check rate limit
-        boolean allowed = rateLimitService.isAllowed(userEmail, methodName, rateLimit.requests(), rateLimit.duration());
+        boolean allowed = rateLimitService.isAllowed(rateLimitIdentity, methodName, rateLimit.requests(), rateLimit.duration());
 
         if (!allowed) {
             throw new RateLimitExceeded("Rate limit exceeded: " + rateLimit.requests() + " requests per " + rateLimit.duration() + " seconds");

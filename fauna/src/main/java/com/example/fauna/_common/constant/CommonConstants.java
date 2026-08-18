@@ -6,6 +6,8 @@ public final class CommonConstants {
     // Rate Limit
     public static final int RATE_LIMIT_DEFAULT_REQUESTS = 50;
     public static final int RATE_LIMIT_DEFAULT_DURATION = 60;
+    public static final int PUBLIC_AUTH_RATE_LIMIT_REQUESTS = 120;
+    public static final int PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS = 300;
     // Presence
     public static final int PRESENCE_TTL_SECONDS = 300;
     public static final int PRESENCE_TOUCH_THROTTLE_SECONDS = 60;
