@@ -14,4 +14,6 @@ public @interface RateLimit {
     int requests() default RATE_LIMIT_DEFAULT_REQUESTS;
 
     int duration() default RATE_LIMIT_DEFAULT_DURATION;
+
+    boolean useClientIp() default false;
 }

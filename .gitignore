@@ -23,3 +23,6 @@ target/
 hs_err_pid*
 replay_pid*
 *.java text eol=lf
+
+# Local API flow-testing UI
+/flow-ui/

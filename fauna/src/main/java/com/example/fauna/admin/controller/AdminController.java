@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.example.fauna._common.constant.CommonConstants.AUTHORIZATION_HEADER;
+import static com.example.fauna._common.constant.CommonConstants.PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS;
+import static com.example.fauna._common.constant.CommonConstants.PUBLIC_AUTH_RATE_LIMIT_REQUESTS;
 import static com.example.fauna._common.constant.CommonConstants.STARTING_WITH_STRING;
 import static com.example.fauna._common.constant.CommonConstants.START_INDEX;
 
@@ -40,6 +42,7 @@ public class AdminController {
 
     @Operation(summary = "Admin login and generate tokens")
     @PostMapping("/login")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<AdminResponseLoginDTO> login(@RequestBody @Valid LoginAdminDTO loginAdminDTO) {
         AdminResponseLoginDTO token = adminService.login(loginAdminDTO);
         return ResponseEntity.status(HttpStatus.OK).body(token);
@@ -112,6 +115,7 @@ public class AdminController {
 
     @Operation(summary = "Refresh access token using a refresh token")
     @PostMapping("/refresh-token")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<TokenDTO> refreshToken(@RequestBody RefreshTokenDTO refreshTokenDTO){
         return ResponseEntity.status(HttpStatus.OK).body(adminService.refreshToken(refreshTokenDTO.getRefreshToken()));
     }

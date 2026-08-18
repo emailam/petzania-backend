@@ -33,6 +33,8 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 
 import static com.example.fauna._common.constant.CommonConstants.AUTHORIZATION_HEADER;
+import static com.example.fauna._common.constant.CommonConstants.PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS;
+import static com.example.fauna._common.constant.CommonConstants.PUBLIC_AUTH_RATE_LIMIT_REQUESTS;
 import static com.example.fauna._common.constant.CommonConstants.STARTING_WITH_STRING;
 import static com.example.fauna._common.constant.CommonConstants.START_INDEX;
 
@@ -67,6 +69,7 @@ public class UserController {
 
     @Operation(summary = "Resend verification OTP")
     @PostMapping("/resend-otp")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<String> resendOTP(@RequestBody @Valid EmailDTO emailDTO) {
         userService.sendVerificationCode(emailDTO.getEmail());
         return ResponseEntity.ok("A new OTP was sent");
@@ -90,6 +93,7 @@ public class UserController {
 
     @Operation(summary = "Login user")
     @PostMapping("/login")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<UserResponseLoginDTO> login(@RequestBody @Valid LoginUserDTO loginUserDTO) {
         UserResponseLoginDTO token = userService.login(loginUserDTO);
         return ResponseEntity.status(HttpStatus.OK).body(token);
@@ -98,12 +102,14 @@ public class UserController {
 
     @Operation(summary = "Refresh authentication token")
     @PostMapping("/refresh-token")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<TokenDTO> refreshToken(@RequestBody RefreshTokenDTO refreshTokenDTO) {
         return ResponseEntity.status(HttpStatus.OK).body(userService.refreshToken(refreshTokenDTO.getRefreshToken()));
     }
 
     @Operation(summary = "Register new user")
     @PostMapping("/signup")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<SignUpResponseDTO> signup(@RequestBody @Valid RegisterUserDTO registerUserDTO) {
         UserProfileDTO userProfileDTO = userService.registerUser(registerUserDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(new SignUpResponseDTO("User registered successfully", userProfileDTO));
@@ -135,6 +141,7 @@ public class UserController {
 
     @Operation(summary = "Verify OTP code")
     @PutMapping("/verify")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<String> verifyCode(@RequestBody @Valid OTPValidationDTO otpValidationDTO) {
         userService.verifyCode(otpValidationDTO);
         return ResponseEntity.ok("OTP verification successful");
@@ -159,6 +166,7 @@ public class UserController {
 
     @Operation(summary = "Send OTP for password reset")
     @PutMapping("/send-reset-password-otp")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<String> sendResetOTP(@RequestBody EmailDTO emailDTO) {
         userService.sendResetPasswordOTP(emailDTO);
         return ResponseEntity.ok("OTP sent successfully");
@@ -166,6 +174,7 @@ public class UserController {
 
     @Operation(summary = "Verify OTP for password reset")
     @PutMapping("/verify-reset-otp")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<String> verifyResetOTP(@RequestBody OTPValidationDTO otpValidationDTO) {
         userService.verifyResetOTP(otpValidationDTO.getEmail(), otpValidationDTO.getOtp());
         return ResponseEntity.ok("OTP verification successful");
@@ -173,6 +182,7 @@ public class UserController {
 
     @Operation(summary = "Reset password using OTP")
     @PutMapping("/reset-password")
+    @RateLimit(requests = PUBLIC_AUTH_RATE_LIMIT_REQUESTS, duration = PUBLIC_AUTH_RATE_LIMIT_DURATION_SECONDS, useClientIp = true)
     public ResponseEntity<String> resetPassword(@Valid @RequestBody ResetPasswordDTO resetPasswordDTO) {
         userService.resetPassword(resetPasswordDTO.getEmail(), resetPasswordDTO.getOtp(), resetPasswordDTO.getPassword());
         return ResponseEntity.ok("Password changed successfully");
