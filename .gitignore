@@ -25,6 +25,4 @@ replay_pid*
 *.java text eol=lf
 
 # Local API flow-testing UI
-flow-ui/node_modules/
-flow-ui/dist/
-flow-ui/.vite-*.log
+/flow-ui/
