@@ -2,11 +2,13 @@ package com.example.fauna.chat.model.entity;
 
 import com.example.fauna.chat.model.enums.MessageReact;
 import com.example.fauna.chat.model.enums.MessageStatus;
+import com.example.fauna.chat.persistence.MessageContentConverter;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLRestriction;
@@ -44,6 +46,8 @@ public class Message {
     private UUID clientMessageId;
 
     @Column(name = "content", columnDefinition = "TEXT")
+    @Convert(converter = MessageContentConverter.class)
+    @ToString.Exclude
     private String content;
 
     @Column(name = "media_id")

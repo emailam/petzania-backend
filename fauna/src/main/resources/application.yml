@@ -81,6 +81,10 @@ spring:
       video: ${SPRING_AWS_MAX_SIZE_VIDEO}
       application-pdf: ${SPRING_AWS_MAX_SIZE_PDF}
 
+fauna:
+  chat:
+    message-encryption-key: ${MESSAGE_ENCRYPTION_KEY}
+
 server:
   error:
     include-message: always

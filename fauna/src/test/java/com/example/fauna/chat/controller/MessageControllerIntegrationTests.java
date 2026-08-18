@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -250,17 +251,30 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         sendMessageDTO.setContent("Test message");
         sendMessageDTO.setFile(false);
 
-        mockMvc.perform(post("/api/messages/send")
+        String messageId = objectMapper.readTree(mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value("Test message"))
                 .andExpect(jsonPath("$.senderId").value(userA.getUserId().toString()))
                 .andExpect(jsonPath("$.chatId").value(chatAB.getChatId().toString()))
-                .andExpect(jsonPath("$.status").value("SENT"));
+                .andExpect(jsonPath("$.status").value("SENT"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()).get("messageId").asText();
+
+        String storedContent = jdbcTemplate.queryForObject(
+                "SELECT content FROM messages WHERE message_id = ?",
+                String.class,
+                UUID.fromString(messageId));
+        assertTrue(storedContent.startsWith("enc:v1:"));
+        assertNotEquals("Test message", storedContent);
+        assertFalse(storedContent.contains("Test message"));
 
         entityManager.clear();
         assertEquals(3, messageRepository.count());
+        assertEquals("Test message",
+                messageRepository.findById(UUID.fromString(messageId)).orElseThrow().getContent());
     }
 
     @Test
