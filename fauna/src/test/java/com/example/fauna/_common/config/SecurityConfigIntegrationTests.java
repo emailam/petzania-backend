@@ -251,6 +251,7 @@ class SecurityConfigIntegrationTests extends IntegrationTestBase {
     static Stream<Arguments> permitAllEndpoints() {
         return Stream.of(
                 arguments(HttpMethod.GET, "/api/config/maintenance"),
+                arguments(HttpMethod.GET, "/api/user/auth/username-exists?username=freeuser"),
                 arguments(HttpMethod.POST, "/api/user/auth/signup"),
                 arguments(HttpMethod.POST, "/api/user/auth/login"),
                 arguments(HttpMethod.POST, "/api/user/auth/refresh-token"),

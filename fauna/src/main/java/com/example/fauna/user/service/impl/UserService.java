@@ -103,6 +103,11 @@ public class UserService implements IUserService {
     }
 
     @Override
+    public boolean usernameExists(String username) {
+        return userRepository.existsByUsernameIncludingDeleted(username);
+    }
+
+    @Override
     public Page<UserProfileDTO> getUsersByPrefixUsername(UUID requesterId, int page, int size, String sortBy, String direction, String prefix) {
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);

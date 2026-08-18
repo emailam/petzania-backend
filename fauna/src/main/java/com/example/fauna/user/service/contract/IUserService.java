@@ -25,6 +25,8 @@ public interface IUserService {
 
     UserProfileDTO registerUser(RegisterUserDTO registerUserDTO);
 
+    boolean usernameExists(String username);
+
     void sendVerificationCode(String email);
 
     void sendDeactivationMessage(String email);
