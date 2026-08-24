@@ -84,6 +84,8 @@ spring:
 fauna:
   chat:
     message-encryption-key: ${MESSAGE_ENCRYPTION_KEY}
+  demo-data:
+    password: ${DEMO_DATA_PASSWORD}
 
 server:
   error:
