@@ -60,6 +60,7 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/admin/create", "/api/admin/delete/**").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/config/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/demo/seed").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/payment/create").hasRole("USER")
                         .requestMatchers("/api/payment/refund").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/user/auth/block",

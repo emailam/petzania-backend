@@ -75,3 +75,5 @@ fauna:
   chat:
     # Fixed test-only key for deterministic test configuration. Never use in a real environment.
     message-encryption-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  demo-data:
+    password: DemoPass123
