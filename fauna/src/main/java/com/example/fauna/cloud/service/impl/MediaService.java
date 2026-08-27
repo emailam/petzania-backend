@@ -1,5 +1,8 @@
 package com.example.fauna.cloud.service.impl;
 
+import com.amazonaws.HttpMethod;
+import com.amazonaws.services.s3.AmazonS3;
+import com.amazonaws.services.s3.model.GeneratePresignedUrlRequest;
 import com.example.fauna.cloud.constant.CloudConstants;
 import com.example.fauna.cloud.repository.MediaRepository;
 import com.example.fauna.cloud.model.entity.Media;
@@ -15,6 +18,7 @@ import com.example.fauna.user.repository.UserRepository;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +45,7 @@ public class MediaService {
     private final PetRepository petRepository;
     private final MessageRepository messageRepository;
     private final CloudStorageConfig cloudStorageConfig;
+    private final AmazonS3 s3Client;
     private final ICloudService cloudService;
 
     public MediaService(MediaRepository mediaRepository,
@@ -48,12 +53,14 @@ public class MediaService {
                         PetRepository petRepository,
                         MessageRepository messageRepository,
                         CloudStorageConfig cloudStorageConfig,
+                        AmazonS3 s3Client,
                         @Lazy ICloudService cloudService) {
         this.mediaRepository = mediaRepository;
         this.userRepository = userRepository;
         this.petRepository = petRepository;
         this.messageRepository = messageRepository;
         this.cloudStorageConfig = cloudStorageConfig;
+        this.s3Client = s3Client;
         this.cloudService = cloudService;
     }
 
@@ -62,7 +69,7 @@ public class MediaService {
             return null;
         }
         return mediaRepository.findById(mediaId)
-                .map(media -> cloudStorageConfig.getCdnUrl() + "/" + media.getKey())
+                .map(this::resolveMediaUrl)
                 .orElse(null);
     }
 
@@ -76,7 +83,7 @@ public class MediaService {
         for (UUID mediaId : mediaIds) {
             Media media = mediaById.get(mediaId);
             if (media != null) {
-                urls.put(mediaId, cloudStorageConfig.getCdnUrl() + "/" + media.getKey());
+                urls.put(mediaId, resolveMediaUrl(media));
             }
         }
         return urls;
@@ -148,6 +155,20 @@ public class MediaService {
                 || petRepository.existsByPictureMediaId(mediaId)
                 || petRepository.existsByVaccineMediaId(mediaId)
                 || messageRepository.existsByMediaId(mediaId);
+    }
+
+    private String resolveMediaUrl(Media media) {
+        if (media.getPurpose() != MediaPurpose.CHAT_ATTACHMENT) {
+            return cloudStorageConfig.getCdnUrl() + "/" + media.getKey();
+        }
+
+        Date expiration = Date.from(
+                Instant.now().plus(CloudConstants.CHAT_ATTACHMENT_PRESIGNED_URL_TTL));
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(
+                cloudStorageConfig.getBucketName(), media.getKey())
+                .withMethod(HttpMethod.GET)
+                .withExpiration(expiration);
+        return s3Client.generatePresignedUrl(request).toString();
     }
 
     private static void requireAllowedForPurpose(MediaPurpose purpose, String contentType) {

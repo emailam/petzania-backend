@@ -1,6 +1,7 @@
 package com.example.fauna.support;
 
 import com.amazonaws.services.s3.AmazonS3;
+import com.amazonaws.services.s3.model.GeneratePresignedUrlRequest;
 import com.redis.testcontainers.RedisContainer;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -8,7 +9,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import java.net.URI;
+
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Shared PostgreSQL and Redis containers for every {@code @SpringBootTest}.
@@ -25,7 +30,13 @@ public class TestContainersConfiguration {
     @Bean
     @Primary
     AmazonS3 testAmazonS3() {
-        return mock(AmazonS3.class);
+        AmazonS3 amazonS3 = mock(AmazonS3.class);
+        when(amazonS3.generatePresignedUrl(any(GeneratePresignedUrlRequest.class)))
+                .thenAnswer(invocation -> {
+                    GeneratePresignedUrlRequest request = invocation.getArgument(0);
+                    return URI.create("https://signed.test/" + request.getKey() + "?signature=test").toURL();
+                });
+        return amazonS3;
     }
 
     @Bean

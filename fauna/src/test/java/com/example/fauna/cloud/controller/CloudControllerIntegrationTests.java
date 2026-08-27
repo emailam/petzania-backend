@@ -23,6 +23,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +73,23 @@ public class CloudControllerIntegrationTests extends IntegrationTestBase {
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$[0].mediaId").exists())
                 .andExpect(MockMvcResultMatchers.jsonPath("$[0].url").exists());
+    }
+
+    @Test
+    void uploadFiles_returnsSignedUrlOnlyForChatAttachments() throws Exception {
+        mockMvc.perform(uploadMultipart("private.jpg", "image/jpeg", JPEG_HEADER, MediaPurpose.CHAT_ATTACHMENT)
+                        .header("Authorization", ownerToken))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].url",
+                        startsWith("https://signed.test/chat_attachment/")))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].url",
+                        endsWith(".jpg?signature=test")));
+
+        mockMvc.perform(uploadMultipart("public.jpg", "image/jpeg", JPEG_HEADER, MediaPurpose.PET_GALLERY)
+                        .header("Authorization", ownerToken))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].url",
+                        startsWith("https://cdn.test/pet_gallery/")));
     }
 
     @Test
