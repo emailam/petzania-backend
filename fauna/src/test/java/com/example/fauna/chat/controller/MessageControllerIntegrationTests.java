@@ -664,11 +664,11 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void sendFileMessage_Success() throws Exception {
+    void chatAttachment_sendAndParticipantHistoryReturnSignedUrl_whileOutsiderIsDenied() throws Exception {
         authAs(userA);
         Media media = mediaRepository.save(Media.builder()
                 .userId(userA.getUserId())
-                .key("chat/test_image.jpg")
+                .key("chat_attachment/private-file.jpg")
                 .type("image/jpeg")
                 .format("jpg")
                 .purpose(MediaPurpose.CHAT_ATTACHMENT)
@@ -681,11 +681,22 @@ public class MessageControllerIntegrationTests extends IntegrationTestBase {
         sendMessageDTO.setMediaId(media.getMediaId());
         sendMessageDTO.setFile(true);
 
+        String signedUrl = "https://signed.test/chat_attachment/private-file.jpg?signature=test";
         mockMvc.perform(post("/api/messages/send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(sendMessageDTO)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.isFile").value(true));
+                .andExpect(jsonPath("$.isFile").value(true))
+                .andExpect(jsonPath("$.content").value(signedUrl));
+
+        authAs(userB);
+        mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].content").value(signedUrl));
+
+        authAs(userC);
+        mockMvc.perform(get("/api/messages/chat/{chatId}", chatAB.getChatId()))
+                .andExpect(status().isForbidden());
     }
 
     @Test

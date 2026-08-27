@@ -1,6 +1,7 @@
 package com.example.fauna.cloud.service.impl;
 
 import com.example.fauna._common.model.exception.UserAccessDenied;
+import com.amazonaws.services.s3.AmazonS3;
 import com.example.fauna.chat.repository.MessageRepository;
 import com.example.fauna.cloud.config.CloudStorageConfig;
 import com.example.fauna.cloud.model.entity.Media;
@@ -44,6 +45,7 @@ class MediaServiceAttachTest {
     @Mock private MessageRepository messageRepository;
     @Mock private CloudStorageConfig cloudStorageConfig;
     @Mock private ICloudService cloudService;
+    @Mock private AmazonS3 s3Client;
 
     private MediaService mediaService;
 
@@ -52,7 +54,7 @@ class MediaServiceAttachTest {
     @BeforeEach
     void setUp() {
         mediaService = new MediaService(mediaRepository, userRepository, petRepository,
-                messageRepository, cloudStorageConfig, cloudService);
+                messageRepository, cloudStorageConfig, s3Client, cloudService);
     }
 
     private Media media(UUID id, UUID userId, MediaPurpose purpose, String type) {
