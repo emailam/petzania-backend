@@ -45,6 +45,11 @@ public class SecurityConfig {
 
         http.authorizeHttpRequests(request ->
                 request.requestMatchers(HttpMethod.GET, "/api/config/**").permitAll()
+                        .requestMatchers(
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**")
+                        .permitAll()
                         .requestMatchers("/api/user/auth/signup",
                                 "/api/user/auth/username-exists",
                                 "/api/user/auth/send-reset-password-otp",
