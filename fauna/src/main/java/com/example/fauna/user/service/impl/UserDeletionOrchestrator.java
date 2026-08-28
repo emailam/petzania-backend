@@ -19,8 +19,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +39,9 @@ import static com.example.fauna._common.constant.CommonConstants.PETS_CACHE_NAME
 @Slf4j
 public class UserDeletionOrchestrator {
 
+    private static final Duration HARD_DELETE_RETENTION = Duration.ofDays(30);
+    private static final int HARD_DELETE_BATCH_SIZE = 100;
+
     private final PetRepository petRepository;
     private final PetMatchRepository petMatchRepository;
     private final PetPartnerRequestRepository petPartnerRequestRepository;
@@ -48,6 +53,7 @@ public class UserDeletionOrchestrator {
     private final NotificationRepository notificationRepository;
     private final ActivityRepository activityRepository;
     private final ActivityReactionRepository activityReactionRepository;
+    private final UserHardPurgeService hardPurgeService;
 
     private final IPresenceService presenceService;
     private final UserCoreCacheService userCoreCacheService;
@@ -109,5 +115,39 @@ public class UserDeletionOrchestrator {
         }
 
         log.info("user soft-deleted");
+    }
+
+    @Scheduled(cron = "0 0 3 * * *", zone = "UTC")
+    public void hardDeleteExpiredUsers() {
+        Instant cutoff = Instant.now().minus(HARD_DELETE_RETENTION);
+        UUID cursor = null;
+        int purged = 0;
+        int failed = 0;
+
+        while (true) {
+            List<UUID> candidates = hardPurgeService.findEligibleUserIds(
+                    cutoff, cursor, HARD_DELETE_BATCH_SIZE);
+            if (candidates.isEmpty()) {
+                break;
+            }
+
+            for (UUID userId : candidates) {
+                try {
+                    if (hardPurgeService.purgeOne(userId, cutoff)) {
+                        purged++;
+                    }
+                } catch (RuntimeException exception) {
+                    failed++;
+                    log.error("Failed to hard-purge an account; it will be retried", exception);
+                }
+            }
+
+            cursor = candidates.getLast();
+            if (candidates.size() < HARD_DELETE_BATCH_SIZE) {
+                break;
+            }
+        }
+
+        log.info("Account hard-purge finished: purged={}, failed={}", purged, failed);
     }
 }
